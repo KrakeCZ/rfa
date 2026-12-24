@@ -1,0 +1,7 @@
+_site/
+.venv/
+__pycache__/
+*.tflite
+*.apk
+*.zip
+.DS_Store

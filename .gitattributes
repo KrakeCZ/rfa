@@ -1,0 +1,4 @@
+repo/** -text
+*.png binary
+*.wasm binary
+*.sh text eol=lf

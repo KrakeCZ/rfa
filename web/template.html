@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f9">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co">
+  <title>Noční režim v AiChatu · Zero-DCE, MIRNet a Android</title>
+  <meta name="description" content="Porovnej tmavý snímek před úpravou a po ní. Vyzkoušej Zero-DCE 512 přímo v telefonu a prozkoumej 19 zdrojových souborů z AiChatu.">
+  <link rel="icon" href="assets/mark.svg">
+  <link rel="stylesheet" href="assets/style.css">
+  <script defer src="assets/app.js"></script>
+</head>
+<body id="nahoru">
+<svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M4 5 12 2l8 3v6q0 7-8 11-8-4-8-11ZM8 12l3 3 5-6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="searchIcon" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 6 6"/></symbol>
+  <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .5a11.8 11.8 0 0 0-3.73 23c.6.1.82-.25.82-.57v-2.2c-3.3.72-4-1.4-4-1.4-.54-1.38-1.32-1.75-1.32-1.75-1.08-.74.08-.72.08-.72 1.2.08 1.83 1.23 1.83 1.23 1.06 1.83 2.8 1.3 3.47 1 .11-.78.42-1.3.76-1.6-2.64-.3-5.42-1.32-5.42-5.86 0-1.3.47-2.36 1.23-3.18-.13-.3-.54-1.5.12-3.14 0 0 1-.32 3.25 1.21a11.5 11.5 0 0 1 5.94 0c2.25-1.53 3.25-1.21 3.25-1.21.66 1.64.25 2.84.12 3.14.77.82 1.23 1.88 1.23 3.18 0 4.55-2.79 5.56-5.43 5.86.43.37.81 1.1.81 2.21v3.24c0 .32.22.68.82.57A11.8 11.8 0 0 0 12 .5Z"/></symbol>
+</svg>
+<a class="skip" href="#ukazka">Přeskočit na ukázku</a>
+<header><div class="wrap bar">
+  <a class="wordmark" href="#nahoru"><img src="assets/mark.svg" width="35" height="35" alt=""> AiChat <span>/</span> <small>Android</small></a>
+  <nav aria-label="Sekce"><a href="#ukazka">Ukázka</a><a href="#android">Návod</a><a href="#kod">Kód</a><a href="#integrace">Integrace</a><a href="#prompty">Prompty</a></nav>
+  <a class="git" href="https://github.com/KrakeCZ/rfa"><svg><use href="#github"/></svg> GitHub <svg><use href="#arrow"/></svg></a>
+</div></header>
+<main>
+<section class="wrap hero" id="ukazka">
+ <div class="intro">
+  <p class="eyebrow"><i></i> Interaktivní ukázka</p>
+  <h1>Noční režim<br> <span>v AiChatu</span></h1>
+  <p class="lead">Co se skrývá ve stínech? Posuň dělicí čáru a porovnej původní snímek s výstupem modelu Zero-DCE nebo barevného filtru.</p>
+  <div class="buttons">
+    <label class="btn dark pick"><svg><use href="#upload"/></svg> Vybrat fotku<input type="file" id="photo" accept="image/jpeg,image/png,image/webp,image/avif"></label>
+    <a class="quiet" href="#android">Návod pro Android <svg><use href="#down"/></svg></a>
+  </div>
+  <p class="privacy"><svg><use href="#shield"/></svg> Fotka zůstává ve tvém zařízení.</p>
+  <button id="reset" class="underline" hidden>Vrátit testovací obrázek</button>
+ </div>
+ <div class="lab">
+  <noscript>Bez JavaScriptu je k dispozici <a href="https://github.com/KrakeCZ/rfa#readme">dvojice obrázků a celý průvodce na GitHubu</a>.</noscript>
+  <img src="assets/pred.png" alt="" id="raw" hidden><img src="assets/po.png" alt="" id="enhanced" hidden>
+  <div class="labbar"><strong id="picture">Testovací obraz</strong><span id="dims">512 × 384 px</span></div>
+  <div id="comparison">
+    <canvas id="before" width="512" height="384" aria-label="Původní obrázek"></canvas>
+    <canvas id="after" width="512" height="384" aria-label="Výstup vybrané úpravy"></canvas>
+    <span class="tag left">Originál</span><span class="tag" id="right">Zero-DCE</span>
+    <div class="rule"><span><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5m8-10 5 5-5 5"/></svg></span></div>
+    <input id="split" type="range" min="0" max="100" value="47" aria-label="Podíl původního obrázku" aria-describedby="status">
+  </div>
+  <div class="selector" role="group" aria-label="Druh úpravy"><button id="zero" aria-pressed="true">Zero-DCE 512</button><button id="fast" aria-pressed="false">Fast Retinex</button></div>
+  <p id="status" role="status">Načítám testovací obrázek…</p>
+  <div id="model">
+   <div class="labbuttons"><button id="run">Načíst model a spustit</button><button id="cancel" hidden>Zastavit</button><progress hidden id="progress" max="100" aria-label="Výpočet"></progress>
+    <label class="pick" id="manual">Vybrat .tflite<input id="localModel" type="file" accept=".tflite"></label></div>
+   <small>Model 336 kB z <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert">Hugging Face</a> se stáhne až po spuštění. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md">Jak to funguje</a></small>
+  </div>
+ </div>
+</section>
+<div class="wrap"><aside class="note"><b>Co znamená světlejší místo?</b><p>Zesvětlení může zvýraznit odraz, šum i barvu povrchu. Samo o sobě neprokazuje, že předmět svítí. Z obrázku nelze určit radioaktivitu ani dávku. Na zkoušku stačí obyčejné oranžové víčko pod bílým a modrým světlem.</p></aside></div>
+<section class="wrap section" id="android">
+ <div class="heading"><p class="eyebrow"><i></i> 01 / Android</p>
+  <h2>Jak začít v telefonu</h2>
+  <p>Nejdřív si ověř, že se mění náhled. Potom přidej vlastní model.</p>
+  <a class="inline" href="https://github.com/KrakeCZ/rfa/blob/main/docs/ANDROID.md">Celý návod a řešení potíží <svg><use href="#arrow"/></svg></a>
+ </div>
+ <div class="rows guide">
+  <details open><summary>Otevři ObjectDetector Studio <svg><use href="#plus"/></svg></summary>
+   <p>V AiChatu otevři <b>Nastavení</b>, zapni <b>Agent Mode</b> a <b>Vision Perception (Track B)</b> a ulož změny. Tato verze předává RGB snímky přes službu přístupnosti. Dokáže ovládat telefon, proto ji povol jen důvěryhodné instalaci. Pro webovou ukázku ji nepotřebuješ.</p>
+   <p>V boční nabídce otevři <b>ObjectDetector Studio</b>. Pro živý náhled povol kameru. Vpravo dole vedle <b>HIDE UI</b> klepni na <b>❖</b>. V nabídce <b>HUD Layers</b> pod <b>Sky &amp; Astronomy</b> najdi <b>Night Mode (Low-Light Enhancers)</b>.</p>
+   <a class="inline" href="https://github.com/KrakeCZ/aichat/releases/tag/v0.0.01">Vývojové APK · Android 13+ · 701 MB <svg><use href="#arrow"/></svg></a>
+  </details>
+  <details id="retinex"><summary>Vyzkoušej Fast Retinex <svg><use href="#plus"/></svg></summary>
+    <p>Zapni <b>Enable Night Mode Engine</b> a vyber <b>Fast Retinex (CPU Math)</b>. Pro první pokus vypni režim YUV, automatický kontrast a ruční normalizaci. Vypni a znovu zapni filtr nad stejným záběrem.</p><p>Filtr mění kontrast a sytost pomocí barevné matice. Velmi tmavé odstíny může oříznout na černou.</p>
+  </details>
+  <details id="modely"><summary>Importuj Zero-DCE nebo MIRNet <svg><use href="#plus"/></svg></summary>
+   <p>V nočním režimu zvol <b>TFLite Edge (Zero-DCE/MobileIE)</b> → <b>Importovat .tflite</b>. Zkontroluj výběr modelu. Pro první test ponech <b>Academic Night Vision Engine (YUV)</b> a <b>Dynamic Auto-Contrast</b> vypnuté.</p>
+   <p><b>Zero-DCE 512</b> používá u tohoto exportu RGB float32 od 0 do 1. Při ručním zadání použij pro vstup i výstup Scale 255 a Offset 0.</p>
+   <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/main/zerodce_512.tflite">Stáhnout zerodce_512.tflite · 336 kB</a>
+   <p><b>MIRNet</b> je samostatný model pro zkoušku v Androidu. Z vydání autora použij <b>fixed_shape.zip</b> a rozbal soubor <b>mirnet_dr.tflite</b>. Vzor autora počítá s 400 × 400 px. Skutečné parametry ověř při načtení. Web spouští pouze Zero-DCE.</p>
+   <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0">Vydání MIRNet pro TFLite ↗</a>
+  </details>
+  <details id="okno"><summary>Zobraz plovoucí okno AI Result Hub <svg><use href="#plus"/></svg></summary>
+   <p>Opusť studio, podrž plovoucí tlačítko agenta a poté ikonu oka. Zapni <b>Master Perception</b> a <b>Camera Preview</b>. Zvol <b>Live Camera</b> pro kameru nebo <b>Screen Detection</b> pro přehrávané video. Okno přepíná ikona okna. Po testu sdílení ukonči.</p>
+   <p>Malý náhled je široký 250 pixelů a může mít zpoždění. Pozastav video, počkej na aktualizaci a porovnej stejný okamžik.</p>
+  </details>
+  <details id="ladeni"><summary>Když se obraz nemění <svg><use href="#plus"/></svg></summary>
+   <p>V Logcatu vyfiltruj <b>NightMode</b>. Hledej <b>TFLite Night Model loaded</b> a pak <b>TFLite Inference time</b>. Samotné uložení modelu potvrzuje jen kopírování souboru.</p><p>Při vytížení může správce propustit původní snímek. Pokud se po výměně souboru pod stejným názvem zastaví výpočet, zkus restart aplikace.</p>
+  </details>
+ </div>
+</section>
+<section class="darkband" id="kod">
+ <div class="wrap">
+  <p class="eyebrow"><i></i> 02 / Zdrojový kód</p>
+  <div class="section-title"><h2>Průvodce soubory</h2><a href="https://github.com/KrakeCZ/aichat/commit/c5db47f1d36b7a4e8d805f8518fb4c17743ed5e4">AiChat · c5db47f ↗</a></div>
+  <p class="explain">Otevři soubor a uvidíš důležité řádky, jejich význam i zadání pro AI. Začni rozhraním NightModePlugin a jedním filtrem.</p>
+  <div class="filters">
+   <label><svg><use href="#searchIcon"/></svg><input id="search" autocomplete="off" type="search" placeholder="Hledat název nebo funkci" aria-label="Hledat soubor nebo funkci"></label>
+   <select id="category" aria-label="Skupina souborů"><option value="">Všechny skupiny</option><option>Filtry</option><option>Obraz</option><option>Ovládání</option><option>YUV a sestavení</option></select>
+   <span id="count" aria-live="polite">19 / 19</span>
+  </div>
+  <div class="rows files">
+  <!-- FILES -->
+  </div>
+  <p id="none" hidden>Nic neodpovídá filtru. <button id="clear" class="underline">Zobrazit všechny</button></p>
+  <p class="fine">Výběr 19 souborů včetně licence. Pro sestavení celé aplikace potřebuješ <a href="https://github.com/KrakeCZ/aichat/tree/c5db47f1d36b7a4e8d805f8518fb4c17743ed5e4/examples/llama.android">úplný projekt s Git LFS</a>. <a href="https://github.com/KrakeCZ/rfa/blob/main/GIT_BLOBS.txt">Ověřit původ souborů</a></p>
+ </div>
+</section>
+<section class="wrap section" id="integrace">
+ <div class="heading"><p class="eyebrow"><i></i> 03 / Vývoj</p><h2>Ve vlastní aplikaci</h2><p>Začni jedním obrázkem. Filtr lze přidat bez agenta, plovoucího okna i služby přístupnosti.</p>
+  <a class="inline" href="https://github.com/KrakeCZ/rfa/blob/main/docs/INTEGRACE.md">Otevřít postup v Kotlinu <svg><use href="#arrow"/></svg></a></div>
+ <ol class="steps">
+  <li><h3>Zachovej originál</h3><p>Na kopii jednoho snímku vyzkoušej <a href="#soubor-FastRetinexPlugin">FastRetinexPlugin</a>. Zkontroluj orientaci, barvy a přepínání. Údaje z přístroje drž odděleně.</p></li>
+  <li><h3>Ověř vstup i výstup</h3><p>U <a href="#soubor-LiteIETflitePlugin">TFLite pluginu</a> zkontroluj tvar, typ a rozsah hodnot. Výstup má obsahovat skutečný obraz RGB. Začni na CPU.</p></li>
+  <li><h3>Připoj kameru</h3><p>Počítej mimo hlavní vlákno. Při zatížení nech čekat jen nejnovější snímek. Pokud filtr selže, označ zobrazený originál a uvolni prostředky.</p></li>
+ </ol>
+</section>
+<section id="prompty" class="wrap section">
+ <div class="heading"><p class="eyebrow"><i></i> 04 / Asistence AI</p><h2>Prompty pro AI</h2><p>Vyber zadání, zkopíruj ho a v AI připoj potřebné soubory své aplikace. Před sdílením odstraň klíče, osobní údaje i citlivé logy.</p><a class="inline" href="https://github.com/KrakeCZ/rfa/blob/main/docs/PROMPTY.md">Všechny prompty na GitHubu <svg><use href="#arrow"/></svg></a></div>
+ <div class="rows prompts">
+ <!-- PROMPTS -->
+ </div>
+</section>
+</main>
+<footer><div class="wrap"><a class="wordmark" href="#nahoru"><img src="assets/mark.svg" width="30" height="30" alt="">AiChat <span>/</span> <small>Noční režim</small></a>
+ <div><a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md">Ověření výpočtu</a><a href="https://github.com/KrakeCZ/rfa/blob/main/repo/LICENSE">Licence zdrojů</a><a href="https://github.com/KrakeCZ/rfa/actions">GitHub Actions ↗</a></div>
+</div></footer>
+<dialog id="copyDialog"><form method="dialog"><label for="manualText">Označený text zkopíruj ručně.</label><textarea rows="7" readonly id="manualText"></textarea><button class="btn dark">Zavřít</button></form></dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

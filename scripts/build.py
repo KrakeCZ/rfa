@@ -1,0 +1,108 @@
+"""Assemble the public site using only the Python standard library."""
+import hashlib
+from pathlib import Path
+import re
+import shutil
+import os
+from html import escape
+from html.parser import HTMLParser
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+os.chdir(ROOT)
+OUT = ROOT / '_site'
+repo = 'https://github.com/KrakeCZ/rfa/blob/main/'
+source = 'https://github.com/KrakeCZ/aichat/blob/'
+rev = 'c5db47f1d36b7a4e8d805f8518fb4c17743ed5e4'
+lines = Path('GIT_BLOBS.txt').read_text(encoding='utf-8').splitlines()
+assert lines[0] == 'KrakeCZ/aichat @ ' + rev
+manifest = {}
+for line in lines[2:]:
+    digest, path = line.split('  ')
+    assert path.startswith('repo/') and '..' not in Path(path).parts
+    body = Path(path).read_bytes()
+    sig = b'blob ' + str(len(body)).encode() + b'\x00' + body
+    assert hashlib.sha1(sig).hexdigest() == digest, path
+    manifest[path] = len(body.splitlines())
+assert len(manifest) == 19
+assert set(manifest) == {x.as_posix() for x in Path('repo').rglob('*') if x.is_file()}
+print('19 original Git blobs verified')
+
+def icon(name):
+    return '<svg aria-hidden="true"><use href="#'+name+'"/></svg>'
+
+def read(path):
+    return Path(path).read_text(encoding='utf-8')
+
+def render_files():
+    seen = set()
+    for line in read('docs/SOUBORY.md').splitlines():
+        if '](../repo/' not in line:
+            continue
+        category, link, why, tip = (s.strip() for s in line.strip('|').split('|'))
+        name, path, start, end = re.fullmatch(r'\[([\w.]+)\]\(\.\./(repo/[^#]+)#L(\d+)-L(\d+)\)',link).groups()
+        assert name == Path(path).name and 1 <= int(start) <= int(end) <= manifest[path]
+        assert path not in seen
+        seen.add(path)
+        key = escape(' '.join((category,name,why,tip)))
+        ref = f'{path}#L{start}-L{end}'
+        uid = 'soubor-'+Path(name).stem
+        yield f"""<details class="entry" id="{uid}" data-key="{key}" data-group="{escape(category)}" data-path="{path}" data-lines="{start}-{end}">
+          <summary><span>{name}</span><small>{escape(category)}</small>{icon('plus')}</summary>
+          <p>{escape(why)}</p><p>{escape(tip)}</p>
+          <div class="row-actions"><a href="{repo+ref}">GitHub · ř. {start}–{end} ↗</a>
+          <a href="{source+rev+'/'+ref[5:]}">Originál ↗</a>
+          <button data-copy="link">{icon('copy')} Odkaz</button></div>
+          <pre tabindex="0" aria-label="Kód souboru {name}"><code>Načítám výřez…</code></pre>
+          <div class="fileactions"><button class="expand">Celý soubor</button>
+          <button data-copy="file">{icon('copy')} Prompt k souboru</button></div></details>"""
+    assert seen == set(manifest)
+
+def render_prompts():
+    prompts = re.findall(r'## (\d+)\. (.+?)\n\n```text\n(.*?)\n```',read('docs/PROMPTY.md'),re.S)
+    assert len(prompts) == 6
+    for i,title,body in prompts:
+        yield f"""<details id="prompt-{i}"><summary>{i}. {escape(title)}{icon('plus')}</summary>
+          <pre>{escape(body)}</pre>
+          <button class="btn dark" data-copy="prompt">{icon('copy')} Zkopírovat prompt</button></details>"""
+
+output = read('web/template.html').replace('<!-- FILES -->','\n'.join(render_files()))
+output = output.replace('<!-- PROMPTS -->','\n'.join(render_prompts()))
+assert output.count('class="entry"') == 19 and output.count('data-copy="prompt"') == 6
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.ids = set()
+        self.urls = []
+    def handle_starttag(self,tag,attrs):
+        attrs = dict(attrs)
+        if 'id' in attrs:
+            assert attrs['id'] not in self.ids, attrs['id']
+            self.ids.add(attrs['id'])
+        for key in ('href','src','data-path'):
+            if key in attrs:
+                self.urls.append(attrs[key])
+
+links = Links()
+links.feed(output)
+for url in links.urls:
+    if url.startswith('#'):
+        assert url[1:] in links.ids, url
+    elif url.startswith(repo):
+        assert Path(urlsplit(url[len(repo):]).path).is_file(), url
+    elif not url.startswith('https://'):
+        assert Path(url).is_file(), url
+for p in [Path('README.md'),*Path('docs').glob('*.md')]:
+    for href in re.findall(r'\]\(([^)]+)\)', read(p)):
+        if not urlsplit(href).scheme:
+            assert (p.parent / urlsplit(href).path).exists(), href
+assert Path('assets/zero.wasm').read_bytes()[:4] == b'\x00asm'
+if OUT.exists():
+    shutil.rmtree(OUT)
+OUT.mkdir()
+for name in ('assets','repo'):
+    shutil.copytree(name,OUT/name)
+(OUT/'index.html').write_text(output,encoding='utf-8')
+(OUT/'START.html').write_text(output,encoding='utf-8')
+shutil.copyfile('GIT_BLOBS.txt', OUT/'GIT_BLOBS.txt')
+print('Built _site with 19 file previews and six prompts. Internal links verified.')
