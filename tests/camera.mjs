@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs'
 import {strict as assert} from 'node:assert'
-import {readWeights,resizeMirnet,modelType} from '../assets/live/models.js'
+import {createHash} from 'node:crypto'
+import {readWeights,resizeMirnet,modelType,ZERO_URL,MIR_URL} from '../assets/live/models.js'
 
 const [, ,zeroFile,mirFile]=process.argv
 const read=path=>readFileSync(path)
@@ -9,6 +10,10 @@ assert.throws(()=>modelType(42))
 assert.equal(modelType(138883205),'mir')
 assert.equal(modelType(37236000),'mir')
 assert.equal(modelType(336156),'zero')
+assert.equal(modelType(320017),'zero')
+assert.equal(ZERO_URL,'https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth')
+assert.equal(MIR_URL,'https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip')
+await assert.rejects(readWeights(new Blob([new Uint8Array(320017)])),/SHA-256/)
 await assert.rejects(readWeights(new Blob([new Uint8Array(336156)])),/SHA-256/)
 rt.prepare()
 const plane=(w,h)=>new Uint8Array(rt.memory.buffer,rt.image_ptr(),w*h*4)
@@ -26,6 +31,11 @@ console.log('Preview dimensions, invalid model, identity and aspect ratios OK')
 if(zeroFile) {
   const {name,bytes}=await readWeights(new Blob([read(zeroFile)]))
   assert.equal(name,'zero')
+  if(read(zeroFile).length===320017) {
+    // Independent digest of the 14 reference FP32 arrays in the WASM layout, zero elsewhere.
+    assert.equal(createHash('sha256').update(new Uint8Array(bytes)).digest('hex'),
+      'a7ae344c4dabf12356c01aba20d51ab2b28e49f2d3ceb10fc32d99cf60228edd')
+  }
   const full=(await WebAssembly.instantiate(read('assets/zero.wasm'))).instance.exports
   for(const z of [rt,full]){
     new Uint8Array(z.memory.buffer,z.model_ptr(),bytes.byteLength).set(new Uint8Array(bytes))

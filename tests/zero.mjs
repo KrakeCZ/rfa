@@ -1,14 +1,14 @@
 import {readFileSync,writeFileSync} from "node:fs"
-import {createHash} from "node:crypto"
+import {readWeights} from "../assets/live/models.js"
 import {strict as assert} from "node:assert"
 const [wasm, model, input, output]=process.argv.slice(2)
 const {instance:{exports:z}}=await WebAssembly.instantiate(readFileSync(wasm))
 const rgba=(addr)=>new Uint8Array(z.memory.buffer,addr,512*512*4)
 const src=rgba(z.frame_ptr()), dst=rgba(z.result_ptr())
 if(model) {
-  const bytes=readFileSync(model)
-  assert.equal(createHash("sha256").update(bytes).digest("hex"),"5df29ea762d9a287c80d83365d55f32b6435738f04de1fef2e17510990ae63d1")
-  new Uint8Array(z.memory.buffer,z.model_ptr(),bytes.length).set(bytes)
+  const {name,bytes}=await readWeights(new Blob([readFileSync(model)]))
+  assert.equal(name,'zero')
+  new Uint8Array(z.memory.buffer,z.model_ptr(),bytes.byteLength).set(new Uint8Array(bytes))
 }
 // Without a model, zero parameters make the network an identity transform.
 z.prepare()

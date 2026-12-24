@@ -75,13 +75,11 @@ async function init({kind,file,edge}) {
     runner=matrix
     backend='CPU · RGB'
   } else {
-    const api=await import('../live/models.js')
+    const api=await import('../live/models.js?v=epoch99')
     if(!file && kind==='zero') {
-      note('Stahuji Zero-DCE 512 z Hugging Face…')
+      note('Stahuji Epoch99.pth od autorů Zero-DCE…')
       try {
-        const res=await fetch(api.ZERO_URL,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(30000)})
-        if(!res.ok) throw Error()
-        file=await res.blob()
+        file=await api.downloadZero()
       } catch {throw Error('Model se nepodařilo stáhnout. Vyber soubor z telefonu nebo zkus Fast Retinex.')}
     }
     if(!file) throw Error('Nejdřív vyber soubor s modelem.')

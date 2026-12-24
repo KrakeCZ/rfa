@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#101c30">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob:; media-src 'self' blob:; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob:; media-src 'self' blob:; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/">
   <title>Živá kamera · Noční režim v AiChatu</title>
   <meta name="description" content="Vyzkoušej kameru se Zero-DCE, MIRNetem nebo barevným filtrem. Model i snímky zpracuje prohlížeč na tvém zařízení.">
   <link rel="icon" href="../assets/mark.svg">
@@ -74,12 +74,14 @@
    </div>
    <div id="fileBox">
     <h3>Model v zařízení</h3>
-    <div id="modelState" role="status">Zero-DCE 512 · 336 kB</div>
+    <div id="modelState" role="status">Zero-DCE · Epoch99.pth · 320 kB</div>
     <div id="fileActions">
      <label class="picker"><svg><use href="#open"/></svg> Vybrat soubor<input id="file" type="file" aria-label="Vybrat model z úložiště"></label>
-     <a id="downloadModel" href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/main/zerodce_512.tflite" target="_blank" rel="noopener noreferrer"><svg><use href="#download"/></svg> <span>Stáhnout</span></a>
+     <a id="downloadModel" href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth" target="_blank" rel="noopener noreferrer"><svg><use href="#download"/></svg> <span>Stáhnout</span></a>
     </div>
-    <p id="modelInfo">Při prvním spuštění lze stáhnout model automaticky z Hugging Face. Případně vyber vlastní kopii souboru zerodce_512.tflite.</p>
+    <p id="modelInfo">Při spuštění se váhy načtou přímo z GitHubu autorů. Můžeš také vybrat vlastní kopii Epoch99.pth.</p>
+    <p id="zeroSource" class="source">Zdroj · <a href="https://github.com/Li-Chongyi/Zero-DCE#license" target="_blank" rel="noopener noreferrer">Li-Chongyi/Zero-DCE</a><br>Autoři uvádějí nekomerční akademické využití.</p>
+    <p id="mirSource" class="source" hidden>Zdroj · <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0" target="_blank" rel="noopener noreferrer">Sayak Paul · TFLite v0.1.0</a><br>Na tento převod odkazuje <a href="https://github.com/swz30/MIRNet#other-implementations" target="_blank" rel="noopener noreferrer">původní projekt MIRNet</a>.</p>
     <button id="remove" hidden>Uvolnit model</button>
    </div>
    <div class="private"><svg><use href="#shield"/></svg><span>Obraz se zpracovává v prohlížeči. Mikrofon i záznam videa zůstávají vypnuté.</span></div>
@@ -92,8 +94,8 @@
    <p>Táhni dělicí čáru na stranu. Obě části vždy patří ke stejnému okamžiku. <b>Zmrazit</b> vypne kameru a ponechá poslední dvojici. Tu můžeš uložit jako PNG. Při opuštění stránky se kamera vypne.</p>
   </details>
   <details id="modely"><summary>Jak načíst model z úložiště</summary>
-   <p><b>Zero-DCE</b> používá <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert">zerodce_512.tflite FP32</a>. Zvol <b>Stáhnout</b>, pak <b>Vybrat soubor</b> a v telefonu otevři Stažené soubory. Při automatickém načtení stačí jen spustit kameru.</p>
-   <p><b>MIRNet</b> vyžaduje <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0">fixed_shape.zip od autora</a> (139 MB) nebo z něj rozbalený <b>mirnet_dr.tflite</b> (37,2 MB). Stránka může načíst přímo archiv. Zvol jej tlačítkem <b>Vybrat soubor</b> a počkej na ověření. Při prvním spuštění se načte i jedna verze LiteRT z tohoto webu, přibližně 11 MB před kompresí.</p>
+   <p><b>Zero-DCE</b> používá <a href="https://github.com/Li-Chongyi/Zero-DCE">Epoch99.pth z původního projektu</a>. Zvol <b>Stáhnout</b>, pak <b>Vybrat soubor</b> a v telefonu otevři Stažené soubory. Při automatickém načtení stačí jen spustit kameru.</p>
+   <p><b>MIRNet</b> vyžaduje <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0">fixed_shape.zip od autora převodu</a> (139 MB) nebo z něj rozbalený <b>mirnet_dr.tflite</b> (37,2 MB). Stránka může načíst přímo archiv. Zvol jej tlačítkem <b>Vybrat soubor</b> a počkej na ověření. Při prvním spuštění se načte i jedna verze LiteRT z tohoto webu, přibližně 11 MB před kompresí.</p>
    <p>Fungují jen uvedené verze. Stránka kontroluje SHA-256. Po obnovení stránky vyber místní soubor znovu. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md">Technické podrobnosti a kontrolní součty ↗</a></p>
   </details>
   <details><summary>Když je náhled pomalý nebo se kamera nespustí</summary>

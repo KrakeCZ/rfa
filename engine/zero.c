@@ -1,4 +1,4 @@
-// Fixed graph for the exact Zero-DCE export identified in assets/zero-worker.js.
+// Fixed graph for the Zero-DCE parameters verified in assets/live/models.js.
 // No parsing of arbitrary model files. The worker checks length AND digest first.
 // Compile with a freestanding clang targeting wasm32 + SIMD. See scripts/wasm.sh.
 #include <wasm_simd128.h>
@@ -26,7 +26,7 @@ static ALIGN Map maps[5];
 static ALIGN float filters[7][9][64][32];
 static ALIGN float biases[7][32];
 
-// Offsets in the little-endian flatbuffer (OHWI). Pack output channels together
+// Offsets in the little-endian parameter buffer (OHWI). Pack output channels together
 // so one multiply-add updates four different filters in parallel.
 static const int weights[] = {13624,17272,54328,91384,128440,202360,276280};
 static const int bias[] = {13304,332008,332568,333128,333688,334248,334556};

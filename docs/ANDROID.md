@@ -26,19 +26,19 @@ V nabídce nočního režimu přepni na **TFLite Edge (Zero-DCE/MobileIE)**. Př
 
 ### Zero-DCE 512
 
-[Modelová karta](https://huggingface.co/mlboydaisuke/zero-dce-litert) · [zerodce_512.tflite, FP32, 336 kB](https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/main/zerodce_512.tflite)
+[Autoři Zero-DCE](https://github.com/Li-Chongyi/Zero-DCE#license) zveřejňují `Epoch99.pth` pro PyTorch a uvádějí nekomerční akademické využití. Tento formát podporuje [webová ukázka](WEB.md). Androidí modul AiChatu potřebuje soubor `.tflite`. Přejmenování souboru nestačí. Pokud nemáš oprávnění a kompatibilní export, začni filtrem Fast Retinex. Další možností je níže uvedený MIRNet pro TFLite.
 
-U ověřeného souboru je na obou stranách `float32 [1,512,512,3]`. Čísla znamenají jeden obrázek, výšku, šířku a kanály RGB. Hodnoty jsou v rozsahu 0 až 1. Tento export vrací hotový obraz. Některé jiné varianty vracejí koeficienty křivek, které vyžadují další výpočet.
+U dříve ověřeného místního exportu `zerodce_512.tflite` je na obou stranách `float32 [1,512,512,3]`. Čísla znamenají jeden obrázek, výšku, šířku a kanály RGB. Hodnoty jsou v rozsahu 0 až 1. Tento export vrací hotový obraz. Některé jiné varianty vracejí koeficienty křivek, které vyžadují další výpočet.
 
 Začni s automatickým nastavením. Pro opakovatelný test zvol **Manual Input Normalization** a nastav pro vstup i výstup **Scale 255** a **Offset 0**. Před výpočtem se kanál dělí 255, po výpočtu se násobí 255. Tyto hodnoty patří k tomuto konkrétnímu exportu.
 
-SHA-256 ověřené verze je `5df29ea762d9a287c80d83365d55f32b6435738f04de1fef2e17510990ae63d1`. Web odmítne soubor s jiným součtem. Před případným šířením vah si porovnej podmínky [původního projektu](https://github.com/Li-Chongyi/Zero-DCE) a [převodu do LiteRT](https://huggingface.co/mlboydaisuke/zero-dce-litert).
+SHA-256 uvedeného exportu je `5df29ea762d9a287c80d83365d55f32b6435738f04de1fef2e17510990ae63d1`. Repozitář soubor neobsahuje. Kontrolní součet potvrzuje shodu souboru, otázku oprávnění k jeho užití řeš s autory.
 
 ### MIRNet
 
 [MIRNet pro TFLite, vydání v0.1.0](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0) · [příklad převodu a inference](https://github.com/sayakpaul/MIRNet-TFLite-TRT/blob/main/MIRNet_TFLite_Fixed_Shape.ipynb)
 
-Jde o jinou síť. Pokud chceš vyzkoušet tuto konkrétní variantu, autor ji nabízí jako [fixed_shape.zip](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip). V příkladu pracuje s `mirnet_dr.tflite`, 400 × 400 px a převodem přes 255. Do aplikace importuj samotný soubor `.tflite`. Ověř v logu jeho skutečné rozměry a typy. Web má [předpočítaný výsledek MIRNetu](https://krakecz.github.io/rfa/#mirnet) jen pro testovací kresbu. Z výsledného obrázku nelze určit, kterou síť jeho autor použil.
+[Autoři MIRNetu](https://github.com/swz30/MIRNet#other-implementations) uvádějí mezi dalšími implementacemi převod Sayaka Paula. Autor převodu jej nabízí jako [fixed_shape.zip](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip). V příkladu pracuje s `mirnet_dr.tflite`, 400 × 400 px a převodem přes 255. Do aplikace importuj samotný soubor `.tflite`. Ověř v logu jeho skutečné rozměry a typy. Web má [předpočítaný výsledek MIRNetu](https://krakecz.github.io/rfa/#mirnet) jen pro testovací kresbu. Z výsledného obrázku nelze určit, kterou síť jeho autor použil.
 
 V archivu jsme ověřili položku `fixed_shape/mirnet_dr.tflite` o velikosti 37 236 000 bajtů. SHA-256 souboru je `bd9fc6274f55154a1f4d03fa01d166bfa0ce27c2cda46f0d9256e598dcb93b8b`. Vstup i výstup mají typ `float32` a tvar `[1,400,400,3]`. Pro tento soubor zkus při vypnutém YUV **Manual Input Normalization** a zvol na vstupu i výstupu **Scale 255** a **Offset 0**. Podle příkladu autora je třeba výstup po vynásobení oříznout na rozsah 0 až 255. Zkontroluj světlé i tmavé plochy. [Jak dopadla zkouška v LiteRT](WEB.md#mirnet)
 

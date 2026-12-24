@@ -1,4 +1,4 @@
-import {readWeights, ZERO_URL} from './models.js'
+import {readWeights, ZERO_URL, MIR_URL} from './models.js?v=epoch99'
 
 const $=q=>document.querySelector(q)
 const video=$('#video'), view=$('#view'), src=$('#original'), dst=$('#processed')
@@ -6,11 +6,11 @@ const state=$('#state'), message=$('#message'), select=$('#quality')
 const controls=[...document.querySelectorAll('[data-mode]')]
 const files={zero:null,mir:null}
 const config={
-  zero:{name:'Zero-DCE',url:ZERO_URL,model:'Zero-DCE 512 · 336 kB',
+  zero:{name:'Zero-DCE',url:ZERO_URL,model:'Zero-DCE · Epoch99.pth · 320 kB',
     desc:'Síť odhadne úpravu jasu na menším obrazu. Vypočtené křivky použije na stejný snímek ve vyšším rozlišení.',
-    info:'Při prvním spuštění se model stáhne z Hugging Face. Případně vyber vlastní kopii zerodce_512.tflite.',
+    info:'Po spuštění se váhy načtou přímo z GitHubu autorů. Můžeš také vybrat vlastní kopii Epoch99.pth.',
     sizes:[[0,'Automaticky · 64 až 192 px'],[64,'64 px · rychle'],[128,'128 px · vyváženě'],[192,'192 px · detail'],[256,'256 px · náročné'],[512,'512 px · pomalé']]},
-  mir:{name:'MIRNet',url:'https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip',model:'MIRNet DR · 37,2 MB',
+  mir:{name:'MIRNet',url:MIR_URL,model:'MIRNet DR · 37,2 MB',
     desc:'Experimentální živý náhled. MIRNet zpracuje celý zmenšený snímek. I na výkonném telefonu může být pomalý.',
     info:'Stáhni fixed_shape.zip (139 MB) a vyber celý archiv nebo rozbalený mirnet_dr.tflite. Při prvním spuštění se načte i LiteRT (asi 11 MB).',
     sizes:[[64,'64 × 64 px · doporučeno'],[48,'48 × 48 px · rychle'],[96,'96 × 96 px · detail'],[128,'128 × 128 px · náročné'],[400,'400 × 400 px · velmi pomalé']]},
@@ -54,7 +54,10 @@ function settings() {
   select.value=String(choices[mode])
   if(mode!=='fast') {
     $('#downloadModel').href=cfg.url
-    $('#modelState').textContent=cfg.model+(files[mode]?' · ověřený':'')
+    const label=mode==='zero'&&files.zero?.size===336156?'Zero-DCE · místní FP32 · 336 kB':cfg.model
+    $('#modelState').textContent=label+(files[mode]?' · ověřený':'')
+    $('#zeroSource').hidden=mode!=='zero'
+    $('#mirSource').hidden=mode!=='mir'
     $('#modelState').classList.toggle('valid',!!files[mode])
     $('#modelInfo').textContent=files[mode]?'Model je připravený v paměti této stránky.':cfg.info
     $('#remove').hidden=!files[mode]
@@ -294,7 +297,7 @@ function start() {
   ui(true)
   displayState('loading','Příprava','Spouštím '+config[mode].name+'…')
   try {
-    s.worker=new Worker('../assets/rt/camera-worker.js')
+    s.worker=new Worker('../assets/rt/camera-worker.js?v=epoch99')
     s.timeout=setTimeout(()=>{if(session===s)stop('Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.',true)},90000)
     s.worker.onmessage=({data})=>{
       if(session!==s)return

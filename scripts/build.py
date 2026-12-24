@@ -3,6 +3,7 @@ import hashlib
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import os
 import sys
 from html import escape
@@ -12,6 +13,29 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 os.chdir(ROOT)
 OUT = ROOT / '_site'
+
+# The only remote weights are loaded by the user's browser. Protect Pages
+# even if an ignored file is force-added or copied into a public directory.
+def check_public_files(files):
+    blocked = {'.pth','.pt','.ckpt','.tflite','.onnx','.safetensors','.gguf',
+               '.h5','.keras','.pb','.bin','.task','.zip','.tar','.gz','.tgz','.7z','.apk'}
+    for path in files:
+        if path.is_symlink() or path.suffix.lower() in blocked:
+            raise ValueError(f'Unexpected model, archive or symlink: {path}')
+        if not path.is_file():
+            continue
+        with path.open('rb') as f:
+            head = f.read(132)
+        if (head[4:8] == b'TFL3' or head.startswith((b'PK\x03\x04', b'GGUF',
+                b'version https://git-lfs.github.com/spec/', b'\x80\x02\x8a\x0a\x6c\xfc\x9c\x46'))):
+            raise ValueError(f'Model, archive or LFS pointer: {path}')
+
+if (ROOT/'.git').exists():
+    tracked = subprocess.check_output(['git','ls-files','-z']).split(b'\0')
+    check_public_files(Path(os.fsdecode(f)) for f in tracked if f)
+for directory in ('assets','repo'):
+    check_public_files(Path(directory).rglob('*'))
+
 repo = 'https://github.com/KrakeCZ/rfa/blob/main/'
 source = 'https://github.com/KrakeCZ/aichat/blob/'
 rev = 'c5db47f1d36b7a4e8d805f8518fb4c17743ed5e4'
@@ -131,4 +155,5 @@ assert Path('assets/live/preview.wasm').read_bytes()[:4]==b'\x00asm'
 if '--without-mirnet' not in sys.argv:
     from runtime import install
     install(OUT/'assets/rt')
+check_public_files(OUT.rglob('*'))
 print('Built _site with 19 file previews and six prompts. Internal links verified.')

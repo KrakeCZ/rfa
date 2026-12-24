@@ -78,7 +78,8 @@ select{display:block;width:100%;padding:0 12px;border:1px solid #c8d3e2;border-r
 .picker{position:relative;overflow:hidden;background:#e8efff;border-color:#e8efff}
 .picker input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
 .picker input::file-selector-button{cursor:pointer}
-#modelInfo{font-size:14px;margin-top:13px}
+#modelInfo,.source{font-size:14px;margin-top:13px}
+.source{color:var(--soft);line-height:1.55;overflow-wrap:anywhere}
 #remove{font-size:14px;color:var(--blue);text-decoration:underline;text-underline-offset:3px}
 .private{align-items:flex-start;font-size:14px;line-height:1.45;color:#24534c;background:#eef8f4;border-radius:10px;padding:14px;margin-top:21px}
 .private svg{color:#187659}

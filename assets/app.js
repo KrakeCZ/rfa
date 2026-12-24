@@ -139,7 +139,7 @@ function run(weights=null) {
   const rgba=c.getImageData(0,0,512,512).data
   function fail(message) {stop();statusLine.textContent=message}
   try {
-    pending??=new Worker('./assets/zero-worker.js')
+    pending??=new Worker('./assets/zero-worker.js?v=epoch99')
     pending.onmessage=({data})=>{
       if (data.error) return fail(data.error)
       if (data.progress) {
@@ -167,7 +167,7 @@ $('#localModel').onchange=async e=>{
   const f=e.target.files[0]
   e.target.value=''
   if(!f) return
-  if(f.size!==336156) return notify('Potřebuji zerodce_512.tflite FP32 o velikosti 336 156 bajtů.')
+  if(f.size!==320017 && f.size!==336156) return notify('Vyber Epoch99.pth nebo podporovaný místní export Zero-DCE FP32.')
   try {const bytes=await f.arrayBuffer();if(mode==='zero')run(bytes)}
   catch { notify('Soubor nelze otevřít.') }
 }

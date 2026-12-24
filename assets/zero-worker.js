@@ -1,23 +1,14 @@
-// Model bytes are never executed. Only the exact parameters at known offsets
-// in the SHA-256 verified export are used by our fixed WebAssembly graph.
-const url = 'https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/main/zerodce_512.tflite'
-const expected = '5df29ea762d9a287c80d83365d55f32b6435738f04de1fef2e17510990ae63d1'
+// The photo and camera paths share one trusted source and verification code.
 let runtime
 async function start(file) {
   if (!self.crypto?.subtle || !self.WebAssembly) throw Error('Pro výpočet otevři stránku přes HTTPS v aktuálním prohlížeči.')
   const wasm = await fetch('./zero.wasm')
   if (!wasm.ok) throw Error('Chybí výpočetní modul. Zkus obnovit stránku.')
   const {instance:{exports:z}} = await WebAssembly.instantiate(await wasm.arrayBuffer())
-  let bytes = file
-  if (!bytes) {
-    const reply = await fetch(url, { credentials:'omit', referrerPolicy:'no-referrer', signal:AbortSignal.timeout(25000) })
-    if (!reply.ok) throw Error('Model se nepodařilo stáhnout. Zkus vybrat soubor ručně.')
-    bytes = await reply.arrayBuffer()
-  }
-  if (bytes.byteLength !== 336156) throw Error('Nesouhlasí velikost. Použij přesně zerodce_512.tflite ve verzi FP32.')
-  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
-    b=>b.toString(16).padStart(2,'0')).join('')
-  if (hash!==expected) throw Error('Nesouhlasí SHA-256 modelu. Výpočet se nespustil.')
+  const api=await import('./live/models.js?v=epoch99')
+  const source=file?new Blob([file]):await api.downloadZero()
+  if(api.modelType(source.size)!=='zero') throw Error('Pro fotografii vyber Epoch99.pth.')
+  const {bytes}=await api.readWeights(source)
   new Uint8Array(z.memory.buffer,z.model_ptr(),bytes.byteLength).set(new Uint8Array(bytes))
   z.prepare()
   return z

@@ -48,7 +48,7 @@ Při aktivní akademické větvi YUV se standardní výpočet RGB v `PerceptionE
 
 - Inventura knihoven je v `libs.versions.toml` a `app/build.gradle.kts`. Zdrojová aplikace používá LiteRT 1.0.1. Verzi vybírej podle závislostí svého projektu. Před přidáním další knihovny zkontroluj duplicitní implementace TFLite.
 - Vlastní konfigurace má obsahovat identitu souboru, počet vláken, pořadí barev, tvar, datový typ, měřítko a posun na obou stranách. Při importu přiděl souboru vlastní lokální název, omez velikost a před výměnou ověř jeho obsah. Původní funkční model ponech dostupný do úspěšného načtení nového.
-- Začni ověřeným [Zero-DCE 512 FP32](ANDROID.md). U vstupu NHWC má pixel pořadí RGB, u NCHW jsou barvy ve třech rovinách. Odmítni nečekaný počet kanálů, další výstupy nebo neznámou kvantizaci. Obecná přípona `.tflite` kompatibilitu nezaručuje.
+- Ověř původ a podmínky užití [konkrétního exportu pro Android](ANDROID.md). Webový soubor Epoch99.pth do LiteRT nepatří. U vstupu NHWC má pixel pořadí RGB, u NCHW jsou barvy ve třech rovinách. Odmítni nečekaný počet kanálů, další výstupy nebo neznámou kvantizaci. Obecná přípona `.tflite` kompatibilitu nezaručuje.
 - Předvídatelný přepočet je `vstup = kanál / scale − offset` a `výstup = hodnota × scale + offset`. Hlídej nenulové vstupní měřítko a konečné hodnoty. Automatika ve vzoru zkoumá nejvýše prvních 1 000 výstupních hodnot. Pro měření rozdílů zamkni rozsah a vypni automatický kontrast.
 - Android ve vzoru mění velikost přímo na tvar sítě. Web zachová poměr stran a doplní černé okraje, které po výpočtu odstraní. Pro porovnání platforem použij shodný čtvercový snímek a stejný způsob zaokrouhlení.
 
