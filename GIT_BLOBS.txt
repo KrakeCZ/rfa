@@ -1,0 +1,21 @@
+KrakeCZ/aichat @ c5db47f1d36b7a4e8d805f8518fb4c17743ed5e4
+
+652fa93e9a90257e7b30dbd822384379314fae20  repo/examples/llama.android/app/src/main/java/com/example/llama/agent/vision/nightmode/AcademicYuvEngine.kt
+3850585f9c2845dc0f2e781c65eb05f6b13d6c75  repo/examples/llama.android/app/src/main/java/com/example/llama/agent/vision/nightmode/NightModePlugin.kt
+1df6bd697ec63172bac050f1913034efb6acf385  repo/examples/llama.android/app/src/main/java/com/example/llama/agent/vision/nightmode/NightModePluginManager.kt
+07ae6609bf67c8eea9913b8946dc5591ae2fc2b6  repo/examples/llama.android/app/src/main/java/com/example/llama/agent/vision/nightmode/plugins/FastRetinexPlugin.kt
+5cb081433327f4a1a22a6862105ce1d34357ad5b  repo/examples/llama.android/app/src/main/java/com/example/llama/agent/vision/nightmode/plugins/LiteIETflitePlugin.kt
+7761399f3aad12257deed8b3f14d5d0f1c5f53b0  repo/examples/llama.android/app/src/main/java/com/example/llama/SettingsManager.kt
+fb9c2784a5174e8680e814e7ceaefa397326ca84  repo/examples/llama.android/app/src/main/java/com/example/llama/agent/perception/PerceptionEngine.kt
+7e5fb7114a0c5bf4f82c56e431ba3977fb5d8457  repo/examples/llama.android/app/src/main/java/com/example/llama/agent/ui/studio/ObjectDetectorStudioActivity.kt
+6705678782226a67ff30fcc3db78cf744756f4af  repo/examples/llama.android/app/src/main/java/com/example/llama/agent/core/AgentCoordinator.kt
+b8105cd7e345128ed03c5508d90a7d336624f6d5  repo/examples/llama.android/app/src/main/java/com/example/llama/agent/perception/PerceptionEventBus.kt
+d48cc182fc87d3e5f1ed5e1267170e68650d8dc4  repo/examples/llama.android/gradle/libs.versions.toml
+949bacb1b12d5d0a444271d3dc0f93286f8e21e2  repo/examples/llama.android/app/build.gradle.kts
+e7dca554bcb802f98408383a864404e3aa4eacca  repo/LICENSE
+fc88076ede494ff0281ceb19352509cf6b4fca76  repo/examples/llama.android/app/src/main/java/com/example/llama/agent/ui/FloatingResultPopup.kt
+e1c0c3749ab66a1bc66d1fee491fa31148fd4019  repo/examples/llama.android/app/src/main/java/com/example/llama/agent/ui/FloatingAgentButton.kt
+e75ec54bb23a09359e2627f1a191cdd6fe4786b4  repo/examples/llama.android/app/src/main/cpp/CMakeLists.txt
+0921fddd0d1e22e7d8c89d0d883f13e5598e1ad0  repo/examples/llama.android/app/src/main/java/com/example/llama/managers/ChatSessionManager.kt
+9b92f7fad7548d9c4cab9f132ac5db376a042811  repo/examples/llama.android/app/src/main/java/com/example/llama/agent/vision/VisionSourceManager.kt
+afc854febfb4b0930bab957a3a6c55e32a8ac283  repo/examples/llama.android/app/src/main/java/com/example/llama/agent/service/AiAgentAccessibilityService.kt
