@@ -46,7 +46,7 @@ def install(dest):
             target='index.js' if name=='core' else 'utils.js'
             (dest/target).write_bytes(content)
     shutil.copyfile(Path(__file__).resolve().parents[1]/'vendor/LiteRT-LICENSE.txt',dest/'LICENSE.txt')
-    print(f'LiteRT.js {version} verified and staged for optional MIRNet inference.')
+    print(f'LiteRT.js {version} verified and staged for optional MIRNet and local TFLite inference.')
 
 if __name__=='__main__':
     install(Path(__file__).resolve().parents[1]/'_site/assets/rt')

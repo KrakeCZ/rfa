@@ -68,12 +68,47 @@ async function mirEngine(weights,n,api) {
     } finally {output?.delete();input?.delete()}
   }
 }
-async function init({kind,file,edge}) {
+async function customEngine(file,options) {
+  const api=await import('../live/custom.js?v=local1')
+  const {bytes,spec}=await api.readCustom(file)
+  if(spec.hash!==options.hash)throw Error('Soubor se změnil. Vyber ho znovu.')
+  const adapter=api.codec(spec,options)
+  note('Načítám LiteRT pro vlastní model…')
+  const rt=await import('./index.js')
+  await rt.loadLiteRt(new URL('./',self.location.href).href)
+  note('Připravuji výpočet v zařízení…')
+  let model
+  try {
+    model=await rt.loadAndCompile(new Uint8Array(bytes),{accelerator:'wasm'})
+  } catch {
+    throw Error('Vlastní model se nepodařilo sestavit. Zkontroluj podporu operací, velikost modelu a volnou paměť.')
+  }
+  api.matchRuntime(model,spec)
+  backend='LiteRT · CPU'
+  return async(pixels,w,h)=>{
+    const data=adapter.pack(pixels,w,h)
+    let input,outputs
+    try {
+      input=new rt.Tensor(data,spec.input.shape)
+      outputs=await model.run(input)
+      if(outputs.length!==1)throw Error('Očekávám jediný výstupní obraz.')
+      const values=await outputs[0].data()
+      adapter.unpack(pixels,w,h,values)
+      return {pixels,w,h}
+    } finally {
+      outputs?.forEach(t=>t.delete())
+      input?.delete()
+    }
+  }
+}
+async function init({kind,file,edge,options}) {
   family=kind
   limit=edge
   if(kind==='fast') {
     runner=matrix
     backend='CPU · RGB'
+  } else if(kind==='custom') {
+    runner=await customEngine(file,options)
   } else {
     const api=await import('../live/models.js?v=epoch99')
     if(!file && kind==='zero') {
@@ -96,7 +131,8 @@ self.onmessage=async({data})=>{
   try {
     if(data.type==='init') return await init(data)
     const {rgba,w,h,edge,number}=data
-    if(!runner||w<1||h<1||w>640||h>640||rgba.length!==w*h*4||
+    const max=family==='custom'?1024:640
+    if(!runner||w<1||h<1||w>max||h>max||rgba.length!==w*h*4||
        (family==='mir' && edge!==limit)) throw Error('Neplatný vstup kamery.')
     const start=performance.now()
     const result=await runner(rgba,w,h,edge)

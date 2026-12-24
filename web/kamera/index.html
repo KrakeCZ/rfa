@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob:; media-src 'self' blob:; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/">
   <title>Živá kamera · Noční režim v AiChatu</title>
-  <meta name="description" content="Vyzkoušej kameru se Zero-DCE, MIRNetem nebo barevným filtrem. Model i snímky zpracuje prohlížeč na tvém zařízení.">
+  <meta name="description" content="Vyzkoušej vlastní model TFLite, Zero-DCE nebo MIRNet na živé kameře. Model i snímky zpracuje prohlížeč na tvém zařízení.">
   <link rel="icon" href="../assets/mark.svg">
   <link rel="stylesheet" href="../assets/live/camera.css">
   <script type="module" src="../assets/live/camera.js"></script>
@@ -57,6 +57,11 @@
     <button id="hold" hidden disabled><svg><use href="#pause"/></svg> Zmrazit</button>
     <button id="turn" aria-label="Přepnout na přední kameru" title="Přepnout kameru"><svg><use href="#flip"/></svg><span>Zadní</span></button>
    </div>
+   <button id="tryDrawing" hidden>Otestovat model bez kamery</button>
+   <div id="devices" hidden>
+    <label for="cameraId">Kamera</label>
+    <select id="cameraId"></select>
+   </div>
    <div id="frozen" hidden><button id="save"><svg><use href="#download"/></svg> Uložit dvojici PNG</button><button id="clear">Smazat snímek</button></div>
    <p role="status" id="message">Testovací kresba. Kameru zapneš tlačítkem výše.</p>
   </section>
@@ -66,6 +71,7 @@
     <button id="zero" data-mode="zero" aria-pressed="true">Zero-DCE</button>
     <button id="mir" data-mode="mir" aria-pressed="false">MIRNet</button>
     <button id="fast" data-mode="fast" aria-pressed="false">Fast Retinex</button>
+    <button id="custom" data-mode="custom" aria-pressed="false">Vlastní TFLite</button>
    </div>
    <p id="description">Zero-DCE odhadne úpravu jasu na menším obrazu. Vypočtené křivky použije na stejný snímek ve vyšším rozlišení.</p>
    <div id="qualityBox">
@@ -76,27 +82,60 @@
     <h3>Model v zařízení</h3>
     <div id="modelState" role="status">Zero-DCE · Epoch99.pth · 320 kB</div>
     <div id="fileActions">
-     <label class="picker"><svg><use href="#open"/></svg> Vybrat soubor<input id="file" type="file" aria-label="Vybrat model z úložiště"></label>
+     <label class="picker"><svg><use href="#open"/></svg> <span id="pickerLabel">Vybrat soubor</span><input id="file" type="file" aria-label="Vybrat model z úložiště"></label>
      <a id="downloadModel" href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth" target="_blank" rel="noopener noreferrer"><svg><use href="#download"/></svg> <span>Stáhnout</span></a>
     </div>
     <p id="modelInfo">Při spuštění se váhy načtou přímo z GitHubu autorů. Můžeš také vybrat vlastní kopii Epoch99.pth.</p>
     <p id="zeroSource" class="source">Zdroj · <a href="https://github.com/Li-Chongyi/Zero-DCE#license" target="_blank" rel="noopener noreferrer">Li-Chongyi/Zero-DCE</a><br>Autoři uvádějí nekomerční akademické využití.</p>
     <p id="mirSource" class="source" hidden>Zdroj · <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0" target="_blank" rel="noopener noreferrer">Sayak Paul · TFLite v0.1.0</a><br>Na tento převod odkazuje <a href="https://github.com/swz30/MIRNet#other-implementations" target="_blank" rel="noopener noreferrer">původní projekt MIRNet</a>.</p>
+    <div id="customBox" hidden>
+     <div id="spec" hidden>
+      <dl>
+       <dt>Vstup</dt><dd id="inputSpec"></dd>
+       <dt>Výstup</dt><dd id="outputSpec"></dd>
+      </dl>
+      <p id="heavy" hidden>Větší model může počítat snímek i desítky sekund. Začni kresbou. Pro rychlejší náhled známých modelů zkus předvolbu Zero-DCE nebo MIRNet.</p>
+      <details>
+       <summary>Barvy a rozsah hodnot</summary>
+       <p>Řiď se nastavením při trénování. U float32 začínáme na 0 až 1. U osmibitových modelů je výchozí rozsah odhad.</p>
+       <div class="ranges">
+        <label>Vstup<select id="inRange"><option value="unit">0 až 1</option><option value="signed">−1 až 1</option><option value="byte">0 až 255</option></select></label>
+        <label>Výstup<select id="outRange"><option value="unit">0 až 1</option><option value="signed">−1 až 1</option><option value="byte">0 až 255</option></select></label>
+        <label id="orderLabel">Kanály<select id="order"><option value="rgb">RGB</option><option value="bgr">BGR</option></select></label>
+       </div>
+       <p id="quant"></p>
+       <p>Otisk souboru pro srovnání mezi zařízeními</p>
+       <code id="fingerprint"></code>
+      </details>
+      <button id="testImage">Vyzkoušet na kresbě bez kamery</button>
+      <div id="metrics" hidden>
+       <p id="median"></p>
+       <button id="report">Uložit výsledky měření (JSON)</button>
+       <small>Obsahuje otisk modelu a nastavení. Bez názvu souboru, ID kamery a obrázků.</small>
+      </div>
+     </div>
+     <a class="support" href="#vlastni">Jaké modely fungují?</a>
+    </div>
     <button id="remove" hidden>Uvolnit model</button>
    </div>
-   <div class="private"><svg><use href="#shield"/></svg><span>Obraz se zpracovává v prohlížeči. Mikrofon i záznam videa zůstávají vypnuté.</span></div>
+    <div class="private"><svg><use href="#shield"/></svg><span>Snímky i vybraný soubor zůstávají v zařízení. Mikrofon i záznam videa zůstávají vypnuté.</span></div>
   </section>
  </div>
  <section id="napoveda" class="help">
   <h2>Jak začít</h2>
   <details open><summary>První zkouška v telefonu</summary>
    <p>Otevři stránku přímo v Chrome nebo Safari. Vyber <b>Zero-DCE</b>, klepni na <b>Spustit kameru</b> a povol přístup ke kameře. Pro první pokus bez stahování modelu je tu <b>Fast Retinex</b>. Nápis <b>Živě</b> se ukáže až s prvním zpracovaným snímkem.</p>
-   <p>Táhni dělicí čáru na stranu. Obě části vždy patří ke stejnému okamžiku. <b>Zmrazit</b> vypne kameru a ponechá poslední dvojici. Tu můžeš uložit jako PNG. Při opuštění stránky se kamera vypne.</p>
+   <p>Táhni dělicí čáru na stranu. Obě části vždy patří ke stejnému okamžiku. Pokud prohlížeč po udělení oprávnění nabídne více kamer, můžeš pod tlačítky vybrat konkrétní z nich. <b>Zmrazit</b> vypne kameru a ponechá poslední dvojici. Tu můžeš uložit jako PNG. Při opuštění stránky se kamera vypne.</p>
   </details>
   <details id="modely"><summary>Jak načíst model z úložiště</summary>
    <p><b>Zero-DCE</b> používá <a href="https://github.com/Li-Chongyi/Zero-DCE">Epoch99.pth z původního projektu</a>. Zvol <b>Stáhnout</b>, pak <b>Vybrat soubor</b> a v telefonu otevři Stažené soubory. Při automatickém načtení stačí jen spustit kameru.</p>
    <p><b>MIRNet</b> vyžaduje <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0">fixed_shape.zip od autora převodu</a> (139 MB) nebo z něj rozbalený <b>mirnet_dr.tflite</b> (37,2 MB). Stránka může načíst přímo archiv. Zvol jej tlačítkem <b>Vybrat soubor</b> a počkej na ověření. Při prvním spuštění se načte i jedna verze LiteRT z tohoto webu, přibližně 11 MB před kompresí.</p>
-   <p>Fungují jen uvedené verze. Stránka kontroluje SHA-256. Po obnovení stránky vyber místní soubor znovu. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md">Technické podrobnosti a kontrolní součty ↗</a></p>
+   <p>U předvoleb Zero-DCE a MIRNet se kontroluje SHA-256 uvedených verzí. Pro další soubory použij režim <b>Vlastní TFLite</b>. Po obnovení stránky vyber místní soubor znovu. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md">Technické podrobnosti a kontrolní součty ↗</a></p>
+  </details>
+  <details id="vlastni"><summary>Jak vyzkoušet vlastní TFLite</summary>
+   <p>Vyber <b>Vlastní TFLite</b> a otevři vlastní nebo důvěryhodný soubor <b>.tflite</b> do 128 MiB. Zkontroluj rozměry, barvy a rozsah hodnot podle exportu. Tlačítkem <b>Vyzkoušet na kresbě bez kamery</b> spustíš výpočet na stejném obrázku na všech zařízeních. Živý náhled zapneš zvlášť tlačítkem nad nastavením.</p>
+   <p>Potřebuješ model, který z jednoho obrázku vrací jeden obrázek stejné velikosti. Šířka i výška musí být pevné, od 4 do 1024 px. Podporujeme RGB, BGR a odstíny šedi, pořadí NHWC i NCHW, typy float32, uint8 a int8. U kvantizovaného vstupu a výstupu potřebujeme jednu škálu na tenzor. Modely s detekčními rámečky, více výstupy nebo vlastními operacemi sem nepatří.</p>
+   <p>Čtení parametrů souboru nepotvrzuje jeho původ. Výpočet se spustí až po tvém klepnutí a vyžaduje operace podporované ve webovém LiteRT. Na velký model nemusí stačit paměť telefonu. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md#vlastni-tflite">Návod pro vývojáře ↗</a></p>
   </details>
   <details><summary>Když je náhled pomalý nebo se kamera nespustí</summary>
    <p>Číslo vlevo pod obrazem udává skutečně dokončené snímky za sekundu. Vedle vidíš dobu výpočtu jednoho snímku a rozlišení, ve kterém pracuje síť. Menší rozměr snižuje zátěž, může však změnit barvy a jemné detaily.</p>

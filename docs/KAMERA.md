@@ -15,6 +15,7 @@ Pro pokus se hodí běžné oranžové víčko a list papíru ve dvou různých 
 
 | Režim | Soubor | Jak začít |
 | --- | --- | --- |
+| [Vlastní TFLite](https://krakecz.github.io/rfa/kamera/?mode=custom) | Místní `.tflite` do 128 MiB | Vyber důvěryhodný soubor a zkus ho nejdřív na kresbě. |
 | Fast Retinex | Žádný | Úprava kontrastu a sytosti pomocí matice. Hluboké stíny může oříznout na černou. |
 | Zero-DCE | [Epoch99.pth](https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth) · 320 017 B | Automatické načtení při spuštění nebo **Vybrat soubor** a otevřít místní kopii. |
 | MIRNet DR | [fixed_shape.zip](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip) · 138 883 205 B | **Vybrat soubor** a zvolit celý původní archiv nebo vybalený `mirnet_dr.tflite` o velikosti 37 236 000 B. Začni na 64 × 64. |
@@ -30,11 +31,54 @@ Pokud už máš podporovaný soubor Zero-DCE 512 FP32 o velikosti 336 156 B, mů
 | MIRNet DR | `bd9fc6274f55154a1f4d03fa01d166bfa0ce27c2cda46f0d9256e598dcb93b8b` |
 | Komprimovaná položka MIRNet DR | `556342232d87eb0d4447f1f8e0b038277ad3fde29bd4e95f1fb9bf62ed335fd5` |
 
+<a id="vlastni-tflite"></a>
+## Vlastní TFLite
+
+[Otevřít přímo režim Vlastní TFLite](https://krakecz.github.io/rfa/kamera/?mode=custom)
+
+1. Klepni na **Vybrat .tflite**. Zvol svůj export nebo samostatný soubor od autora, kterému důvěřuješ. Není potřeba nic instalovat. Náhled zatím ukazuje pouze původní kresbu.
+2. V části **Model v zařízení** vidíš rozměry v pořadí šířka × výška × kanály, typ a rozložení dat. Rozbal **Barvy a rozsah hodnot** a zkontroluj nastavení podle trénování. Pro běžný model s RGB v rozsahu 0 až 1 můžeš ponechat výchozí volby pro float32.
+3. Klepni na **Otestovat model bez kamery**. Prohlížeč načte výpočetní knihovnu a pošle modelu [kresbu 512 × 384](../assets/pred.png). Po dokončení uvidíš **Test kresby** a vpravo skutečný výsledek. Tato zkouška o přístup ke kameře nežádá.
+4. Klepni na **Spustit kameru**. Po prvním zpracovaném snímku se objeví **Živě**. Pokud prohlížeč nabídne víc videovstupů, najdeš pod ovládáním seznam **Kamera**. Ve zvětšeném náhledu ho zobrazíš návratem do běžného pohledu. Vybraná kamera musí být dostupná prohlížeči. Přepnutí obnoví výpočet a začne nové měření.
+5. Zvol **Zmrazit** a ulož si dvojici PNG nebo v části s modelem vyber **Uložit výsledky měření (JSON)**. Export je k dispozici i během zpracování. Vypnutí, změna režimu nebo nový výpočet vymaže předchozí měření ze stránky. Tlačítko **Uvolnit model** odstraní výběr. Obnovením stránky se výběr také zruší.
+
+### Jak srovnat dva telefony
+
+Zkontroluj shodu celého SHA-256 a stejný rozsah vstupu, výstupu a pořadí barev. Začni kresbou, kde výsledek neovlivní expozice, objektiv ani pohyb. Zkus několik běhů. Výsledek jediného snímku může ovlivnit první spuštění. Pro živý test použij stejnou scénu i světlo a pokud to rychlost dovolí, nech doběhnout alespoň 30 snímků.
+
+- `samplesMs` obsahuje posledních nejvýše 30 časů ve workeru včetně převodů pixelů a samotného běhu sítě. `medianMs` je jejich medián. Načítání souboru, sestavení grafu, čekání na kameru a vykreslení do tohoto času nepatří.
+- `previewFps` vychází z časů zobrazení až 12 posledních snímků. U kresby nebo po jediném snímku je hodnota `null`. `frames` počítá všechny výsledky od spuštění. `camera` uvádí dostupnou šířku, výšku a orientaci kamery. `preview` je velikost porovnávaného náhledu. Tvary v JSON odpovídají pořadí os exportu.
+- JSON se ukládá do zařízení. Obsahuje celý otisk modelu a zvolená nastavení. Neobsahuje váhy, název souboru, výrobní označení telefonu, ID kamery ani snímky. Typ telefonu a verzi prohlížeče si při porovnávání poznamenej zvlášť.
+
+### Co připravit při exportu
+
+| Parametr | Podpora v tomto náhledu |
+| --- | --- |
+| Soubor | Samostatný TFLite v3 do 128 MiB, jeden podgraf a nejvýše jedna signatura. Použij vestavěné operace podporované ve webovém LiteRT na CPU. |
+| Vstup a výstup | Jeden obrázek na každé straně, stejné pevné rozměry od 4 do 1024 px na osu. Skutečná dávka musí být 1. Dynamická může být jen deklarace dávky. |
+| Rozložení | NHWC `[1,H,W,C]` nebo NCHW `[1,C,H,W]`. Jednokanálová šedá nebo 3 kanály RGB či BGR. Pořadí RGB/BGR se nastavuje společně pro obě strany. |
+| Typ a rozsah | `float32`, `uint8`, `int8` nezávisle pro obě strany. Rozsah před kvantizací a po dekvantizaci se vybírá samostatně z 0 až 1, −1 až 1 nebo 0 až 255. |
+| Kvantizace | Pro osmibitový obraz jedna kladná škála a jeden nulový bod na tenzor. U `uint8` bez obou údajů se počítá se škálou 1 a nulovým bodem 0. U `int8` jsou údaje povinné. |
+
+Například pro `[1,128,192,3]` a float32 v rozsahu −1 až 1 vidíš **192×128×3 · float32 · NHWC**. Pokud model vrací hodnoty od 0 do 1, nastav **Vstup** na −1 až 1 a **Výstup** na 0 až 1. Při záměně červené a modré ověř RGB/BGR v kódu pro trénování. Samotné rozměry neříkají, co jednotlivé kanály znamenají. Modely vracející koeficienty, masky místo výsledné fotografie, více výstupů nebo jiné rozlišení potřebují další úpravu.
+
+[Čtení souboru a převody pixelů](../assets/live/custom.js) kontrolují značku TFL3, strukturu vybraných tabulek, rozměry, typy a kvantizaci. Kvůli paměti omezujeme graf na 32 768 tenzorů, 16 384 operací, 1 024 kódů operací a 33 554 432 prvků na deklarovaný tenzor. Ani malý soubor nezaručuje nízkou spotřebu paměti. Při chybě během inicializace nebo výpočtu se worker ukončí a náhled zobrazí důvod. Výpočet na jednom snímku má limit 120 sekund. Při problémech zkus export s menším pevným vstupem.
+
+[Worker](../assets/rt/camera-worker.js) načte soubor znovu, ověří shodu s otiskem při výběru a předá obsah do [LiteRT.js](https://ai.google.dev/edge/litert/web). Tento otisk slouží ke srovnání verzí. Nepotvrzuje důvěryhodnost zdroje, licenci ani bezpečnost grafu. Předvolby Zero-DCE a MIRNet mají samostatný seznam ověřených souborů a při neshodě se na vlastní režim samy nepřepnou.
+
+[Příprava snímku](../assets/live/camera.js) zachová poměr stran. Chybějící okraje doplníme černou před normalizací a po výpočtu je odstraníme. Pro šedý vstup se použije 0,299 R + 0,587 G + 0,114 B. Šedý výstup se zkopíruje do tří kanálů. Pro [kvantizovaný obraz](https://ai.google.dev/edge/litert/models/quantization_spec) platí `real = (q − zero_point) × scale`. Web předvyplní odhad rozsahu. Správné hodnoty určuje trénovací postup. Vlastní režim nemění rozměry grafu, takže může být výrazně pomalejší než optimalizovaná předvolba pro stejný model.
+
+### Zadání pro AI při potížích
+
+```text
+Přečti https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md a porovnej přiložený export měření JSON s mým kódem pro trénování a export. Ověř počet, tvar, pořadí os, kanály, reálný rozsah a kvantizaci vstupu a výstupu. Urči přesné nastavení Vlastní TFLite. Když údaj chybí, pojmenuj ho a navrhni místní kontrolu. Rozliš chybné barvy, změnu rozlišení a pomalý výpočet. Pro dva telefony nejdřív porovnej otisk modelu a nastavení. Navrhni test na stejné kresbě, pak na kameře. Neodesílej soubor s modelem ani snímky, nepřidávej váhy do repozitáře a neodvozuj vlastnosti modelu jen z jeho jména.
+```
+
 ## Co se přenáší
 
 Běžné síťové požadavky načítají stránku a moduly z GitHub Pages. Zero-DCE se stahuje z `raw.githubusercontent.com/Li-Chongyi/Zero-DCE` z konkrétní revize bez přesměrování. Při chybě není náhradní zdroj. Tlačítko pro stažení MIRNetu vede na vydání autora převodu na GitHubu. Prohlížeč může tyto zdroje ukládat do své mezipaměti. Web neodesílá snímky ani uživatelem vybraný soubor na server. Nežádá mikrofon, službu přístupnosti ani sdílení obrazovky. Nenahrává video.
 
-Při vypnutí se ukončí zpracování i stopy z kamery. Ověřený soubor si stránka během relace ponechá pro změnu nastavení. Tlačítkem **Uvolnit model** odstraníš odkaz na soubor v paměti stránky. Zdroj v úložišti zůstane zachovaný. Po obnovení stránky musíš místní soubor zvolit znovu. Při skrytí stránky se živý náhled zastaví a bez tvého zásahu se znovu nespustí.
+Při vypnutí se ukončí zpracování i stopy z kamery. Vybraný soubor si stránka během relace ponechá pro změnu nastavení. Tlačítkem **Uvolnit model** odstraníš odkaz na soubor v paměti stránky. Zdroj v úložišti zůstane zachovaný. Po obnovení stránky musíš místní soubor zvolit znovu. Při skrytí stránky se živý náhled zastaví a bez tvého zásahu se znovu nespustí.
 
 ## Proč se rychlost liší
 
@@ -54,7 +98,7 @@ node tests/camera.mjs
 python3 -m http.server 8080 --directory _site
 ```
 
-Otevři http://localhost:8080/kamera/ na stejném zařízení. Pro jiný telefon použij zveřejněnou adresu HTTPS. [Sestavení](../scripts/runtime.py) načte z npm dva balíčky `@litertjs/core` a `@litertjs/wasm-utils` verze 2.6.0 a ověří jejich SHA-512. Do webu kopíruje pevný seznam souborů a [licenci](../vendor/LiteRT-LICENSE.txt). Změní pouze cestu importu na lokální. Při spuštění MIRNetu prohlížeč načte jednu variantu knihovny o velikosti zhruba 11 MB před kompresí. Pro lokální vývoj bez síťového stažení použij `python3 scripts/build.py --without-mirnet`. Režimy Zero-DCE a Fast Retinex zůstanou dostupné.
+Otevři http://localhost:8080/kamera/ na stejném zařízení. Pro jiný telefon použij zveřejněnou adresu HTTPS. [Sestavení](../scripts/runtime.py) načte z npm dva balíčky `@litertjs/core` a `@litertjs/wasm-utils` verze 2.6.0 a ověří jejich SHA-512. Do webu kopíruje pevný seznam souborů a [licenci](../vendor/LiteRT-LICENSE.txt). Změní pouze cestu importu na lokální. Při spuštění MIRNetu nebo vlastního TFLite prohlížeč načte jednu variantu knihovny o velikosti zhruba 11 MB před kompresí. Pro lokální vývoj bez síťového stažení použij `python3 scripts/build.py --without-mirnet`. Režimy Zero-DCE a Fast Retinex zůstanou dostupné.
 
 Rozšířený test používá lokální váhy, které nejsou součástí tohoto repozitáře.
 
@@ -62,6 +106,8 @@ Rozšířený test používá lokální váhy, které nejsou součástí tohoto 
 node tests/camera.mjs /cesta/Epoch99.pth /cesta/fixed_shape.zip
 ```
 
-Ověřuje odmítnutí chybného souboru, různé poměry stran, shodu 512 × 512 se statickým výpočtem Zero-DCE a čitelnost změn všech podporovaných rozměrů MIRNetu. Zkouška s virtuální kamerou v Chromiu zahrnula oba modely, import PTH, ZIP i TFLite, vypnutí při skrytí, zamítnutí přístupu a uložení dvojice. Rychlost, oprávnění a přepnutí fyzických kamer ověř na svém zařízení.
+Test ověřuje odmítnutí chybného souboru, různé poměry stran, shodu 512 × 512 se statickým výpočtem Zero-DCE a čitelnost změn všech podporovaných rozměrů MIRNetu. Zkouška s virtuální kamerou v Chromiu zahrnula oba modely, import PTH, ZIP i TFLite, vypnutí při skrytí, zamítnutí přístupu a uložení dvojice. Rychlost, oprávnění a přepnutí fyzických kamer ověř na svém zařízení.
+
+[Test vlastního režimu](../tests/custom.mjs) běží i v GitHub Actions bez modelových souborů. Používá zkušební metadata, testuje převody, odmítnutí nekompatibilního vstupu i shodu s popisem běhového prostředí. Pro místní kontrolu metadat a otisku vlastního souboru použij `node tests/custom.mjs /cesta/model.tflite`. Skutečný výpočet vyzkoušej v prohlížeči na kresbě.
 
 [Úvod](../README.md) · [Integrace do Androidu](INTEGRACE.md) · [Mapa souborů](SOUBORY.md)

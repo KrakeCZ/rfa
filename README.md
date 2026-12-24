@@ -10,6 +10,14 @@ Prohlédni si, jak se na stejné kresbě liší **Zero-DCE 512**, **MIRNet** a b
 
 Testovací [kresba víčka](assets/target.svg) ukazuje změnu barev a kontrastu. Jasnější skvrna sama nepotvrzuje vlastní svit předmětu. Z obrazu nelze určit radioaktivitu ani dávku. K pokusu stačí obyčejné oranžové víčko, bílý papír a dvě různá osvětlení.
 
+## Vyzkoušej svůj model bez instalace
+
+**[Otevřít vlastní TFLite](https://krakecz.github.io/rfa/kamera/?mode=custom)** · [Rozměry, barvy a návod k porovnání telefonů](docs/KAMERA.md#vlastni-tflite)
+
+Vyber místní soubor `.tflite` do 128 MiB. Začni na stejné kresbě bez zapnutí kamery nebo spusť živý obraz. Pokud prohlížeč zpřístupní víc kamer, můžeš mezi nimi přepínat. Výsledek si ulož jako dvojici PNG a časy výpočtu jako JSON. Web nikam neposílá model ani záběry.
+
+Model musí přijmout jeden obraz a vrátit jeden obraz téže velikosti. Podporujeme pevné rozměry od 4 do 1024 px na osu, RGB, BGR a šedou v NHWC nebo NCHW s typy float32, uint8 nebo int8. Ověř rozsah hodnot podle trénování. Používej vlastní exporty nebo důvěryhodné zdroje. SHA-256 v tomto režimu slouží k porovnání souborů.
+
 ## Vyzkoušej kameru v mobilu
 
 Klepni na [Živá kamera](https://krakecz.github.io/rfa/kamera/), zvol **Zero-DCE** a stiskni **Spustit kameru**. Po povolení kamery porovnej posuvníkem dva pohledy na stejný snímek. Tlačítko **Zmrazit** uvolní kameru a umožní uložení dvojice PNG. Pro **MIRNet** vyber místní model nebo původní archiv podle [návodu](docs/KAMERA.md). Obraz zůstává v prohlížeči.
@@ -38,4 +46,4 @@ Klepni na [Živá kamera](https://krakecz.github.io/rfa/kamera/), zvol **Zero-DC
 
 **MIRNet DR** · [Původní projekt MIRNet](https://github.com/swz30/MIRNet#other-implementations) odkazuje v části *Other Implementations* na převod Sayaka Paula. Pro [kameru](docs/KAMERA.md) zvol jeho [vydání TFLite v0.1.0](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0) a načti soubor ze svého zařízení. Jde o samostatnou implementaci. [Testovací obrázek](https://krakecz.github.io/rfa/#mirnet) už je zpracovaný. [Výpočet lze zopakovat](tests/mirnet.py).
 
-**Původ a licence** · RFA neposkytuje váhy. V prohlížeči se ověřuje [velikost a SHA-256](assets/live/models.js). [Sestavení webu](scripts/build.py) odmítne běžné modelové soubory a archivy. Větší soubory WebAssembly na Pages patří k [výpočetní knihovně LiteRT.js](vendor/LiteRT-LICENSE.txt). Licence zdrojů AiChatu se na externí modely nevztahuje. Před integrací ověř podmínky konkrétních vah a implementace. [Fast Retinex](docs/ANDROID.md) funguje bez modelu.
+**Původ a licence** · RFA neposkytuje váhy. U předvoleb Zero-DCE a MIRNet se ověřuje [velikost a SHA-256](assets/live/models.js). [Sestavení webu](scripts/build.py) odmítne běžné modelové soubory a archivy. Větší soubory WebAssembly na Pages patří k [výpočetní knihovně LiteRT.js](vendor/LiteRT-LICENSE.txt). Licence zdrojů AiChatu se na externí modely nevztahuje. Před integrací ověř podmínky konkrétních vah a implementace. [Fast Retinex](docs/ANDROID.md) funguje bez modelu.

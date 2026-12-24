@@ -158,3 +158,34 @@ footer.wrap{padding:8px 0 32px;flex-wrap:wrap;font-size:14px;gap:12px}
  .expanded .actions button,.expanded #frozen button{width:100%;min-height:42px;padding:4px;font-size:13px}
  .expanded .labtop{justify-content:space-between}
 }
+/* Keep four choices readable on small screens and zoomed desktop layouts. */
+#settings .modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#settings .modes button{min-height:44px;font-size:14px;white-space:normal}
+#qualityBox[hidden]+#fileBox{margin-top:16px}
+#modelState{overflow-wrap:anywhere;unicode-bidi:plaintext}
+#modelState.issue{color:#972d16}
+#customBox{font-size:14px;line-height:1.55}
+#customBox dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 10px;margin:15px 0}
+#customBox dt{color:var(--soft)}
+#customBox dd{margin:0;font:13px/1.6 var(--mono);overflow-wrap:anywhere}
+#customBox summary{font-size:15px;padding:12px 0}
+#customBox p{color:var(--soft);margin:0 0 8px;overflow-wrap:anywhere}
+#customBox #heavy{background:#fff5e9;color:#754325;border-radius:8px;padding:10px 12px;font-size:13px;margin:10px 0 16px}
+#metrics{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:10px}
+#metrics #median{margin:0;color:var(--ink);font-weight:600}
+#metrics #report{font-size:14px;color:var(--blue)}
+#metrics small{display:block;color:var(--soft);font-size:12px}
+#customBox .ranges{display:grid;grid-template-columns:repeat(auto-fit,minmax(98px,1fr));gap:10px;margin:11px 0}
+.ranges label{font-weight:600}
+.ranges select{padding-inline:6px;min-width:0;font-weight:450}
+#fingerprint{overflow-wrap:anywhere;display:block;font:12px/1.5 var(--mono)}
+#testImage{background:#e8efff;color:#1c409f;width:100%;border-radius:9px;font-size:14px;margin:16px 0 6px;padding:8px}
+.support{display:inline-block;padding:10px 0}
+#vlastni:target{scroll-margin-top:12px}
+#view.single #processed,#view.single .line,#view.single .tag,#view.single #divider{display:none}
+#devices{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:13px;color:#c1d0e4}
+#tryDrawing{width:100%;margin-top:8px;background:#273a55;color:#f5f8ff;border-radius:10px;font-size:14px}
+.expanded #tryDrawing{display:none}
+#cameraId{min-width:0;margin:0;background:#1f304a;border-color:#455a77;color:#f5f8ff;min-height:44px}
+.expanded #devices{display:none}
+@media(max-width:365px){#settings .modes button{font-size:13px}}

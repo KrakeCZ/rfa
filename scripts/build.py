@@ -119,7 +119,7 @@ for url in links.urls:
         assert url[1:] in links.ids, url
     elif url.startswith(repo):
         assert Path(urlsplit(url[len(repo):]).path).is_file(), url
-    elif url=='kamera/':
+    elif urlsplit(url).path=='kamera/':
         assert Path('web/kamera/index.html').is_file()
     elif not url.startswith('https://'):
         assert Path(urlsplit(url).path).is_file(), url
