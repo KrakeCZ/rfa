@@ -13,6 +13,15 @@ typedef unsigned char byte;
 typedef struct { float v[ROW][ROW][CHANNELS]; } Map;
 static ALIGN byte model[336156];
 static ALIGN byte frame[SIDE][SIDE][4];
+#ifdef CAMERA
+// A reduced, aspect-preserving canvas for live curve estimation.
+static int net_w,net_h;
+#define ACTIVE_W net_w
+#define ACTIVE_H net_h
+#else
+#define ACTIVE_W SIDE
+#define ACTIVE_H SIDE
+#endif
 static ALIGN Map maps[5];
 static ALIGN float filters[7][9][64][32];
 static ALIGN float biases[7][32];
@@ -52,7 +61,7 @@ static void conv(int layer,int ox,int oy,Map *a, Map *b,Map *out) {
     for (int y=radius;y<ROW-radius;y++) {
         for (int x=radius;x<ROW-radius;x++) {
             float *target=out->v[y][x];
-            if ((unsigned)(ox+x-HALO)>=SIDE || (unsigned)(oy+y-HALO)>=SIDE) {
+            if ((unsigned)(ox+x-HALO)>=ACTIVE_W || (unsigned)(oy+y-HALO)>=ACTIVE_H) {
                 for (int j=0;j<32;j++) target[j]=0;
                 continue;
             }
@@ -91,8 +100,12 @@ static float curve(float x) {
     return t;
 }
 
+#ifdef CAMERA
+static ALIGN float curves[SIDE][SIDE][24];
+#else
 static ALIGN byte result[SIDE][SIDE][4];
 byte *result_ptr(void) { return (byte*)result; }
+#endif
 
 void tile(int id) {
     if ((unsigned)id>=64) return;
@@ -101,7 +114,7 @@ void tile(int id) {
     for (int y=0;y<ROW;y++) for(int x=0;x<ROW;x++) {
         int yy=oy+y-HALO,xx=ox+x-HALO;
         for(int i=0;i<3;i++)
-            e->v[y][x][i]=((unsigned)yy<SIDE && (unsigned)xx<SIDE) ? frame[yy][xx][i]/255.f : 0;
+            e->v[y][x][i]=((unsigned)yy<ACTIVE_H && (unsigned)xx<ACTIVE_W) ? frame[yy][xx][i]/255.f : 0;
     }
     conv(0,ox,oy,e,0,a);
     conv(1,ox,oy,a,0,b);
@@ -112,6 +125,10 @@ void tile(int id) {
     conv(6,ox,oy,a,d,c);
     for(int y=0;y<TILE;y++) for(int x=0;x<TILE;x++) {
         const float *r=c->v[HALO+y][HALO+x];
+#ifdef CAMERA
+        if(ox+x<net_w && oy+y<net_h)
+            for(int j=0;j<24;j++) curves[oy+y][ox+x][j]=curve(r[j]);
+#else
         byte *dest=result[oy+y][ox+x];
         for(int i=0;i<3;i++) {
             float v=frame[oy+y][ox+x][i]/255.f;
@@ -119,5 +136,6 @@ void tile(int id) {
             dest[i]=(byte)(v*255.f+0.5f);
         }
         dest[3]=255;
+#endif
     }
 }

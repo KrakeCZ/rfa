@@ -1,5 +1,7 @@
 # Jak funguje ukázka na webu
 
+Tato stránka popisuje statické fotografie. Pro živý obraz otevři [kameru](https://krakecz.github.io/rfa/kamera/) a [její dokumentaci](KAMERA.md).
+
 První dvojice snímků je předpočítaná. Kresba [target.svg](../assets/target.svg) je testovací obraz. Její verzi [pred.png](../assets/pred.png) ve velikosti 512 × 384 jsme vycentrovali do čtverce 512 × 512 s černým okolím, zpracovali sítí a uložili stejný výřez jako [po.png](../assets/po.png). Přetažením čáry porovnáváš jeden vstup s jeho výsledkem. Tlačítkem výpočtu můžeš pokus opakovat.
 
 ## Co se děje s vlastní fotkou
@@ -18,7 +20,7 @@ Rozložení vah v souboru je pevně dané pro ověřený export. Při změně ex
 
 ## Reprodukce testů
 
-V kořeni repozitáře spusť s Pythonem 3.11 nebo vyšším a Node.js 22 nebo vyšším následující příkazy. První dva nevyžadují externí balíčky.
+V kořeni repozitáře spusť s Pythonem 3.11 nebo vyšším a Node.js 22 nebo vyšším následující příkazy. Sestavení pro kameru stáhne ověřené balíčky LiteRT.js. Pro sestavení samotné ukázky bez závislostí přidej k prvnímu příkazu přepínač `--without-mirnet`.
 
 ```sh
 python3 scripts/build.py

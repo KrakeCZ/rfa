@@ -1,0 +1,111 @@
+// Classic worker for the LiteRT Emscripten loader. Images stay in this worker
+// and its parent. All runtime code is served from the Pages origin.
+let runner, backend, limit, family
+const note=message=>postMessage({type:'note',message})
+const clamp=v=>Math.max(0,Math.min(255,Math.round(v)))
+async function zeroEngine(weights) {
+  const response=await fetch('../live/preview.wasm')
+  if(!response.ok) throw Error('Nepodařilo se načíst výpočetní modul pro Zero-DCE.')
+  const {instance:{exports:z}}=await WebAssembly.instantiate(await response.arrayBuffer())
+  new Uint8Array(z.memory.buffer,z.model_ptr(),weights.byteLength).set(new Uint8Array(weights))
+  z.prepare()
+  backend='WASM SIMD'
+  return (pixels,w,h,edge)=>{
+    const data=new Uint8ClampedArray(z.memory.buffer,z.image_ptr(),w*h*4)
+    data.set(pixels)
+    if(!z.preview(w,h,edge)) throw Error('Neplatná velikost snímku.')
+    pixels.set(data)
+    return {pixels,w,h}
+  }
+}
+function matrix(pixels,w,h) {
+  for(let i=0;i<pixels.length;i+=4) {
+    const y=.213*pixels[i]+.715*pixels[i+1]+.072*pixels[i+2]
+    for(let j=i;j<i+3;j++) pixels[j]=1.5*(y+1.3*(pixels[j]-y))-23.75
+  }
+  return {pixels,w,h}
+}
+async function mirEngine(weights,n,api) {
+  note('Připravuji MIRNet a LiteRT…')
+  api.resizeMirnet(weights,n)
+  const rt=await import('./index.js')
+  await rt.loadLiteRt(new URL('./',self.location.href).href)
+  const model=await rt.loadAndCompile(new Uint8Array(weights),{accelerator:'wasm'})
+  for(const tensors of [model.getInputDetails(),model.getOutputDetails()]) {
+    if(tensors.length!==1 || tensors[0].dtype!=='float32' || Array.from(tensors[0].shape).join()!==[1,n,n,3].join())
+      throw Error('Tvar MIRNetu neodpovídá zvolené velikosti.')
+  }
+  backend='LiteRT · CPU'
+  const rgb=new Float32Array(n*n*3)
+  return async(pixels,w,h)=>{
+    const x=(n-w)>>1,y=(n-h)>>1
+    if(x<0||y<0) throw Error('Snímek přesahuje rozlišení MIRNetu.')
+    rgb.fill(0)
+    for(let row=0;row<h;row++) {
+      let d=((y+row)*n+x)*3, s=row*w*4
+      for(let col=0;col<w;col++,s+=4) {
+        rgb[d++]=pixels[s]/255
+        rgb[d++]=pixels[s+1]/255
+        rgb[d++]=pixels[s+2]/255
+      }
+    }
+    let input,output
+    try {
+      input=new rt.Tensor(rgb,[1,n,n,3])
+      ;[output]=await model.run(input)
+      const values=await output.data()
+      for(let row=0;row<h;row++) {
+        let s=((y+row)*n+x)*3, d=row*w*4
+        for(let col=0;col<w;col++,d+=4) {
+          for(let k=0;k<3;k++) {
+            const value=values[s++]
+            if(!Number.isFinite(value)) throw Error('MIRNet vrátil neplatnou hodnotu.')
+            pixels[d+k]=clamp(value*255)
+          }
+        }
+      }
+      return {pixels,w,h}
+    } finally {output?.delete();input?.delete()}
+  }
+}
+async function init({kind,file,edge}) {
+  family=kind
+  limit=edge
+  if(kind==='fast') {
+    runner=matrix
+    backend='CPU · RGB'
+  } else {
+    const api=await import('../live/models.js')
+    if(!file && kind==='zero') {
+      note('Stahuji Zero-DCE 512 z Hugging Face…')
+      try {
+        const res=await fetch(api.ZERO_URL,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(30000)})
+        if(!res.ok) throw Error()
+        file=await res.blob()
+      } catch {throw Error('Model se nepodařilo stáhnout. Vyber soubor z telefonu nebo zkus Fast Retinex.')}
+    }
+    if(!file) throw Error('Nejdřív vyber soubor s modelem.')
+    note('Ověřuji SHA-256 modelu…')
+    const {name,bytes}=await api.readWeights(file)
+    if(name!==kind) throw Error('Soubor neodpovídá zvolenému modelu.')
+    runner=kind==='zero'?await zeroEngine(bytes):await mirEngine(bytes,edge,api)
+    // Keep the verified model in parent memory while switching modes.
+    postMessage({type:'verified',kind,file})
+  }
+  postMessage({type:'ready',backend})
+}
+self.onmessage=async({data})=>{
+  try {
+    if(data.type==='init') return await init(data)
+    const {rgba,w,h,edge,number}=data
+    if(!runner||w<1||h<1||w>640||h>640||rgba.length!==w*h*4||
+       (family==='mir' && edge!==limit)) throw Error('Neplatný vstup kamery.')
+    const start=performance.now()
+    const result=await runner(rgba,w,h,edge)
+    postMessage({type:'frame',...result,number,ms:performance.now()-start},[result.pixels.buffer])
+  } catch(e) {
+    const error=e.name==='CompileError' ? 'Tento prohlížeč nepodporuje potřebné WebAssembly. Vyzkoušej Fast Retinex.' :
+      /(fetch|module|wasm|memory|litert|script|abort)/i.test(String(e)) ? 'Modul se nepodařilo spustit. Zkus menší rozlišení, aktuální prohlížeč nebo Fast Retinex.' : e.message
+    postMessage({type:'error',error})
+  }
+}

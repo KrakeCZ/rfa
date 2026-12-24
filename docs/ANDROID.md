@@ -1,5 +1,7 @@
 # První pokus v AiChatu
 
+Pokud chceš rovnou spustit [kameru v mobilním prohlížeči](https://krakecz.github.io/rfa/kamera/), stačí [tento návod](KAMERA.md).
+
 Přímo na [webu](https://krakecz.github.io/rfa/) můžeš porovnat obrázky bez instalace a oprávnění. Následující postup popisuje Android podle zdrojů AiChatu v [revizi c5db47f](https://github.com/KrakeCZ/aichat/commit/c5db47f1d36b7a4e8d805f8518fb4c17743ed5e4). Ovládání v jiných verzích se může lišit. Kombinaci APK a modelů jsme na telefonu nezkoušeli.
 
 ## 1. Otevři studio

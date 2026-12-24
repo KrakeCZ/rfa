@@ -203,3 +203,7 @@ textarea{width:100%;display:block;margin:10px 0}
 .guide .mir-note{margin-top:12px}
 .selector button{white-space:nowrap;flex:1 1 auto;padding:0 6px}
 @media(max-width:380px){.selector button{font-size:12px;padding:0 3px}}
+
+.btn.photo{background:#e2ebff;color:#193e9e}
+.btn.dark{text-decoration:none}
+@media(max-width:500px){.hero .buttons{gap:9px}.hero .buttons .btn{flex:1;padding:10px 6px;white-space:nowrap}}

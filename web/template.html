@@ -36,8 +36,9 @@
   <h1>Noční režim<br> <span>v AiChatu</span></h1>
   <p class="lead">Co se skrývá ve stínech? Posuň dělicí čáru a porovnej na stejném obrázku Zero-DCE, MIRNet a barevný filtr Fast Retinex.</p>
   <div class="buttons">
-    <label class="btn dark pick"><svg><use href="#upload"/></svg> Vybrat fotku<input type="file" id="photo" accept="image/jpeg,image/png,image/webp,image/avif"></label>
-    <a class="quiet" href="#android">Návod pro Android <svg><use href="#down"/></svg></a>
+    <a class="btn dark" href="kamera/"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11q0 1-1 1H3q-1 0-1-1V8q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg> Živá kamera</a>
+    <label class="btn photo pick"><svg><use href="#upload"/></svg> Vybrat fotku<input type="file" id="photo" accept="image/jpeg,image/png,image/webp,image/avif"></label>
+
   </div>
   <p class="privacy"><svg><use href="#shield"/></svg> Fotka zůstává ve tvém zařízení.</p>
   <button id="reset" class="underline" hidden>Vrátit testovací obrázek</button>
@@ -55,7 +56,7 @@
   </div>
   <div class="selector" role="group" aria-label="Druh úpravy"><button id="zero" aria-pressed="true">Zero-DCE 512</button><button id="mirnet" aria-pressed="false" aria-describedby="mirHint">MIRNet</button><button id="fast" aria-pressed="false">Fast Retinex</button></div>
   <p id="status" role="status">Načítám testovací obrázek…</p>
-  <p id="mirHint" hidden>MIRNet je dostupný jen pro testovací kresbu. <a href="#modely">Jak ho použít v Androidu</a></p>
+  <p id="mirHint" hidden>V této ukázce je MIRNet jen pro testovací kresbu. <a href="kamera/">Vyzkoušet na živé kameře</a></p>
   <div id="model">
    <div class="labbuttons"><button id="run">Načíst model a spustit</button><button id="cancel" hidden>Zastavit</button><progress hidden id="progress" max="100" aria-label="Výpočet"></progress>
     <label class="pick" id="manual">Vybrat .tflite<input id="localModel" type="file" accept=".tflite"></label></div>
@@ -83,7 +84,7 @@
    <p>V nočním režimu zvol <b>TFLite Edge (Zero-DCE/MobileIE)</b> → <b>Importovat .tflite</b>. Zkontroluj výběr modelu. Pro první test ponech <b>Academic Night Vision Engine (YUV)</b> a <b>Dynamic Auto-Contrast</b> vypnuté.</p>
    <p><b>Zero-DCE 512</b> používá u tohoto exportu RGB float32 od 0 do 1. Při ručním zadání použij pro vstup i výstup Scale 255 a Offset 0.</p>
    <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/main/zerodce_512.tflite">Stáhnout zerodce_512.tflite · 336 kB</a>
-   <p><b>MIRNet</b> je samostatný model pro zkoušku v Androidu. Z vydání autora použij <b>fixed_shape.zip</b> a rozbal soubor <b>mirnet_dr.tflite</b>. U tohoto ověřeného souboru mají vstup i výstup tvar 1 × 400 × 400 × 3 a typ float32. Při ručním nastavení zvol pro obě strany Scale 255 a Offset 0. Web ukazuje předpočítaný výsledek MIRNetu pro kresbu víčka.</p>
+   <p><b>MIRNet</b> je samostatný model pro zkoušku v Androidu. Z vydání autora použij <b>fixed_shape.zip</b> a rozbal soubor <b>mirnet_dr.tflite</b>. U tohoto ověřeného souboru mají vstup i výstup tvar 1 × 400 × 400 × 3 a typ float32. Při ručním nastavení zvol pro obě strany Scale 255 a Offset 0. V této ukázce je výsledek na kresbě předpočítaný. Pro zpracování vlastního záběru použij <a href="kamera/">živou kameru</a>.</p>
    <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0">Vydání MIRNet pro TFLite ↗</a><p class="mir-note"><b>Proč se barvy slévají?</b> U této kresby se při převodu pro displej ořízlo přibližně 16,7 % hodnot barevných kanálů. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md#mirnet">Detail testu MIRNet</a></p>
   </details>
   <details id="okno"><summary>Zobraz plovoucí okno AI Result Hub <svg><use href="#plus"/></svg></summary>

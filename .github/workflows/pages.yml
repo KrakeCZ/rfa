@@ -30,6 +30,12 @@ jobs:
           node --check assets/app.js
           node --check assets/zero-worker.js
           node tests/zero.mjs assets/zero.wasm
+          node --check assets/live/camera.js
+          node --check assets/live/models.js
+          node --check assets/rt/camera-worker.js
+          node tests/camera.mjs
+          test -f _site/kamera/index.html
+          test -f _site/assets/rt/litert_wasm_internal.wasm
       - name: Připravit web pro GitHub Pages
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

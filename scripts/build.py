@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import shutil
 import os
+import sys
 from html import escape
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
@@ -94,6 +95,8 @@ for url in links.urls:
         assert url[1:] in links.ids, url
     elif url.startswith(repo):
         assert Path(urlsplit(url[len(repo):]).path).is_file(), url
+    elif url=='kamera/':
+        assert Path('web/kamera/index.html').is_file()
     elif not url.startswith('https://'):
         assert Path(urlsplit(url).path).is_file(), url
 for p in [Path('README.md'),*Path('docs').glob('*.md')]:
@@ -109,4 +112,23 @@ for name in ('assets','repo'):
 (OUT/'index.html').write_text(output,encoding='utf-8')
 (OUT/'START.html').write_text(output,encoding='utf-8')
 shutil.copyfile('GIT_BLOBS.txt', OUT/'GIT_BLOBS.txt')
+camera=read('web/kamera/index.html')
+for path in ('assets/live/camera.js','assets/live/camera.css'):
+    version=hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]
+    camera=camera.replace('"../'+path+'"',f'"../{path}?v={version}"')
+(OUT/'kamera').mkdir()
+(OUT/'kamera/index.html').write_text(camera,encoding='utf-8')
+cam=Links()
+cam.feed(camera)
+for url in cam.urls:
+    if url.startswith('#'):
+        assert url[1:] in cam.ids, url
+    elif url.startswith(repo):
+        assert Path(urlsplit(url[len(repo):]).path).is_file(), url
+    elif not url.startswith('https://') and url!='../assets/rt/LICENSE.txt':
+        assert (OUT/'kamera'/urlsplit(url).path).exists(),url
+assert Path('assets/live/preview.wasm').read_bytes()[:4]==b'\x00asm'
+if '--without-mirnet' not in sys.argv:
+    from runtime import install
+    install(OUT/'assets/rt')
 print('Built _site with 19 file previews and six prompts. Internal links verified.')

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101c30">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob:; media-src 'self' blob:; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co">
+  <title>Živá kamera · Noční režim v AiChatu</title>
+  <meta name="description" content="Vyzkoušej kameru se Zero-DCE, MIRNetem nebo barevným filtrem. Model i snímky zpracuje prohlížeč na tvém zařízení.">
+  <link rel="icon" href="../assets/mark.svg">
+  <link rel="stylesheet" href="../assets/live/camera.css">
+  <script type="module" src="../assets/live/camera.js"></script>
+</head>
+<body>
+<svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11q0 1-1 1H3q-1 0-1-1V8q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+  <symbol id="flip" viewBox="0 0 24 24"><path d="M3 10a9 9 0 0 1 16-4l2 3M21 3v6h-6m6 5a9 9 0 0 1-16 4l-2-3m0 6v-6h6"/></symbol>
+  <symbol id="open" viewBox="0 0 24 24"><path d="M2 7V5q0-1 1-1h6l3 3h9q1 0 1 1v3M2 7v12h17l3-9H5l-3 9"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M21 12H3m8-8-8 8 8 8"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M4 5 12 2l8 3v6q0 7-8 11-8-4-8-11ZM8 12l3 3 5-6"/></symbol>
+</svg>
+<header><div class="wrap">
+ <a class="brand" href="../"><img src="../assets/mark.svg" width="34" height="34" alt=""> AiChat <span>/</span><small>Noční režim</small></a>
+ <a class="back" href="../"><svg><use href="#back"/></svg> Průvodce</a>
+</div></header>
+<main class="wrap">
+ <div class="intro"><h1>Živá kamera</h1><a href="#napoveda">Jak začít</a></div>
+ <noscript>Pro zpracování obrazu v tomto zařízení zapni JavaScript.</noscript>
+ <div class="layout">
+  <section id="lab" aria-label="Obraz z kamery">
+   <div class="labtop"><span id="state" data-state="idle">Ukázka</span><span id="device">Kamera vypnutá</span>
+    <button id="enlarge" aria-label="Zvětšit náhled" title="Zvětšit náhled"><svg><use href="#expand"/></svg></button>
+   </div>
+   <div id="view">
+    <video id="video" muted playsinline width="640" height="480" aria-hidden="true"></video>
+    <canvas id="original" width="512" height="384" aria-label="Původní snímek"></canvas>
+    <canvas id="processed" width="512" height="384" aria-label="Upravená kopie stejného snímku"></canvas>
+    <span class="tag" id="left">Originál</span><span class="tag" id="right">Zero-DCE</span>
+    <div class="line"><span><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5m8-10 5 5-5 5"/></svg></span></div>
+    <input id="divider" type="range" min="0" max="100" step="1" value="44" aria-label="Podíl původního obrazu">
+    <div id="overlay" hidden><span id="overlayText">Připravuji náhled…</span></div>
+   </div>
+   <div class="stats">
+    <div><b id="rate">—</b><span>snímků/s</span></div>
+    <div><b id="duration">—</b><span>výpočet</span></div>
+    <div><b id="size">—</b><span>vstup</span></div>
+   </div>
+   <div class="actions">
+    <button id="start" class="primary"><svg><use href="#camera"/></svg><span>Spustit kameru</span></button>
+    <button id="stopCam" class="stop" hidden><svg><use href="#stop"/></svg> Vypnout</button>
+    <button id="hold" hidden disabled><svg><use href="#pause"/></svg> Zmrazit</button>
+    <button id="turn" aria-label="Přepnout na přední kameru" title="Přepnout kameru"><svg><use href="#flip"/></svg><span>Zadní</span></button>
+   </div>
+   <div id="frozen" hidden><button id="save"><svg><use href="#download"/></svg> Uložit dvojici PNG</button><button id="clear">Smazat snímek</button></div>
+   <p role="status" id="message">Testovací kresba. Kameru zapneš tlačítkem výše.</p>
+  </section>
+  <section id="settings" aria-label="Nastavení náhledu">
+   <h2>Úprava obrazu</h2>
+   <div class="modes" role="group" aria-label="Vybrat filtr">
+    <button id="zero" data-mode="zero" aria-pressed="true">Zero-DCE</button>
+    <button id="mir" data-mode="mir" aria-pressed="false">MIRNet</button>
+    <button id="fast" data-mode="fast" aria-pressed="false">Fast Retinex</button>
+   </div>
+   <p id="description">Zero-DCE odhadne úpravu jasu na menším obrazu. Vypočtené křivky použije na stejný snímek ve vyšším rozlišení.</p>
+   <div id="qualityBox">
+    <label for="quality">Rozlišení výpočtu</label>
+    <select id="quality"></select>
+   </div>
+   <div id="fileBox">
+    <h3>Model v zařízení</h3>
+    <div id="modelState" role="status">Zero-DCE 512 · 336 kB</div>
+    <div id="fileActions">
+     <label class="picker"><svg><use href="#open"/></svg> Vybrat soubor<input id="file" type="file" aria-label="Vybrat model z úložiště"></label>
+     <a id="downloadModel" href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/main/zerodce_512.tflite" target="_blank" rel="noopener noreferrer"><svg><use href="#download"/></svg> <span>Stáhnout</span></a>
+    </div>
+    <p id="modelInfo">Při prvním spuštění lze stáhnout model automaticky z Hugging Face. Případně vyber vlastní kopii souboru zerodce_512.tflite.</p>
+    <button id="remove" hidden>Uvolnit model</button>
+   </div>
+   <div class="private"><svg><use href="#shield"/></svg><span>Obraz se zpracovává v prohlížeči. Mikrofon i záznam videa zůstávají vypnuté.</span></div>
+  </section>
+ </div>
+ <section id="napoveda" class="help">
+  <h2>Jak začít</h2>
+  <details open><summary>První zkouška v telefonu</summary>
+   <p>Otevři stránku přímo v Chrome nebo Safari. Vyber <b>Zero-DCE</b>, klepni na <b>Spustit kameru</b> a povol přístup ke kameře. Pro první pokus bez stahování modelu je tu <b>Fast Retinex</b>. Nápis <b>Živě</b> se ukáže až s prvním zpracovaným snímkem.</p>
+   <p>Táhni dělicí čáru na stranu. Obě části vždy patří ke stejnému okamžiku. <b>Zmrazit</b> vypne kameru a ponechá poslední dvojici. Tu můžeš uložit jako PNG. Při opuštění stránky se kamera vypne.</p>
+  </details>
+  <details id="modely"><summary>Jak načíst model z úložiště</summary>
+   <p><b>Zero-DCE</b> používá <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert">zerodce_512.tflite FP32</a>. Zvol <b>Stáhnout</b>, pak <b>Vybrat soubor</b> a v telefonu otevři Stažené soubory. Při automatickém načtení stačí jen spustit kameru.</p>
+   <p><b>MIRNet</b> vyžaduje <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0">fixed_shape.zip od autora</a> (139 MB) nebo z něj rozbalený <b>mirnet_dr.tflite</b> (37,2 MB). Stránka může načíst přímo archiv. Zvol jej tlačítkem <b>Vybrat soubor</b> a počkej na ověření. Při prvním spuštění se načte i jedna verze LiteRT z tohoto webu, přibližně 11 MB před kompresí.</p>
+   <p>Fungují jen uvedené verze. Stránka kontroluje SHA-256. Po obnovení stránky vyber místní soubor znovu. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md">Technické podrobnosti a kontrolní součty ↗</a></p>
+  </details>
+  <details><summary>Když je náhled pomalý nebo se kamera nespustí</summary>
+   <p>Číslo vlevo pod obrazem udává skutečně dokončené snímky za sekundu. Vedle vidíš dobu výpočtu jednoho snímku a rozlišení, ve kterém pracuje síť. Menší rozměr snižuje zátěž, může však změnit barvy a jemné detaily.</p>
+   <p>U MIRNetu začni na 64 px. Pokud výsledek přichází příliš pomalu, zvol Zero-DCE nebo Fast Retinex. Zavři ostatní aplikace používající kameru a ověř oprávnění webu v prohlížeči. V prohlížeči uvnitř sociální sítě kamera nemusí fungovat.</p>
+  </details>
+  <details><summary>Co je na obrázku skutečně vidět?</summary>
+   <p>Filtr mění jas, barvy i vzhled šumu. Světlejší místo nestačí k určení původu světla. Tento náhled neměří radioaktivitu ani dávku. K porovnání stačí běžné oranžové víčko a bílý papír pod dvěma různými světly.</p>
+  </details>
+ </section>
+</main>
+<footer class="wrap"><a href="../">Ukázka s fotografií</a><a href="https://github.com/KrakeCZ/rfa/tree/main/assets/live">Zdrojový kód ↗</a><a href="../assets/rt/LICENSE.txt">Licence LiteRT</a></footer>
+</body></html>
