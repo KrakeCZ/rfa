@@ -151,7 +151,7 @@ export function matchRuntime(model,spec) {
 }
 
 // Keep padding black in the *image* domain, including for signed models.
-export function codec({input,output},{inRange,outRange,order}) {
+export function codec({input,output},{inRange,outRange,order,manual}) {
   const ranges={unit:[1,0],signed:[2,-1],byte:[255,0]}
   check(Object.hasOwn(ranges,inRange)&&Object.hasOwn(ranges,outRange)&&['rgb','bgr'].includes(order))
   const [a,b]=ranges[inRange], [c,d]=ranges[outRange]
@@ -159,12 +159,13 @@ export function codec({input,output},{inRange,outRange,order}) {
   const data=new arrays[input.dtype](plane*input.c)
   const min=input.dtype==='uint8'?0:-128
   const encode=v=>{
-    const real=v*a/255+b
+    const real=manual?v/manual.inScale-manual.inOffset:v*a/255+b
     return input.dtype==='float32'?real:Math.max(min,Math.min(min+255,Math.round(real/input.scale)+input.zero))
   }
   const decode=v=>{
     check(Number.isFinite(v),'Výstup obsahuje neplatné hodnoty. Zkontroluj rozsah nebo export modelu.')
-    return ((v-output.zero)*output.scale-d)*255/c
+    const real=(v-output.zero)*output.scale
+    return manual?real*manual.outScale+manual.outOffset:real*(255/c)-d*(255/c)
   }
   const index=(spec,pos,k)=>spec.layout==='NHWC'?pos*spec.c+k:pos+plane*k
   const red=order==='rgb'?0:2, blue=2-red

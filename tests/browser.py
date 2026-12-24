@@ -1,0 +1,253 @@
+"""Cross-engine functional tests. No physical camera, downloaded model or trained weights."""
+import json
+import os
+import sys
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import flatbuffers
+import tflite as t
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def sqrt_graph():
+    """Create one parameter-free SQRT operation for a repeatable TFLite test in memory."""
+    b = flatbuffers.Builder(512)
+
+    def vector(start, values, offsets=False):
+        start(b, len(values))
+        for value in reversed(values):
+            if offsets:
+                b.PrependUOffsetTRelative(value)
+            else:
+                b.PrependInt32(value)
+        return b.EndVector()
+
+    shape = vector(t.TensorStartShapeVector, [1, 64, 96, 3])
+    tensors = []
+    for name in ['image', 'result']:
+        key = b.CreateString(name)
+        t.TensorStart(b)
+        t.TensorAddName(b, key)
+        t.TensorAddShape(b, shape)
+        t.TensorAddType(b, t.TensorType.FLOAT32)
+        tensors.append(t.TensorEnd(b))
+
+    inputs = vector(t.OperatorStartInputsVector, [0])
+    outputs = vector(t.OperatorStartOutputsVector, [1])
+    t.OperatorStart(b)
+    t.OperatorAddInputs(b, inputs)
+    t.OperatorAddOutputs(b, outputs)
+    op = t.OperatorEnd(b)
+    ops = vector(t.SubGraphStartOperatorsVector, [op], True)
+    io = vector(t.SubGraphStartTensorsVector, tensors, True)
+    name = b.CreateString('main')
+    t.SubGraphStart(b)
+    t.SubGraphAddName(b, name)
+    t.SubGraphAddInputs(b, inputs)
+    t.SubGraphAddOutputs(b, outputs)
+    t.SubGraphAddTensors(b, io)
+    t.SubGraphAddOperators(b, ops)
+    graphs = vector(t.ModelStartSubgraphsVector, [t.SubGraphEnd(b)], True)
+    t.OperatorCodeStart(b)
+    t.OperatorCodeAddDeprecatedBuiltinCode(b, t.BuiltinOperator.SQRT)
+    t.OperatorCodeAddBuiltinCode(b, t.BuiltinOperator.SQRT)
+    codes = vector(t.ModelStartOperatorCodesVector, [t.OperatorCodeEnd(b)], True)
+    t.BufferStart(b)
+    buffers = vector(t.ModelStartBuffersVector, [t.BufferEnd(b)], True)
+    t.ModelStart(b)
+    t.ModelAddVersion(b, 3)
+    t.ModelAddOperatorCodes(b, codes)
+    t.ModelAddSubgraphs(b, graphs)
+    t.ModelAddBuffers(b, buffers)
+    b.Finish(t.ModelEnd(b), file_identifier=b'TFL3')
+    return bytes(b.Output())
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+# Generate video frames with a predictable range of colours. Simulate a track
+# that accepts, ignores or rejects writes. The browser's video pipeline is real.
+VIDEO = """() => {
+  const c=document.createElement('canvas'),g=c.getContext('2d')
+  c.width=640
+  c.height=360
+  let i=0
+  setInterval(()=>{
+    g.fillStyle='rgb(38,60,78)'
+    g.fillRect(0,0,640,360)
+    g.fillStyle='rgb(180,120,88)'
+    g.fillRect((i++%9)*50,0,140,360)
+  },60)
+  window.calls=0
+  const devices=navigator.mediaDevices
+  if(!devices) throw Error('MediaDevices unavailable')
+  Object.defineProperty(navigator,'mediaDevices',{value:devices,configurable:true})
+  devices.getUserMedia=async ({audio})=>{
+    if(audio!==false)throw Error('Unexpected microphone request')
+    const stream=c.captureStream(16)
+    const track=stream.getVideoTracks()[0]
+    window.videoTrack=track
+    const values={width:640,height:360,iso:100,exposureMode:'continuous',
+       exposureTime:20,exposureCompensation:0,zoom:1,deviceId:'never-export',groupId:'never-export'}
+    const full=window.calls++===0
+    track.getSettings=()=>({...values})
+    track.getCapabilities=()=>full?{
+      iso:{min:50,max:800,step:50},zoom:{min:1,max:4,step:.1},
+      exposureTime:{min:1,max:100,step:1},exposureCompensation:{min:-2,max:2,step:.1},
+      exposureMode:['continuous','manual']}:({})
+    track.getConstraints=()=>({width:{ideal:1280}})
+    track.applyConstraints=async ({advanced,width})=>{
+      if(width)throw Error('Do not mix capture and stream constraints')
+      const update=advanced[0]
+      if(update?.iso===200)return
+      if(update?.iso===250)throw Error('Rejected')
+      Object.assign(values,update)
+    }
+    return stream
+  }
+}"""
+
+
+def exercise(browser, options, url, profile, zero=None):
+    ctx = browser.new_context(**options)
+    p = ctx.new_page()
+    errors, requests = [], []
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.on('request', lambda r: requests.append((r.method, urlsplit(r.url).netloc)) if urlsplit(r.url).scheme!='blob' else None)
+    p.set_default_timeout(20000)
+    p.goto(url)
+    expect(p.locator('html')).to_have_attribute('data-theme', 'dark')
+    p.click('#theme')
+    p.goto(url+'kamera/')
+    expect(p.locator('html')).to_have_attribute('data-theme', 'light')
+    p.click('#theme')
+    assert p.locator('#zeroSource .hfLink').get_attribute('href').startswith('https://huggingface.co/')
+    assert p.locator('#downloadModel').get_attribute('href').endswith('/Epoch99.pth')
+    assert p.evaluate('document.body.scrollWidth<=innerWidth')
+    p.evaluate(VIDEO)
+    p.click('#custom')
+    p.set_input_files('#file', {'name': 'sqrt.tflite', 'mimeType': 'application/octet-stream',
+                                'buffer': sqrt_graph()})
+    p.click('#tryDrawing')
+    try:
+        p.locator('#state[data-state=frozen],#state[data-state=error]').wait_for()
+        assert p.inner_text('#state') == 'Test kresby', p.inner_text('#message')
+        assert p.evaluate('window.calls') == 0
+        # The square-root graph must actually brighten the sample.
+        assert p.evaluate("""() => {
+            const mean=id=>document.getElementById(id).getContext('2d').getImageData(0,0,512,384)
+               .data.reduce((s,n,i)=>s+(i%4===0?n:0),0)/(512*384)
+            return mean('processed')-mean('original')>15
+        }""")
+        print(profile, 'LiteRT CPU, SQRT and sample passed', flush=True)
+        p.click('#clear')
+        p.click('#normalization summary')
+        p.check('#manualNorm')
+        p.locator('#inScale').press('ArrowLeft')
+        assert p.input_value('#inScale') == '254.5'
+        p.click('#resetNorm')
+        assert p.input_value('#inScale') == '255'
+        p.click('#start')
+        p.locator('#state[data-state=on]').wait_for()
+        p.click('#exposure summary')
+        expect(p.locator('#exposureTime')).to_be_disabled()
+        p.select_option('#exposureMode', 'manual')
+        expect(p.locator('#exposureTime')).to_be_enabled()
+        expect(p.locator('#exposureCompensation')).to_be_disabled()
+
+        def apply(key, value, text='potvrzeno'):
+            p.locator('#'+key).evaluate("""(el,value)=>{
+                el.value=value
+                el.dispatchEvent(new Event('change'))
+            }""", value)
+            expect(p.locator('#cameraNotice')).to_contain_text(text)
+
+        apply('iso', 150)
+        apply('iso', 200, 'nepotvrdila')
+        assert p.input_value('#iso') == '150'
+        apply('iso', 250, 'odmítla')
+        apply('exposureTime', 30)
+        apply('zoom', 2)
+        assert p.evaluate('window.videoTrack.getSettings().zoom') == 2
+        p.click('#resetCam')
+        expect(p.locator('#exposureCompensation')).to_be_enabled()
+        apply('exposureCompensation', -1)
+        p.select_option('#color', 'yuv')
+        p.check('#contrast')
+        assert p.evaluate('document.body.scrollWidth<=innerWidth')
+        p.click('#hold')
+        assert p.evaluate('window.videoTrack.readyState') == 'ended'
+        p.click('#fast')
+        p.click('#start')
+        p.locator('#state[data-state=on]').wait_for()
+        p.locator('#digitalZoom').press('ArrowRight')
+        assert p.input_value('#digitalZoom') == '1.05'
+        p.select_option('#previewSize', '360')
+        expect(p.locator('#size')).to_contain_text('360')
+        p.select_option('#color', 'gray')
+        p.wait_for_timeout(650)
+        p.click('#hold')
+        assert p.evaluate("""() => {
+          const a=document.getElementById('processed').getContext('2d').getImageData(0,0,360,180).data
+          for(let i=0;i<a.length;i+=4) if(a[i]!==a[i+1]||a[i]!==a[i+2])return false
+          return true
+        }""")
+        with p.expect_download() as save:
+            p.click('#report')
+        report = json.loads(save.value.path().read_text())
+        assert 'never-export' not in str(report)
+        assert report['settings']['color'] == 'gray'
+        assert report['camera']['crop'] == 1.05
+        assert report['preview'][0] == 360
+        if zero:
+            p.click('#zero')
+            p.set_input_files('#file', zero)
+            p.wait_for_selector('#remove')
+            p.select_option('#quality', '64')
+            p.click('#start')
+            p.locator('#state[data-state=on]').wait_for()
+            p.click('#stopCam')
+            print(profile, 'local Zero-DCE preview passed', flush=True)
+        assert not errors, errors
+        assert all(m=='GET' and host==urlsplit(url).netloc for m,host in requests), set(requests)
+        print(profile, 'PASS', len(requests), 'local GET requests', flush=True)
+    except Exception:
+        print(profile, p.inner_text('#message'), p.inner_text('#modelInfo'), errors)
+        raise
+    finally:
+        ctx.close()
+
+
+def main():
+    name = sys.argv[1]
+    with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT/'_site')) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f'http://127.0.0.1:{server.server_port}/'
+        with sync_playwright() as pw:
+            engine = getattr(pw, 'chromium' if name in ['msedge','chrome'] else name)
+            kw = {'headless': True}
+            if name in ['msedge','chrome']:
+                kw['channel'] = name
+            if os.environ.get('BROWSER_PATH'):
+                kw['executable_path'] = os.environ['BROWSER_PATH']
+            browser = engine.launch(**kw)
+            print(name, browser.version, sys.platform, flush=True)
+            exercise(browser, {}, url, 'desktop', os.environ.get('LOCAL_ZERO'))
+            mobile = {'chromium':'Pixel 7','webkit':'iPhone 15'}.get(name)
+            if mobile:
+                exercise(browser, pw.devices[mobile], url, mobile+' emulation', os.environ.get('LOCAL_ZERO'))
+            browser.close()
+        server.shutdown()
+
+
+if __name__ == '__main__':
+    main()

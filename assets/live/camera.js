@@ -1,9 +1,11 @@
-import {readWeights, ZERO_URL, MIR_URL} from './models.js?v=epoch99'
+import {attachCamera,setupTuning,tuning,resetNormalization} from './controls.js?v=studio1'
+import {readWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=studio1'
 
 const $=q=>document.querySelector(q)
 const video=$('#video'), view=$('#view'), src=$('#original'), dst=$('#processed')
 const state=$('#state'), message=$('#message'), select=$('#quality')
 const controls=[...document.querySelectorAll('[data-mode]')]
+setupTuning()
 const files={zero:null,mir:null,custom:null}
 let customSpec=null
 let measurement=null
@@ -27,8 +29,9 @@ function presentSpec(spec) {
 function customOptions() {
   return {hash:customSpec.hash,inRange:$('#inRange').value,outRange:$('#outRange').value,order:$('#order').value}
 }
-function measure(s,ms,fps) {
-  const {input,output}=customSpec
+function measure(s) {
+  const {ms,fps}=s
+  const {input,output}=mode==='custom'?customSpec:{}
   const sorted=s.durations.slice().sort((a,b)=>a-b)
   const n=sorted.length
   const mid=(sorted[(n-1)>>1]+sorted[n>>1])/2
@@ -36,10 +39,11 @@ function measure(s,ms,fps) {
   const dimensions=s.cameraSettings
   measurement={
     source:s.test?'pred.png':'camera',engine:s.backend,
-    model:customOptions(),inputShape:input.shape,inputType:input.dtype,
-    outputShape:output.shape,outputType:output.dtype,
-    camera:dimensions?{width:dimensions.width,height:dimensions.height,facing:dimensions.facingMode}:null,
-    preview:[buffer.width,buffer.height],frames:s.count,
+    model:s.model,inputShape:input?.shape,inputType:input?.dtype,
+    outputShape:output?.shape,outputType:output?.dtype,
+    settings:s.tuning,requestedBackend:s.requested,
+    camera:dimensions?{...dimensions,facing:dimensions.facingMode}:null,
+    preview:s.preview,frames:s.count,
     previewFps:Number.isFinite(fps)?round(fps):null,
     lastMs:round(ms),medianMs:round(mid),samplesMs:s.durations.map(round)
   }
@@ -49,19 +53,20 @@ function measure(s,ms,fps) {
     'Medián · '+round(mid).toLocaleString('cs-CZ')+' ms · počet snímků '+n
 }
 $('#report').onclick=()=>{
+  if(session?.lastResult)measure(session.lastResult)
   if(!measurement)return
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
-  download(blob,'AiChat-'+measurement.model.hash.slice(0,8)+'-'+Date.now()+'.json')
+  download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
 }
 const config={
   zero:{name:'Zero-DCE',url:ZERO_URL,model:'Zero-DCE · Epoch99.pth · 320 kB',
     desc:'Síť odhadne úpravu jasu na menším obrazu. Vypočtené křivky použije na stejný snímek ve vyšším rozlišení.',
-    info:'Po spuštění se váhy načtou přímo z GitHubu autorů. Můžeš také vybrat vlastní kopii Epoch99.pth.',
+    info:'Po spuštění se váhy načtou přímo z GitHubu autorů. Z úložiště můžeš vybrat originál .pth i ověřený převod .tflite.',
     sizes:[[0,'Automaticky · 64 až 192 px'],[64,'64 px · rychle'],[128,'128 px · vyváženě'],[192,'192 px · detail'],[256,'256 px · náročné'],[512,'512 px · pomalé']]},
   mir:{name:'MIRNet',url:MIR_URL,model:'MIRNet DR · 37,2 MB',
     desc:'Experimentální živý náhled. MIRNet zpracuje celý zmenšený snímek. I na výkonném telefonu může být pomalý.',
     info:'Stáhni fixed_shape.zip (139 MB) a vyber celý archiv nebo rozbalený mirnet_dr.tflite. Při prvním spuštění se načte i LiteRT (asi 11 MB).',
-    sizes:[[64,'64 × 64 px · doporučeno'],[48,'48 × 48 px · rychle'],[96,'96 × 96 px · detail'],[128,'128 × 128 px · náročné'],[400,'400 × 400 px · velmi pomalé']]},
+    sizes:[[64,'64 × 64 px · doporučeno'],[32,'32 × 32 px · nejrychlejší'],[48,'48 × 48 px · rychle'],[96,'96 × 96 px · detail'],[128,'128 × 128 px · náročné'],[400,'400 × 400 px · velmi pomalé']]},
   custom:{name:'Vlastní TFLite',sizes:[],model:'1 vstup a 1 výstup stejné velikosti · do 128 MiB',
     desc:'Vyber svůj model pro úpravu obrazu. Nejdřív ho můžeš zkusit na kresbě bez přístupu ke kameře.',
     info:'Používej jen vlastní nebo důvěryhodné soubory. Původ vlastního modelu web neověřuje.'},
@@ -72,7 +77,8 @@ const buffer=document.createElement('canvas'), small=document.createElement('can
 const context=canvas=>canvas.getContext('2d',{alpha:false,willReadFrequently:true})
 const safeStop=s=>s?.getTracks().forEach(t=>t.stop())
 const labels={user:'Přední',environment:'Zadní'}
-let mode=new URLSearchParams(location.search).get('mode')==='custom'?'custom':'zero',facing='environment',session=null,frozen=false,verification=0,expanded=false
+const initial=new URLSearchParams(location.search).get('mode')
+let mode=Object.hasOwn(config,initial)?initial:'zero',facing='environment',session=null,frozen=false,verification=0,expanded=false
 let sample=0
 const deviceList=$('#cameraId')
 let deviceId=''
@@ -116,6 +122,12 @@ function settings() {
   $('#description').textContent=cfg.desc
   const custom=mode==='custom'
   $('#qualityBox').hidden=!cfg.sizes.length
+  const lite=custom||mode==='mir'
+  $('#backendBox').hidden=!lite
+  $('#normalization').hidden=mode==='fast'
+  $('#manualBox').hidden=!lite
+  $('#locked').hidden=lite
+  $('#downloadModel span').textContent=mode==='zero'?'Originál .pth':'Stáhnout ZIP'
   $('#fileBox').hidden=mode==='fast'
   $('#customBox').hidden=!custom
   $('#spec').hidden=!customSpec
@@ -145,6 +157,7 @@ function settings() {
   labelCamera()
 }
 function ui(active) {
+  $('#lab').classList.toggle('livePreview',active&&!session?.test)
   $('#start').hidden=active
   $('#stopCam').hidden=!active
   $('#hold').hidden=!active||!!session?.test
@@ -165,6 +178,7 @@ function layout(w,h) {
 }
 function wipe() {
   measurement=null
+  $('#backendStatus').textContent=''
   $('#metrics').hidden=true
   $('#median').textContent=''
   view.classList.toggle('single',mode==='custom')
@@ -208,6 +222,7 @@ function release() {
   deviceList.replaceChildren()
   sample++
   if(old) {
+    old.camera?.dispose()
     clearTimeout(old.timeout)
     clearTimeout(old.watch)
     if(old.vfc!=null) video.cancelVideoFrameCallback?.(old.vfc)
@@ -234,6 +249,7 @@ function stop(text='Kamera je vypnutá. Na obrázku je testovací kresba.',error
 }
 function freeze() {
   if(!session?.count)return
+  measure(session.lastResult)
   release()
   frozen=true
   buffer.width=small.width=1
@@ -286,20 +302,33 @@ function waitFrame(s) {
     if(!video.videoWidth || !video.videoHeight || video.readyState<2) {waitFrame(s);return}
     if(!video.requestVideoFrameCallback && s.time===video.currentTime){waitFrame(s);return}
     s.time=video.currentTime
-    try {submit(s)} catch {stop('Čtení obrazu se nezdařilo. Zkus kameru znovu.',true)}
+    if(s.count!==s.sent){s.fresh=true;return}
+    submitLatest(s)
   }
   if(video.requestVideoFrameCallback)s.vfc=video.requestVideoFrameCallback(capture)
   else s.raf=requestAnimationFrame(capture)
 }
+// Watch for a new frame while the worker is busy. Keep just a flag, never
+// a queue of pixels. The two preview canvases must always use the same frame.
+function submitLatest(s) {
+  try {
+    s.fresh=false
+    submit(s)
+    waitFrame(s)
+  } catch {stop('Čtení obrazu se nezdařilo. Zkus kameru znovu.',true)}
+}
 function submit(s) {
   const vw=video.videoWidth,vh=video.videoHeight
-  const limit=mode==='custom'?Math.max(640,customSpec.input.w,customSpec.input.h):640
+  const selected=Number($('#previewSize').value)
+  const limit=selected|| (mode==='custom'?Math.max(640,customSpec.input.w,customSpec.input.h):640)
   const factor=Math.min(1,limit/Math.max(vw,vh))
   const width=Math.max(1,Math.round(vw*factor)),height=Math.max(1,Math.round(vh*factor))
   sizeCanvas(buffer,width,height)
   const b=context(buffer)
   b.setTransform(s.front?-1:1,0,0,1,s.front?width:0,0)
-  b.drawImage(video,0,0,width,height)
+  const crop=s.camera?.crop||1
+  const cw=vw/crop,ch=vh/crop
+  b.drawImage(video,(vw-cw)/2,(vh-ch)/2,cw,ch,0,0,width,height)
   b.resetTransform()
   sendFrame(s)
 }
@@ -316,7 +345,22 @@ function sendFrame(s) {
   }
   const w=input.width,h=input.height
   const rgba=context(input).getImageData(0,0,w,h).data
-  s.worker.postMessage({type:'frame',rgba,w,h,number:++s.sent,edge:s.edge},[rgba.buffer])
+  s.tuning=tuning(mode)
+  if(mode==='custom')s.tuning.ranges=customOptions()
+  s.model={kind:mode}
+  if(mode==='custom')Object.assign(s.model,s.tuning.ranges)
+  if(mode==='mir'||mode==='zero'){
+    s.model.hash=mode==='mir'?MIR:files.zero.size===336156?LOCAL_FP32:ZERO
+    s.model.edge=s.edge
+  }
+  s.cameraSettings=s.camera?.snapshot()
+  const key=JSON.stringify([s.tuning,s.model,width,height,s.cameraSettings?.crop,s.cameraSettings?.zoom])
+  if(key!==s.key) {
+    s.key=key
+    s.durations.length=s.times.length=0
+    s.lastStats=-Infinity
+  }
+  s.worker.postMessage({type:'frame',rgba,w,h,number:++s.sent,edge:s.edge,tuning:s.tuning},[rgba.buffer])
 }
 function draw(s,data) {
   if(data.number!==s.sent || data.number<=s.count)return
@@ -326,15 +370,19 @@ function draw(s,data) {
   view.classList.remove('single')
   context(src).drawImage(buffer,0,0)
   const image=new ImageData(data.pixels,data.w,data.h)
-  if(data.w===w&&data.h===h) context(dst).putImageData(image,0,0)
+  if(data.w===w&&data.h===h&&s.tuning.strength===100) context(dst).putImageData(image,0,0)
   else {
     sizeCanvas(small,data.w,data.h)
     context(small).putImageData(image,0,0)
-    context(dst).drawImage(small,0,0,w,h)
+    const out=context(dst)
+    if(s.tuning.strength<100)out.drawImage(buffer,0,0)
+    out.globalAlpha=s.tuning.strength/100
+    out.drawImage(small,0,0,w,h)
+    out.globalAlpha=1
   }
   s.count++
   clearTimeout(s.watch)
-  if(!s.test)s.watch=setTimeout(()=>{if(s===session)stop('Další snímek trvá příliš dlouho. Zkus menší model nebo rozlišení.',true)},s.frameLimit)
+  if(!s.test)s.watch=setTimeout(()=>{s.fail('Další snímek trvá příliš dlouho. Zkus menší model nebo rozlišení.')},s.frameLimit)
   if(s.count===1)$('#right').textContent=config[mode].name
   if(s.count===1&&!s.test) {
     $('#hold').disabled=false
@@ -344,17 +392,17 @@ function draw(s,data) {
   }
   s.times.push(now)
   if(s.times.length>12)s.times.shift()
-  if(mode==='custom') {
-    s.durations.push(data.ms)
-    if(s.durations.length>30)s.durations.shift()
-  }
-  if(s.count===1||now-s.lastStats>350||s.count===2||mode==='custom') {
-    const fps=(s.times.length-1)*1000/(now-s.times[0])
-    if(mode==='custom')measure(s,data.ms,fps)
+  s.durations.push(data.ms)
+  if(s.durations.length>30)s.durations.shift()
+  const fps=(s.times.length-1)*1000/(now-s.times[0])
+  s.lastResult={model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count,ms:data.ms,fps,
+    backend:s.backend,requested:s.requested,test:s.test,durations:s.durations.slice(),preview:[w,h]}
+  if(s.times.length<3||now-s.lastStats>350) {
+    measure(s.lastResult)
     $('#rate').textContent=Number.isFinite(fps)?fps.toLocaleString('cs-CZ',{maximumFractionDigits:2}):'—'
     $('#duration').textContent=data.ms>1000?(data.ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:1})+' s':Math.max(1,Math.round(data.ms))+' ms'
-    const k=s.edge/Math.max(w,h)
-    $('#size').textContent=mode==='custom'?customSpec.input.w+'×'+customSpec.input.h:mode==='mir'?s.edge+'×'+s.edge:mode==='zero'?Math.round(w*k)+'×'+Math.round(h*k):w+'×'+h
+    const k=s.model.edge/Math.max(w,h)
+    $('#size').textContent=mode==='custom'?customSpec.input.w+'×'+customSpec.input.h:mode==='mir'?s.model.edge+'×'+s.model.edge:mode==='zero'?Math.round(w*k)+'×'+Math.round(h*k):w+'×'+h
     s.lastStats=now
   }
   if(s.test) {
@@ -369,14 +417,13 @@ function draw(s,data) {
   }
   if(mode==='zero'&&!choices.zero) {
     s.avg=s.avg===undefined?data.ms:.72*s.avg+.28*data.ms
-    if(s.count-s.changed>=5 && (s.avg>165&&s.edge>64 || s.avg<42&&s.edge<192)) {
-      s.edge+=s.avg>165?-64:64
+    if(s.count-s.changed>=5 && (s.avg>115&&s.edge>64 || s.avg<25&&s.edge<192)) {
+      s.edge+=s.avg>115?-64:64
       s.changed=s.count
       s.avg=undefined
     }
   }
-  // Request the newest camera frame only when this one has been displayed.
-  waitFrame(s)
+  if(s.fresh)submitLatest(s)
 }
 async function camera(s) {
   if(session!==s)return
@@ -390,7 +437,7 @@ async function camera(s) {
     s.stream=stream
     const track=stream.getVideoTracks()[0]
     const info=track.getSettings?.()||{}
-    s.cameraSettings=info
+    s.camera=attachCamera(track)
     const actual=info.facingMode
     if(actual==='user'||actual==='environment') facing=actual
     labelCamera()
@@ -398,13 +445,16 @@ async function camera(s) {
     s.front=actual==='user'||(!deviceId&&!actual&&facing==='user')
     availableCameras(s,info.deviceId||deviceId)
     track.onended=()=>{if(session===s)stop('Spojení s kamerou se přerušilo. Zkus ji znovu zapnout.',true)}
-    video.srcObject=stream
+    displayState('loading','Připojuji','Čekám na obraz z kamery…')
     video.muted=true
+    video.srcObject=stream
+    s.watch=setTimeout(()=>{if(session===s)stop('Kamera neposlala obraz. Zkus jinou kameru nebo samostatný prohlížeč.',true)},15000)
     await video.play()
+    clearTimeout(s.watch)
     if(session!==s)return
     $('#device').textContent=s.cameraName+' · '+s.backend
     displayState('loading','Zpracování','Počítám první snímek…')
-    s.watch=setTimeout(()=>{if(session===s)stop('První snímek trvá příliš dlouho. Zkus menší model nebo rozlišení.',true)},s.frameLimit)
+    s.watch=setTimeout(()=>{s.fail('První snímek trvá příliš dlouho. Zkus menší model nebo rozlišení.')},s.frameLimit)
     waitFrame(s)
   } catch(e) {
     if(session!==s)return
@@ -427,7 +477,7 @@ async function testDrawing(s) {
     sendFrame(s)
   } catch {if(s===session)stop('Testovací kresbu se nepodařilo načíst.',true)}
 }
-function start(test=false) {
+function start(test=false,cpuRetry=false) {
   if((mode==='mir'||mode==='custom')&&!files[mode]) {$('#file').click();return}
   if(!isSecureContext || (!test&&!navigator.mediaDevices?.getUserMedia))
     return stop('Kamera vyžaduje HTTPS a samostatný prohlížeč. Otevři odkaz v Chrome nebo Safari.',true)
@@ -438,22 +488,32 @@ function start(test=false) {
   wipe()
   const s={test,frameLimit:mode==='mir'||mode==='custom'?120000:30000,times:[],durations:[],count:0,sent:0,edge:choices[mode]||128,lastStats:0,changed:0}
   session=s
+  const lite=mode==='custom'||mode==='mir'
+  s.requested=lite?$('#accelerator').value:undefined
+  const accelerator=cpuRetry?'wasm':s.requested
+  const fail=s.fail=text=>{
+    if(s!==session)return
+    if(accelerator==='webgpu'&&(!s.backend||s.backend.includes('GPU')))start(test,true)
+    else stop(text,true)
+  }
   ui(true)
   if(mode==='custom')$('#modelInfo').textContent='Připravuji vlastní model…'
   displayState('loading','Příprava','Spouštím '+config[mode].name+'…')
   try {
-    s.worker=new Worker('../assets/rt/camera-worker.js?v=local1')
-    s.timeout=setTimeout(()=>{if(session===s)stop('Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.',true)},90000)
+    s.worker=new Worker('../assets/rt/camera-worker.js?v=studio1')
+    s.timeout=setTimeout(()=>fail('Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.'),90000)
     s.worker.onmessage=({data})=>{
       if(session!==s)return
-      if(data.type==='error')return stop(data.error,true)
+      if(data.type==='error')return fail(data.error)
       if(data.type==='note')return displayState('loading','Příprava',data.message)
       if(data.type==='verified'){files[mode]=data.file;settings();return}
       if(data.type==='ready') {
         clearTimeout(s.timeout)
         s.backend=data.backend
+        if(lite)$('#backendStatus').textContent=s.requested==='webgpu'&&!s.backend.includes('GPU')?
+          'WebGPU se pro tento model nepodařilo použít. Výpočet běží na CPU.':s.backend
         if(s.test) {
-          s.watch=setTimeout(()=>{if(session===s)stop('Výpočet na kresbě trvá příliš dlouho. Zkus menší model.',true)},s.frameLimit)
+          s.watch=setTimeout(()=>{s.fail('Výpočet na kresbě trvá příliš dlouho. Zkus menší model.')},s.frameLimit)
           testDrawing(s)
         } else camera(s)
         return
@@ -462,12 +522,13 @@ function start(test=false) {
         try {draw(s,data)} catch {stop('Zobrazení selhalo. Zkus jinou velikost náhledu.',true)}
       }
     }
-    s.worker.onerror=()=>{if(session===s)stop('Spuštění enginu selhalo. Obnov stránku a zkus znovu.',true)}
-    s.worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:mode==='custom'?customOptions():null})
+    s.worker.onerror=()=>{fail('Spuštění enginu selhalo. Obnov stránku a zkus znovu.')}
+    s.worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{accelerator,hash:customSpec?.hash}})
   } catch {stop('Prohlížeč nespustil výpočet. Zkus aktuální Chrome nebo Safari.',true)}
 }
 function change(next) {
   const active=!!session&&!session.test
+  resetNormalization()
   mode=next
   if(mode==='custom')return stop(files.custom?'Klepni na zkoušku kresby nebo spusť kameru.':'Kresba bez úprav. Vyber vlastní nebo důvěryhodný soubor .tflite.')
   if(active && (mode!=='mir'||files.mir))start()
@@ -476,7 +537,11 @@ function change(next) {
 for(const button of controls)button.onclick=()=>{if(mode!==button.dataset.mode)change(button.dataset.mode)}
 select.onchange=()=>{
   choices[mode]=Number(select.value)
-  if(session)start()
+  if(session&&mode==='zero'){
+    session.edge=choices.zero||128
+    session.changed=session.count
+    session.avg=undefined
+  }else if(session)start()
   else if(frozen)stop()
 }
 $('#file').onchange=async e=>{
@@ -484,6 +549,7 @@ $('#file').onchange=async e=>{
   e.target.value=''
   if(!file)return
   const custom=mode==='custom'
+  resetNormalization()
   if(custom) {files.custom=null;presentSpec(null)}
   stop('Čtu soubor…')
   const ticket=++verification
@@ -491,7 +557,7 @@ $('#file').onchange=async e=>{
   $('#modelState').textContent='Čtu soubor…'
   try {
     if(custom) {
-      const {readCustom}=await import('./custom.js?v=local1')
+      const {readCustom}=await import('./custom.js?v=studio1')
       const {spec}=await readCustom(file)
       if(ticket!==verification)return
       files.custom=file
@@ -510,6 +576,7 @@ $('#file').onchange=async e=>{
   }
 }
 $('#remove').onclick=()=>{
+  resetNormalization()
   files[mode]=null
   if(mode==='custom')presentSpec(null)
   stop('Model byl uvolněn z paměti stránky.')
@@ -519,8 +586,12 @@ $('#testImage').onclick=$('#tryDrawing').onclick=()=>{
   if(!expanded)$('#lab').scrollIntoView({block:'nearest'})
 }
 $('#start').onclick=()=>start()
-for(const id of ['#order','#inRange','#outRange'])$(id).onchange=()=>{
+$('#accelerator').onchange=()=>{
   if(session)start(session.test)
+  else if(frozen)stop('Výpočet se změnil. Spusť zkoušku znovu.')
+}
+for(const id of ['#order','#inRange','#outRange'])$(id).onchange=()=>{
+  if(session?.test)start(true)
   else if(frozen)stop('Nastavení se změnilo. Spusť zkoušku znovu.')
 }
 $('.support').onclick=()=>{$('#vlastni').open=true}

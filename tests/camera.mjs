@@ -1,3 +1,4 @@
+import './controls.mjs'
 import './custom.mjs'
 import {readFileSync} from 'node:fs'
 import {strict as assert} from 'node:assert'
@@ -64,6 +65,6 @@ if(zeroFile) {
 if(mirFile) {
   const {name,bytes}=await readWeights(new Blob([read(mirFile)]))
   assert.equal(name,'mir')
-  for(const n of [48,64,96,128,400])resizeMirnet(bytes.slice(0),n)
+  for(const n of [32,48,64,96,128,400])resizeMirnet(bytes.slice(0),n)
   console.log('All MIRNet tensor sizes verified')
 }

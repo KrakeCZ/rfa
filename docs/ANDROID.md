@@ -28,7 +28,7 @@ V nabídce nočního režimu přepni na **TFLite Edge (Zero-DCE/MobileIE)**. Př
 
 [Autoři Zero-DCE](https://github.com/Li-Chongyi/Zero-DCE#license) zveřejňují `Epoch99.pth` pro PyTorch a uvádějí nekomerční akademické využití. Tento formát podporuje [webová ukázka](WEB.md). Androidí modul AiChatu potřebuje soubor `.tflite`. Přejmenování souboru nestačí. Pokud nemáš oprávnění a kompatibilní export, začni filtrem Fast Retinex. Další možností je níže uvedený MIRNet pro TFLite.
 
-U dříve ověřeného místního exportu `zerodce_512.tflite` je na obou stranách `float32 [1,512,512,3]`. Čísla znamenají jeden obrázek, výšku, šířku a kanály RGB. Hodnoty jsou v rozsahu 0 až 1. Tento export vrací hotový obraz. Některé jiné varianty vracejí koeficienty křivek, které vyžadují další výpočet.
+Převod pro ruční import zveřejnil [mlboydaisuke na Hugging Face](https://huggingface.co/mlboydaisuke/zero-dce-litert). U ověřeného exportu [zerodce_512.tflite](https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true) je na obou stranách `float32 [1,512,512,3]`. Čísla znamenají jeden obrázek, výšku, šířku a kanály RGB. Hodnoty jsou v rozsahu 0 až 1. Tento export vrací hotový obraz. Některé jiné varianty vracejí koeficienty křivek, které vyžadují další výpočet.
 
 Začni s automatickým nastavením. Pro opakovatelný test zvol **Manual Input Normalization** a nastav pro vstup i výstup **Scale 255** a **Offset 0**. Před výpočtem se kanál dělí 255, po výpočtu se násobí 255. Tyto hodnoty patří k tomuto konkrétnímu exportu.
 

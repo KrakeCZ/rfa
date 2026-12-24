@@ -1,0 +1,27 @@
+.tools{display:flex;align-items:center;gap:14px}
+#theme{border:1px solid var(--line);border-radius:50%;width:44px;height:44px;display:grid;place-items:center;color:var(--ink);padding:0}
+#theme svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round}
+#theme[hidden],:root:not([data-theme=light]) .moon,[data-theme=light] .sun{display:none}
+.hfLink{display:inline-flex;align-items:center;min-height:44px;font-weight:650}
+:root:not([data-theme=light]){
+ color-scheme:dark;--paper:#0b111b;--panel:#121e2c;--field:#0b1522;--ink:#f0f5fc;
+ --soft:#b6c6d9;--muted:var(--soft);--line:#2c3c4e;--blue:#94c4ff;--aqua:#59e2ce;--gold:#ffcb60;
+ background:var(--paper);color:var(--ink)
+}
+:root:not([data-theme=light]) :is(header,.lab,#settings,.prompts pre){background:var(--panel);border-color:var(--line);color:var(--ink)}
+:root:not([data-theme=light]) #lab:not(.expanded){box-shadow:0 0 0 1px var(--line);background:#101c2c}
+:root:not([data-theme=light]) :is(.guide p,.eyebrow){color:var(--soft)}
+:root:not([data-theme=light]) .guide b{color:var(--ink)}
+:root:not([data-theme=light]) :is(.selector,.modes,select){background:var(--field);border-color:#3a5067}
+:root:not([data-theme=light]) :is(.selector,.modes) button{color:var(--soft)}
+:root:not([data-theme=light]) :is(.selector,.modes) button[aria-pressed=true]{color:var(--aqua);background:#19393f;box-shadow:inset 0 0 0 1px #26615f}
+:root:not([data-theme=light]) :is(.picker,#testImage,.btn.photo,.labbuttons button){background:#203650;color:#bad7ff;border-color:#2b4664}
+:root:not([data-theme=light]) .steps li:before{background:#203650;color:#bad7ff}
+:root:not([data-theme=light]) :is(.dark,.dark:hover){color:#102031;background:var(--orange)}
+:root:not([data-theme=light]) :is(.line span,.rule span){color:#112037}
+:root:not([data-theme=light]) :is(.note,.note p,#customBox #heavy){background:#29231d;color:#ffdfb4;border-color:#56452f}
+:root:not([data-theme=light]) .private{background:#142f30;color:#b1e6d9}
+:root:not([data-theme=light]) :is(.private svg,.privacy svg,#modelState.valid){color:var(--aqua)}
+:root:not([data-theme=light]) #modelState.issue{color:#ffbda7}
+@media(max-width:550px){.tools{gap:9px}header .wrap{column-gap:5px}}
+@media(max-width:405px){.brand small,.brand span{display:none}}

@@ -1,0 +1,53 @@
+name: Kamera · Testy prohlížečů
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'assets/**'
+      - 'web/**'
+      - 'tests/browser.py'
+      - 'scripts/**'
+      - '.github/workflows/compatibility.yml'
+permissions:
+  contents: read
+
+concurrency:
+  group: camera-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    name: ${{ matrix.os }} · ${{ matrix.browser }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            browser: chromium
+          - os: ubuntu-latest
+            browser: firefox
+          - os: windows-latest
+            browser: msedge
+          - os: windows-latest
+            browser: chrome
+          - os: macos-latest
+            browser: webkit
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Sestavit web včetně LiteRT
+        run: python scripts/build.py
+      - name: Nainstalovat knihovny pro test bez vah
+        run: python -m pip install playwright==1.62.0 flatbuffers==25.12.19 tflite==2.18.0 numpy==2.3.5
+      - name: Připravit prohlížeč
+        if: runner.os != 'Windows'
+        run: python -m playwright install --with-deps ${{ matrix.browser }}
+      - name: Vyzkoušet TFLite, kameru a ovládání
+        run: python tests/browser.py ${{ matrix.browser }}

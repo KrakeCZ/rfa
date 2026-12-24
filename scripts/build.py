@@ -94,7 +94,7 @@ def render_prompts():
 output = read('web/template.html').replace('<!-- FILES -->','\n'.join(render_files()))
 output = output.replace('<!-- PROMPTS -->','\n'.join(render_prompts()))
 assert output.count('class="entry"') == 19 and output.count('data-copy="prompt"') == 6
-for path in ('assets/style.css','assets/app.js'):
+for path in ('assets/style.css','assets/app.js','assets/theme.css','assets/theme.js'):
     version=hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]
     output=output.replace('"'+path+'"',f'"{path}?v={version}"')
 
@@ -137,7 +137,7 @@ for name in ('assets','repo'):
 (OUT/'START.html').write_text(output,encoding='utf-8')
 shutil.copyfile('GIT_BLOBS.txt', OUT/'GIT_BLOBS.txt')
 camera=read('web/kamera/index.html')
-for path in ('assets/live/camera.js','assets/live/camera.css'):
+for path in ('assets/live/camera.js','assets/live/camera.css','assets/theme.css','assets/theme.js'):
     version=hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]
     camera=camera.replace('"../'+path+'"',f'"../{path}?v={version}"')
 (OUT/'kamera').mkdir()

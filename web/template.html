@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f7f9">
+  <meta name="theme-color" content="#0b111b">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/">
   <title>Noční režim v AiChatu · Zero-DCE, MIRNet a Android</title>
   <meta name="description" content="Porovnej tmavý snímek před úpravou a po ní. Vyzkoušej Zero-DCE 512 přímo v telefonu a prozkoumej 19 zdrojových souborů z AiChatu.">
   <link rel="icon" href="assets/mark.svg">
   <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/theme.css">
+  <script src="assets/theme.js"></script>
   <script defer src="assets/app.js"></script>
 </head>
 <body id="nahoru">
@@ -27,7 +29,11 @@
 <header><div class="wrap bar">
   <a class="wordmark" href="#nahoru"><img src="assets/mark.svg" width="35" height="35" alt=""> AiChat <span>/</span> <small>Android</small></a>
   <nav aria-label="Sekce"><a href="#ukazka">Ukázka</a><a href="#android">Návod</a><a href="#kod">Kód</a><a href="#integrace">Integrace</a><a href="#prompty">Prompty</a></nav>
-  <a class="git" href="https://github.com/KrakeCZ/rfa"><svg><use href="#github"/></svg> GitHub <svg><use href="#arrow"/></svg></a>
+  <div class="tools"><a class="git" href="https://github.com/KrakeCZ/rfa"><svg><use href="#github"/></svg> GitHub <svg><use href="#arrow"/></svg></a>
+   <button id="theme" type="button" aria-label="Přepnout vzhled" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g><path class="moon" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
+   </button>
+  </div>
 </div></header>
 <main>
 <section class="wrap hero" id="ukazka">
@@ -61,7 +67,7 @@
   <div id="model">
    <div class="labbuttons"><button id="run">Načíst model a spustit</button><button id="cancel" hidden>Zastavit</button><progress hidden id="progress" max="100" aria-label="Výpočet"></progress>
     <label class="pick" id="manual">Vybrat model<input id="localModel" type="file" accept=".pth,.tflite,application/octet-stream"></label></div>
-   <small>Po spuštění se stáhne <a href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth">Epoch99.pth · 320 kB</a> přímo z GitHubu autorů. <a href="https://github.com/Li-Chongyi/Zero-DCE#license">Autoři Zero-DCE uvádějí nekomerční akademické využití.</a> <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md">Jak to funguje</a></small>
+   <small>Po spuštění se stáhne <a href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth">Epoch99.pth · 320 kB</a> přímo z GitHubu autorů. <a href="https://github.com/Li-Chongyi/Zero-DCE#license">Autoři Zero-DCE uvádějí nekomerční akademické využití.</a> <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md">Jak to funguje</a><br><a class="hfLink" href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true" target="_blank" rel="noopener noreferrer">Stáhnout zerodce_512.tflite · 336 kB ↗</a> <br>Převod od <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert" target="_blank" rel="noopener noreferrer">mlboydaisuke na Hugging Face</a>. Ulož soubor a zvol <b>Vybrat model</b>.</small>
   </div>
  </div>
 </section>
@@ -84,7 +90,7 @@
   <details id="modely"><summary>Importuj Zero-DCE nebo MIRNet <svg><use href="#plus"/></svg></summary>
    <p>V nočním režimu zvol <b>TFLite Edge (Zero-DCE/MobileIE)</b> → <b>Importovat .tflite</b>. Zkontroluj výběr modelu. Pro první test ponech <b>Academic Night Vision Engine (YUV)</b> a <b>Dynamic Auto-Contrast</b> vypnuté.</p>
    <p><b>Zero-DCE 512</b> používá u tohoto exportu RGB float32 od 0 do 1. Při ručním zadání použij pro vstup i výstup Scale 255 a Offset 0.</p>
-   <p>Web načítá <a href="https://github.com/Li-Chongyi/Zero-DCE#license">původní Zero-DCE</a> ve formátu .pth. Android pro tento modul vyžaduje samostatný export .tflite. Pokud jej nemáš, zkus Fast Retinex nebo MIRNet.</p>
+   <p>Web načítá <a href="https://github.com/Li-Chongyi/Zero-DCE#license">původní Zero-DCE</a> ve formátu .pth. Pro import v Androidu stáhni <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true">zerodce_512.tflite</a>. Převod zveřejnil <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert" target="_blank" rel="noopener noreferrer">mlboydaisuke na Hugging Face</a>. Dodrž podmínky autorů originálu i převodu.</p>
    <p><b>MIRNet</b> je samostatný model pro zkoušku v Androidu. Z vydání autora převodu Sayaka Paula použij <b>fixed_shape.zip</b> a rozbal soubor <b>mirnet_dr.tflite</b>. U tohoto ověřeného souboru mají vstup i výstup tvar 1 × 400 × 400 × 3 a typ float32. Při ručním nastavení zvol pro obě strany Scale 255 a Offset 0. V této ukázce je výsledek na kresbě předpočítaný. Pro zpracování vlastního záběru použij <a href="kamera/">živou kameru</a>.</p>
    <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0">Vydání MIRNet pro TFLite ↗</a><p class="mir-note"><b>Proč se barvy slévají?</b> U této kresby se při převodu pro displej ořízlo přibližně 16,7 % hodnot barevných kanálů. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md#mirnet">Detail testu MIRNet</a></p>
   </details>

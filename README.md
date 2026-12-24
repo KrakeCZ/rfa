@@ -22,6 +22,14 @@ Model musí přijmout jeden obraz a vrátit jeden obraz téže velikosti. Podpor
 
 Klepni na [Živá kamera](https://krakecz.github.io/rfa/kamera/), zvol **Zero-DCE** a stiskni **Spustit kameru**. Po povolení kamery porovnej posuvníkem dva pohledy na stejný snímek. Tlačítko **Zmrazit** uvolní kameru a umožní uložení dvojice PNG. Pro **MIRNet** vyber místní model nebo původní archiv podle [návodu](docs/KAMERA.md). Obraz zůstává v prohlížeči.
 
+### Ovládání v šeru
+
+Web se otevírá ve tmavém režimu. Slunce v záhlaví přepne obě stránky na světlou verzi. Pod živým obrazem najdeš zoom a dostupná nastavení expozice. Když kamera vlastní zoom nenabídne, můžeš zvětšit střed obrazu výřezem.
+
+V části **Obraz a výkon** vyzkoušej RGB, úpravu jasu Y se zachováním barev nebo černobílý náhled. Jas počítáme z RGB obrazu prohlížeče. U MIRNetu zkus pro rychlost 32 px. Vlastní TFLite i MIRNet nabízejí ruční nastavení rozsahu, CPU a volitelně WebGPU. Výsledky si můžeš porovnat v JSON pro všechny čtyři režimy.
+
+**[Kompatibilita, měření a postup pro telefony](docs/KOMPATIBILITA.md)** · [Automatické testy prohlížečů](https://github.com/KrakeCZ/rfa/actions/workflows/compatibility.yml)
+
 ## Kde začít
 
 | Co chceš udělat | Co otevřít |
@@ -43,6 +51,8 @@ Klepni na [Živá kamera](https://krakecz.github.io/rfa/kamera/), zvol **Zero-DC
 ## Modely
 
 **Zero-DCE** · Prohlížeč pro fotku i kameru načte [Epoch99.pth](https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth) přímo z [projektu autorů](https://github.com/Li-Chongyi/Zero-DCE) až po spuštění výpočtu. Stačí 320 kB. Můžeš také vybrat soubor z telefonu. Autoři uvádějí [nekomerční využití a akademický výzkum](https://github.com/Li-Chongyi/Zero-DCE#license). Před použitím mimo tento rámec si vyjasni oprávnění s autory.
+
+**Zero-DCE pro TFLite** · [zerodce_512.tflite](https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true) (FP32, 336 kB) zveřejnil [mlboydaisuke na Hugging Face](https://huggingface.co/mlboydaisuke/zero-dce-litert). Soubor stáhni ručně a vyber v předvolbě Zero-DCE, ve Vlastní TFLite nebo v Androidu. Ověř podmínky původního projektu i převodu.
 
 **MIRNet DR** · [Původní projekt MIRNet](https://github.com/swz30/MIRNet#other-implementations) odkazuje v části *Other Implementations* na převod Sayaka Paula. Pro [kameru](docs/KAMERA.md) zvol jeho [vydání TFLite v0.1.0](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0) a načti soubor ze svého zařízení. Jde o samostatnou implementaci. [Testovací obrázek](https://krakecz.github.io/rfa/#mirnet) už je zpracovaný. [Výpočet lze zopakovat](tests/mirnet.py).
 

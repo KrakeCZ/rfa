@@ -1,6 +1,6 @@
 // Classic worker for the LiteRT Emscripten loader. Images stay in this worker
 // and its parent. All runtime code is served from the Pages origin.
-let runner, backend, limit, family
+let runner, backend, limit, family, effects
 const note=message=>postMessage({type:'note',message})
 const clamp=v=>Math.max(0,Math.min(255,Math.round(v)))
 async function zeroEngine(weights) {
@@ -25,28 +25,36 @@ function matrix(pixels,w,h) {
   }
   return {pixels,w,h}
 }
-async function mirEngine(weights,n,api) {
-  note('Připravuji MIRNet a LiteRT…')
-  api.resizeMirnet(weights,n)
+async function compile(bytes,options) {
   const rt=await import('./index.js')
   await rt.loadLiteRt(new URL('./',self.location.href).href)
-  const model=await rt.loadAndCompile(new Uint8Array(weights),{accelerator:'wasm'})
+  const gpu=options.accelerator==='webgpu'&&rt.getWebGpuDevice()
+  const model=await rt.loadAndCompile(new Uint8Array(bytes),{accelerator:gpu?'webgpu':'wasm'})
+  // LiteRT may return a CPU graph for an unsupported GPU graph.
+  const active=gpu&&model.options?.accelerator==='webgpu'
+  backend=active?(model.isFullyAccelerated?'LiteRT · WebGPU':'LiteRT · GPU + CPU'):'LiteRT · CPU'
+  return {rt,model}
+}
+async function mirEngine(weights,n,api,options) {
+  note('Připravuji MIRNet a LiteRT…')
+  api.resizeMirnet(weights,n)
+  const {rt,model}=await compile(weights,options)
   for(const tensors of [model.getInputDetails(),model.getOutputDetails()]) {
     if(tensors.length!==1 || tensors[0].dtype!=='float32' || Array.from(tensors[0].shape).join()!==[1,n,n,3].join())
       throw Error('Tvar MIRNetu neodpovídá zvolené velikosti.')
   }
-  backend='LiteRT · CPU'
   const rgb=new Float32Array(n*n*3)
-  return async(pixels,w,h)=>{
+  return async(pixels,w,h,{manual})=>{
+    const {inScale=255,inOffset=0,outScale=255,outOffset=0}=manual||{}
     const x=(n-w)>>1,y=(n-h)>>1
     if(x<0||y<0) throw Error('Snímek přesahuje rozlišení MIRNetu.')
-    rgb.fill(0)
+    rgb.fill(-inOffset)
     for(let row=0;row<h;row++) {
       let d=((y+row)*n+x)*3, s=row*w*4
       for(let col=0;col<w;col++,s+=4) {
-        rgb[d++]=pixels[s]/255
-        rgb[d++]=pixels[s+1]/255
-        rgb[d++]=pixels[s+2]/255
+        rgb[d++]=pixels[s]/inScale-inOffset
+        rgb[d++]=pixels[s+1]/inScale-inOffset
+        rgb[d++]=pixels[s+2]/inScale-inOffset
       }
     }
     let input,output
@@ -60,7 +68,7 @@ async function mirEngine(weights,n,api) {
           for(let k=0;k<3;k++) {
             const value=values[s++]
             if(!Number.isFinite(value)) throw Error('MIRNet vrátil neplatnou hodnotu.')
-            pixels[d+k]=clamp(value*255)
+            pixels[d+k]=clamp(value*outScale+outOffset)
           }
         }
       }
@@ -69,23 +77,24 @@ async function mirEngine(weights,n,api) {
   }
 }
 async function customEngine(file,options) {
-  const api=await import('../live/custom.js?v=local1')
+  const api=await import('../live/custom.js?v=studio1')
   const {bytes,spec}=await api.readCustom(file)
   if(spec.hash!==options.hash)throw Error('Soubor se změnil. Vyber ho znovu.')
-  const adapter=api.codec(spec,options)
+  let adapter,adapterKey
   note('Načítám LiteRT pro vlastní model…')
-  const rt=await import('./index.js')
-  await rt.loadLiteRt(new URL('./',self.location.href).href)
-  note('Připravuji výpočet v zařízení…')
-  let model
+  let model,rt
   try {
-    model=await rt.loadAndCompile(new Uint8Array(bytes),{accelerator:'wasm'})
+    ;({rt,model}=await compile(bytes,options))
   } catch {
     throw Error('Vlastní model se nepodařilo sestavit. Zkontroluj podporu operací, velikost modelu a volnou paměť.')
   }
   api.matchRuntime(model,spec)
-  backend='LiteRT · CPU'
-  return async(pixels,w,h)=>{
+  return async(pixels,w,h,{manual,ranges})=>{
+    const key=JSON.stringify([manual,ranges])
+    if(adapterKey!==key) {
+      adapter=api.codec(spec,{...ranges,manual})
+      adapterKey=key
+    }
     const data=adapter.pack(pixels,w,h)
     let input,outputs
     try {
@@ -102,6 +111,7 @@ async function customEngine(file,options) {
   }
 }
 async function init({kind,file,edge,options}) {
+  effects=await import('../live/effects.js?v=studio1')
   family=kind
   limit=edge
   if(kind==='fast') {
@@ -110,7 +120,7 @@ async function init({kind,file,edge,options}) {
   } else if(kind==='custom') {
     runner=await customEngine(file,options)
   } else {
-    const api=await import('../live/models.js?v=epoch99')
+    const api=await import('../live/models.js?v=studio1')
     if(!file && kind==='zero') {
       note('Stahuji Epoch99.pth od autorů Zero-DCE…')
       try {
@@ -121,7 +131,7 @@ async function init({kind,file,edge,options}) {
     note('Ověřuji SHA-256 modelu…')
     const {name,bytes}=await api.readWeights(file)
     if(name!==kind) throw Error('Soubor neodpovídá zvolenému modelu.')
-    runner=kind==='zero'?await zeroEngine(bytes):await mirEngine(bytes,edge,api)
+    runner=kind==='zero'?await zeroEngine(bytes):await mirEngine(bytes,edge,api,options)
     // Keep the verified model in parent memory while switching modes.
     postMessage({type:'verified',kind,file})
   }
@@ -135,7 +145,9 @@ self.onmessage=async({data})=>{
     if(!runner||w<1||h<1||w>max||h>max||rgba.length!==w*h*4||
        (family==='mir' && edge!==limit)) throw Error('Neplatný vstup kamery.')
     const start=performance.now()
-    const result=await runner(rgba,w,h,edge)
+    const source=effects.beforeModel(rgba,data.tuning)
+    const result=await runner(rgba,w,h,family==='zero'?edge:data.tuning)
+    effects.afterModel(result.pixels,source,data.tuning)
     postMessage({type:'frame',...result,number,ms:performance.now()-start},[result.pixels.buffer])
   } catch(e) {
     const error=e.name==='CompileError' ? 'Tento prohlížeč nepodporuje potřebné WebAssembly. Vyzkoušej Fast Retinex.' :

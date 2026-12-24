@@ -1,0 +1,60 @@
+# Jak vyzkoušet kameru na telefonu a počítači
+
+[Otevřít kameru](https://krakecz.github.io/rfa/kamera/) · [Otevřít vlastní TFLite](https://krakecz.github.io/rfa/kamera/?mode=custom) · [Návod a parametry](KAMERA.md) · [Výsledky v GitHub Actions](https://github.com/KrakeCZ/rfa/actions/workflows/compatibility.yml)
+
+## Co bylo ověřeno
+
+| Prostředí | Rozsah testu |
+| --- | --- |
+| Linux, Debian 13 | V Chromiu 141, Firefoxu 153 i WebKitu 26.5 prošlo načtení vlastního TFLite, zpracování kresby, virtuální video, místní Zero-DCE 512 FP32 v předvolbě, změny nastavení i export JSON. V Chromiu navíc MIRNet DR, původní Epoch99.pth, PNG a automatické ukončení. |
+| Windows | Testovací úlohy pro Chrome a Edge na `windows-latest`. Výsledek každého běhu je ve výše uvedeném odkazu. |
+| Android | V Chromiu na Linuxu prošel [emulovaný profil Pixel 7](https://playwright.dev/python/docs/emulation). Ovladače fotoaparátu a rychlost konkrétního telefonu vyžadují zkoušku na zařízení. |
+| iOS | Ve WebKitu na Linuxu prošel emulovaný profil iPhone 15. Testy také zahrnují WebKit na macOS. Oprávnění, výkon a ovládání fyzické kamery v Safari na iOS vyžadují zkoušku na iPhonu. |
+
+Testy s virtuálním zdrojem ověřují zpracování obrazu a reakce rozhraní. ISO, čas, EV a zoom se v automatických testech simulují včetně ignorovaného a zamítnutého požadavku. Emulace mění rozměry stránky a dotykové ovládání. Nespouští skutečný mobilní operační systém. Označení WebKit znamená test prohlížečového jádra.
+
+## Ověření vlastního zařízení
+
+1. Otevři [Fast Retinex](https://krakecz.github.io/rfa/kamera/?mode=fast) přímo v prohlížeči přes HTTPS. Povol kameru. Ověř, že po několika snímcích svítí **Živě** a snímky se mění. Nepotřebuješ model ani instalaci aplikace.
+2. Rozbal **Co umí tento prohlížeč?** a zkontroluj rozsahy. Při výběru jiného objektivu se mohou změnit. Vyzkoušej obě orientace telefonu a zkontroluj, že vlevo i vpravo je stejný okamžik.
+3. Vyzkoušej zoom a dostupnou korekci EV. Zkontroluj, které změny kamera potvrdila. Pro předvídatelný test zkus nehybnou barevnou krabičku a papír při tlumeném osvětlení. Zvětšení výřezem pomůže prohlédnout detail, zesvětlení může také zvýraznit šum.
+4. U [Zero-DCE](https://krakecz.github.io/rfa/kamera/?mode=zero) nastav pevně 64 px. Při porovnávání telefonů zachovej stejné světlo, stejný režim barev, náhled a model. Po alespoň 30 snímcích ulož JSON. Pro vlastní model začni vždy stejnou kresbou.
+5. U [MIRNetu](https://krakecz.github.io/rfa/kamera/?mode=mir) porovnej 32, 48 a 64 px. U vlastního TFLite nebo MIRNetu zkus CPU a potom WebGPU. Ověř `engine` v JSON. Pokud skončily oba testy na CPU, nevypovídají o rozdílu mezi CPU a GPU.
+6. Zmrazení, vypnutí i přepnutí do jiné karty má ukončit stopu kamery. Při návratu ověř, že se kamera nezapnula sama.
+
+Pokud výsledek sdílíš, uveď systém, prohlížeč, verzi a přední či zadní kameru. Export JSON si před sdílením prohlédni. Obsahuje nastavení a otisk modelu. Snímky ani samotný model nepotřebujeme.
+
+## Naměřený příklad
+
+Jedno měření na Linuxu s virtuální kamerou v Chromiu 141, výchozí RGB, síla 100 %, automatický kontrast vypnutý a náhled 640 × 360. Čas představuje medián z posledních nejvýše 30 běhů ve workeru. Snímky za sekundu vycházejí z vykreslených výsledků. Ukázka popisuje konkrétní prostředí. Z těchto hodnot nelze předpovědět výkon telefonu.
+
+| Zpracování | Vstup | Medián výpočtu | Snímků/s |
+| --- | --- | ---: | ---: |
+| Fast Retinex | 640 × 360 | 2,5 ms | 20,3 |
+| Zero-DCE FP32, WASM SIMD | 64 × 36 | 27,2 ms | 18,5 |
+| Zero-DCE FP32, WASM SIMD | 128 × 72 | 73,7 ms | 10,1 |
+| MIRNet DR, LiteRT CPU | 32 × 32 | 120,3 ms | 7,2 |
+| MIRNet DR, LiteRT CPU | 64 × 64 | 498,2 ms | 2,0 |
+
+Zmenšení vstupu MIRNetu z 64 na 32 px zkrátilo medián výpočtu přibližně čtyřikrát. Menší obraz ztrácí detail. Přes WebGPU se podařilo spustit vlastní graf i MIRNet. Na softwarovém adaptéru SwiftShader trvaly první dva výpočty MIRNetu při 32 px zhruba tři sekundy každý. Z tohoto testu nelze usuzovat na výkon fyzického GPU. Proto zůstává výchozí volbou CPU.
+
+## Opakování automatického testu
+
+[Postup v GitHub Actions](../.github/workflows/compatibility.yml) sestaví web, spustí místní server a v paměti vyrobí jednoduchý [graf TFLite](../tests/browser.py) s odmocninou nad pixely. Ověří, že se jas kresby skutečně změní. Potom zpracovává generovaný videoproud. V testu se nestahují žádné váhy.
+
+Pro lokální zkoušku s Pythonem 3.12 spusť v kořeni repozitáře následující příkazy. Pro Firefox nebo WebKit změň poslední argument v obou příkazech Playwright a testu.
+
+```sh
+python -m pip install playwright==1.62.0 flatbuffers==25.12.19 tflite==2.18.0 numpy==2.3.5
+python -m playwright install --with-deps chromium
+python scripts/build.py
+python tests/browser.py chromium
+```
+
+Proměnná prostředí `LOCAL_ZERO` může obsahovat absolutní cestu k [ověřenému souboru](KAMERA.md) mimo repozitář. V tom případě se přidá test předvolby Zero-DCE. Pro již nainstalovaný Chrome nebo Edge jsou argumenty `chrome` a `msedge`.
+
+## Technické zdroje
+
+- [Oprávnění kamery a HTTPS](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
+- [W3C Image Capture](https://www.w3.org/TR/image-capture/), [možnosti konkrétní stopy](https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack/getCapabilities), [nastavení](https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack/applyConstraints) a [zpětné čtení](https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack/getSettings)
+- [Načasování video snímků](https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback) a [LiteRT.js na webu](https://ai.google.dev/edge/litert/web)

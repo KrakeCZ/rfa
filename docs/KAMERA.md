@@ -2,6 +2,8 @@
 
 **[Otevřít kameru](https://krakecz.github.io/rfa/kamera/)** · [Zdroj stránky](../web/kamera/index.html) · [Ovládání](../assets/live/camera.js) · [Výpočetní vlákno](../assets/rt/camera-worker.js)
 
+[Kompatibilita s prohlížeči a výsledky testů](KOMPATIBILITA.md)
+
 ## První minuta
 
 1. Otevři odkaz v běžném prohlížeči přes HTTPS. Po načtení vidíš ukázkovou kresbu. Při otevření se kamera nezapíná.
@@ -18,18 +20,54 @@ Pro pokus se hodí běžné oranžové víčko a list papíru ve dvou různých 
 | [Vlastní TFLite](https://krakecz.github.io/rfa/kamera/?mode=custom) | Místní `.tflite` do 128 MiB | Vyber důvěryhodný soubor a zkus ho nejdřív na kresbě. |
 | Fast Retinex | Žádný | Úprava kontrastu a sytosti pomocí matice. Hluboké stíny může oříznout na černou. |
 | Zero-DCE | [Epoch99.pth](https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth) · 320 017 B | Automatické načtení při spuštění nebo **Vybrat soubor** a otevřít místní kopii. |
+| Zero-DCE 512 FP32 | [zerodce_512.tflite](https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true) · 336 156 B | Převod od [mlboydaisuke na Hugging Face](https://huggingface.co/mlboydaisuke/zero-dce-litert). Po stažení zvol **Vybrat soubor**. |
 | MIRNet DR | [fixed_shape.zip](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip) · 138 883 205 B | **Vybrat soubor** a zvolit celý původní archiv nebo vybalený `mirnet_dr.tflite` o velikosti 37 236 000 B. Začni na 64 × 64. |
 
 [Autoři Zero-DCE](https://github.com/Li-Chongyi/Zero-DCE#license) uvádějí nekomerční akademické využití. [Projekt MIRNet](https://github.com/swz30/MIRNet#other-implementations) odkazuje na [TFLite od Sayaka Paula](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0), který vychází z [implementace Soumika Rakshita](https://github.com/soumik12345/MIRNet). Jde o samostatný převod, který má vlastní zdroj. Stažení od autorů samo o sobě neuděluje oprávnění k další distribuci ani ke komerčnímu použití.
 
-Pokud už máš podporovaný soubor Zero-DCE 512 FP32 o velikosti 336 156 B, můžeš jej dál vybrat ručně. Web tento převod nestahuje. Při zavedení modelu [ověří velikost a SHA-256](../assets/live/models.js). Z archivu čte pouze konkrétní komprimovanou položku na známém místě, ověří ji před rozbalením a ověří obsah znovu po rozbalení. Pokud prohlížeč nepodporuje `deflate-raw`, vyber rozbalený soubor.
+Hugging Face se otevře pouze přes ruční odkaz. Předvolba **Zero-DCE** používá pro původní soubor i převod stejný optimalizovaný výpočet. Pro spuštění celého grafu v LiteRT otevři převod v režimu **Vlastní TFLite**. Pevný vstup 512 × 512 je mnohem náročnější. Při zavedení modelu [ověří velikost a SHA-256](../assets/live/models.js). Z archivu čte pouze konkrétní komprimovanou položku na známém místě, ověří ji před rozbalením a ověří obsah znovu po rozbalení. Pokud prohlížeč nepodporuje `deflate-raw`, vyber rozbalený soubor.
 
 | Ověřovaná data | SHA-256 |
 | --- | --- |
 | Zero-DCE Epoch99.pth | `a4395acb874f320375d9704997cef874eaaaaa26a1777ceb29a92b70f74c3612` |
-| Zero-DCE FP32 pouze z úložiště | `5df29ea762d9a287c80d83365d55f32b6435738f04de1fef2e17510990ae63d1` |
+| Zero-DCE FP32 z Hugging Face | `5df29ea762d9a287c80d83365d55f32b6435738f04de1fef2e17510990ae63d1` |
 | MIRNet DR | `bd9fc6274f55154a1f4d03fa01d166bfa0ce27c2cda46f0d9256e598dcb93b8b` |
 | Komprimovaná položka MIRNet DR | `556342232d87eb0d4447f1f8e0b038277ad3fde29bd4e95f1fb9bf62ed335fd5` |
+
+## Ovládání kamery
+
+1. Začni s [Fast Retinex](https://krakecz.github.io/rfa/kamera/?mode=fast). Po udělení oprávnění otevři **Expozice a ISO**. V části **Co umí tento prohlížeč?** uvidíš možnosti aktivní kamery. Ověř zvlášť přední a zadní objektiv.
+2. **Zoom kamery** mění údaj `zoom` na zvolené stopě. Optické zvětšení není zaručeno. **Digitální výřez** přibližuje střed snímku 1× až 4× pro obě poloviny. Žádné nové detaily tím nevzniknou.
+3. Pro běžnou scénu ponech automatiku a zkus malou korekci EV. Pro stabilní scénu může pomoci ruční čas expozice. Hodnota času má jednotky hlášené zařízením. Různé ovladače mohou použít různé jednotky. Vyšší ISO může zvýraznit šum, delší čas pohybovou neostrost.
+4. Po puštění posuvníku web přečte hodnoty zpátky. Pokud ovladač požadavek odmítne nebo změnu nepotvrdí, objeví se zpráva. **Ověřit nastavení** načte údaje znovu a **Obnovit hodnoty** zkusí vrátit stav při otevření kamery. Nové otevření může mít jiné výchozí hodnoty.
+
+[Ovládání](../assets/live/controls.js) používá `getCapabilities()`, `applyConstraints()` a `getSettings()`. Když chybí podporovaný rozsah, ovladač dané funkce se nezobrazí. Nastavení zdroje se týká obou polovin snímku. Úpravy obrazu a modelu platí pro pravou stranu.
+
+## Obraz a výkon
+
+| Volba | Chování |
+| --- | --- |
+| RGB | Všechny barevné kanály jdou do výpočtu. Doporučený začátek pro porovnání s tréninkem. |
+| YUV z RGB | [Převod jasu](../assets/live/effects.js) spočítá Y = 0,299 R + 0,587 G + 0,114 B. Síť dostane jas v každém kanálu. Po výpočtu přidáme původní rozdíly R − Y, G − Y a B − Y. Při oříznutí barev se odstín může změnit. |
+| Y | Stejný vstup jako u YUV, výstup v odstínech šedi. |
+| Síla úpravy | Míchá původní a zpracovaný obraz ze stejného okamžiku. Při 0 % vidíš originál, výpočet pro měření dál běží. |
+| Automatický kontrast | V každém snímku odhadne 1. a 99. percentil jasu. Zisk je omezený na 3×. Téměř jednobarevnou scénu vynechává. Může zvýraznit šum nebo způsobit kolísání. |
+| Delší strana náhledu | Auto zachová nejvýše 640 px, u většího vlastního vstupu až jeho delší stranu. Volba 360 nebo 480 px sníží objem přenášených obrazových dat. Pevný rozměr vlastního grafu se nezmenší. |
+| Výpočet LiteRT | Výchozí CPU používá WebAssembly. WebGPU je experiment pro MIRNet a vlastní TFLite. Při nedostupnosti, chybě nebo vypršení limitu GPU se web pokusí o tentýž model na CPU. Pod volbou uvidíš skutečný způsob výpočtu. |
+
+Web vychází z RGB pixelů videa. Nepřistupuje k RAW datům senzoru ani přímo k rovinám YUV jako Android CameraX. Označení YUV popisuje oddělení jasu od barvy ve webové úpravě. Výsledek se může lišit od Androidu. U modelu trénovaného na RGB vždy porovnej i výchozí režim.
+
+### Ruční normalizace
+
+V **Normalizace modelu** u vlastního TFLite a MIRNetu zapni **Ruční nastavení**. Tím dočasně přepíšeš předvolby rozsahu. Pro každý kanál platí `vstup = pixel / měřítko − posun` a `pixel = výstup × měřítko + posun`. U celočíselných tenzorů se vstup následně kvantizuje a výstup nejdřív dekvantizuje. Hodnoty zvol podle exportu.
+
+| Rozsah sítě | Vstupní měřítko | Vstupní posun | Výstupní měřítko | Výstupní posun |
+| --- | ---: | ---: | ---: | ---: |
+| 0 až 1 | 255 | 0 | 255 | 0 |
+| −1 až 1 | 127,5 | 1 | 127,5 | 127,5 |
+| 0 až 255 | 1 | 0 | 1 | 0 |
+
+Posuvníky fungují během živého náhledu od dalšího vstupu. Zmrazená dvojice a uložený report zachovají nastavení použité při výpočtu. Pro nový test na kresbě spusť výpočet znovu. Tlačítko ↺ vrátí jednu výchozí hodnotu. Ruční nastavení se při změně modelu vypne. Předvolba Zero-DCE má pevný rozsah 0 až 1.
 
 <a id="vlastni-tflite"></a>
 ## Vlastní TFLite
@@ -44,10 +82,10 @@ Pokud už máš podporovaný soubor Zero-DCE 512 FP32 o velikosti 336 156 B, mů
 
 ### Jak srovnat dva telefony
 
-Zkontroluj shodu celého SHA-256 a stejný rozsah vstupu, výstupu a pořadí barev. Začni kresbou, kde výsledek neovlivní expozice, objektiv ani pohyb. Zkus několik běhů. Výsledek jediného snímku může ovlivnit první spuštění. Pro živý test použij stejnou scénu i světlo a pokud to rychlost dovolí, nech doběhnout alespoň 30 snímků.
+Měření JSON je dostupné pro všechny režimy. Zkontroluj shodu celého SHA-256 a stejný rozsah vstupu, výstupu a pořadí barev. Začni kresbou, kde výsledek neovlivní expozice, objektiv ani pohyb. Zkus několik běhů. Výsledek jediného snímku může ovlivnit první spuštění. Pro živý test použij stejnou scénu i světlo a pokud to rychlost dovolí, nech doběhnout alespoň 30 snímků.
 
 - `samplesMs` obsahuje posledních nejvýše 30 časů ve workeru včetně převodů pixelů a samotného běhu sítě. `medianMs` je jejich medián. Načítání souboru, sestavení grafu, čekání na kameru a vykreslení do tohoto času nepatří.
-- `previewFps` vychází z časů zobrazení až 12 posledních snímků. U kresby nebo po jediném snímku je hodnota `null`. `frames` počítá všechny výsledky od spuštění. `camera` uvádí dostupnou šířku, výšku a orientaci kamery. `preview` je velikost porovnávaného náhledu. Tvary v JSON odpovídají pořadí os exportu.
+- `previewFps` vychází z časů zobrazení až 12 posledních snímků. U kresby nebo po jediném snímku je hodnota `null`. `frames` počítá všechny výsledky od spuštění. `camera` uvádí dostupnou šířku, výšku a orientaci kamery. `preview` je velikost porovnávaného náhledu. Tvary v JSON odpovídají pořadí os exportu. U dostupných ovladačů se přidá také čas, EV, ISO nebo zoom. Snímek nese poslední údaje prohlížeče při odběru. Při změně nastavení obrazu nebo rozlišení se okno měření obnoví.
 - JSON se ukládá do zařízení. Obsahuje celý otisk modelu a zvolená nastavení. Neobsahuje váhy, název souboru, výrobní označení telefonu, ID kamery ani snímky. Typ telefonu a verzi prohlížeče si při porovnávání poznamenej zvlášť.
 
 ### Co připravit při exportu
@@ -78,17 +116,17 @@ Přečti https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md a porovnej při
 
 Běžné síťové požadavky načítají stránku a moduly z GitHub Pages. Zero-DCE se stahuje z `raw.githubusercontent.com/Li-Chongyi/Zero-DCE` z konkrétní revize bez přesměrování. Při chybě není náhradní zdroj. Tlačítko pro stažení MIRNetu vede na vydání autora převodu na GitHubu. Prohlížeč může tyto zdroje ukládat do své mezipaměti. Web neodesílá snímky ani uživatelem vybraný soubor na server. Nežádá mikrofon, službu přístupnosti ani sdílení obrazovky. Nenahrává video.
 
-Při vypnutí se ukončí zpracování i stopy z kamery. Vybraný soubor si stránka během relace ponechá pro změnu nastavení. Tlačítkem **Uvolnit model** odstraníš odkaz na soubor v paměti stránky. Zdroj v úložišti zůstane zachovaný. Po obnovení stránky musíš místní soubor zvolit znovu. Při skrytí stránky se živý náhled zastaví a bez tvého zásahu se znovu nespustí.
+Při vypnutí se ukončí zpracování i stopy z kamery. Vybraný soubor si stránka během relace ponechá pro změnu nastavení. Tlačítkem **Uvolnit model** odstraníš odkaz na soubor v paměti stránky. Zdroj v úložišti zůstane zachovaný. Po obnovení stránky musíš místní soubor zvolit znovu. Do místního úložiště prohlížeče ukládáme pouze volbu tmavého nebo světlého vzhledu. Při skrytí stránky se živý náhled zastaví a bez tvého zásahu se znovu nespustí.
 
 ## Proč se rychlost liší
 
 Veličina **snímků/s** se počítá z posledních nejvýše 12 dokončených náhledů. Čas výpočtu měří práci ve workeru na daném snímku. Celková prodleva zahrnuje také čekání na kameru, škálování, přenos mezi vlákny a vykreslení. Rozměr pod obrazem udává vstup výpočtu. Displej i kamera mohou mít vyšší rozlišení.
 
 - **Zero-DCE** používá stejné váhy jako [statická ukázka](WEB.md). [WebAssembly modul](../engine/preview.c) odhadne 24 koeficientů na pixel na menším vstupu, bilineárně je přepočítá na větší rozlišení a provede osm kroků úpravy RGB na původním snímku náhledu. Křivky a předloha patří ke stejnému okamžiku. Automatika začíná na delší straně 128 px a podle času výpočtu volí 64, 128 nebo 192 px. Ruční režim umožňuje až 512 px. Výsledek při nižším rozlišení se může lišit od plného výpočtu.
-- **MIRNet** zpracuje snímek v [LiteRT.js](https://ai.google.dev/edge/litert/web) na CPU. Vstupy 48, 64, 96 a 128 px jsou experimentální. V ověřené kopii v paměti se upraví vektory rozměrů a konstanty pro změny velikosti. Učené váhy ani soubor v telefonu se nemění. Plných 400 px ponechá původní graf. Snímek zachová poměr stran, doplní černé okraje a po výpočtu je odstraní. Menší velikosti ztrácejí detail a mění výsledek. Na 400 px může jeden snímek trvat i desítky sekund a spotřeba paměti výrazně vzroste.
+- **MIRNet** zpracuje snímek v [LiteRT.js](https://ai.google.dev/edge/litert/web) ve výchozím nastavení na CPU. Vstupy 32, 48, 64, 96 a 128 px jsou experimentální. V ověřené kopii v paměti se upraví vektory rozměrů a konstanty pro změny velikosti. Učené váhy ani soubor v telefonu se nemění. Plných 400 px ponechá původní graf. Snímek zachová poměr stran, doplní černé okraje a po výpočtu je odstraní. Menší velikosti ztrácejí detail a mění výsledek. Na 400 px může jeden snímek trvat i desítky sekund a spotřeba paměti výrazně vzroste.
 - **Fast Retinex** je přepis matice z AiChatu v JavaScriptu bez vah. Poslouží i k ověření kamery při potížích s WebAssembly.
 
-V prohlížeči probíhá vždy nejvýše jeden výpočet. Po zobrazení výsledku se načte nový snímek přes [requestVideoFrameCallback](https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback), případně přes animační smyčku s kontrolou času videa. Při změně modelu nebo kamery se původní worker ukončí. Opožděný výsledek ze staré relace se zahodí. Kamera žádá [getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) pouze o video.
+V prohlížeči probíhá vždy nejvýše jeden výpočet. Během výpočtu se pouze zaznamená dostupnost dalšího snímku. Po zobrazení se vezme nejnovější dostupný obraz bez fronty starých snímků. Časování zajišťuje [requestVideoFrameCallback](https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback), případně animační smyčka s kontrolou času videa. Při změně modelu nebo kamery se původní worker ukončí. Opožděný výsledek ze staré relace se zahodí. Kamera žádá [getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) pouze o video.
 
 ## Sestavení a kontrola
 

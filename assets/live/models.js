@@ -2,7 +2,7 @@
 export const ZERO_URL = 'https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth'
 export const MIR_URL = 'https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip'
 export const ZERO = 'a4395acb874f320375d9704997cef874eaaaaa26a1777ceb29a92b70f74c3612'
-const LOCAL_FP32 = '5df29ea762d9a287c80d83365d55f32b6435738f04de1fef2e17510990ae63d1'
+export const LOCAL_FP32 = '5df29ea762d9a287c80d83365d55f32b6435738f04de1fef2e17510990ae63d1'
 export const MIR = 'bd9fc6274f55154a1f4d03fa01d166bfa0ce27c2cda46f0d9256e598dcb93b8b'
 const PACKED = '556342232d87eb0d4447f1f8e0b038277ad3fde29bd4e95f1fb9bf62ed335fd5'
 export function modelType(size) {
@@ -69,7 +69,7 @@ export async function readWeights(file) {
 // dimension vectors and five size constants change. No edits to learned weights.
 // Fields follow the TFLite schema (Model, SubGraph, Tensor, Buffer).
 export function resizeMirnet(buffer,side) {
-  if (![48,64,96,128,400].includes(side) || buffer.byteLength!==37236000)
+  if (![32,48,64,96,128,400].includes(side) || buffer.byteLength!==37236000)
     throw Error('Neočekávaný rozměr MIRNetu.')
   if(side===400) return
   const view=new DataView(buffer)

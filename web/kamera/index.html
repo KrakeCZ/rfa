@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#101c30">
+  <meta name="theme-color" content="#0b111b">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob:; media-src 'self' blob:; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/">
   <title>Živá kamera · Noční režim v AiChatu</title>
   <meta name="description" content="Vyzkoušej vlastní model TFLite, Zero-DCE nebo MIRNet na živé kameře. Model i snímky zpracuje prohlížeč na tvém zařízení.">
   <link rel="icon" href="../assets/mark.svg">
   <link rel="stylesheet" href="../assets/live/camera.css">
+  <link rel="stylesheet" href="../assets/theme.css">
+  <script src="../assets/theme.js"></script>
   <script type="module" src="../assets/live/camera.js"></script>
 </head>
 <body>
@@ -27,7 +29,11 @@
 </svg>
 <header><div class="wrap">
  <a class="brand" href="../"><img src="../assets/mark.svg" width="34" height="34" alt=""> AiChat <span>/</span><small>Noční režim</small></a>
- <a class="back" href="../"><svg><use href="#back"/></svg> Průvodce</a>
+ <div class="tools"><a class="back" href="../"><svg><use href="#back"/></svg> Průvodce</a>
+   <button id="theme" type="button" aria-label="Přepnout vzhled" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g><path class="moon" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
+   </button>
+  </div>
 </div></header>
 <main class="wrap">
  <div class="intro"><h1>Živá kamera</h1><a href="#napoveda">Jak začít</a></div>
@@ -58,6 +64,17 @@
     <button id="turn" aria-label="Přepnout na přední kameru" title="Přepnout kameru"><svg><use href="#flip"/></svg><span>Zadní</span></button>
    </div>
    <button id="tryDrawing" hidden>Otestovat model bez kamery</button>
+   <div id="cameraTools" hidden>
+    <div id="zoomSlot"></div>
+    <details id="exposure">
+     <summary>Expozice a ISO</summary>
+     <label id="exposureLabel" hidden>Režim expozice<select id="exposureMode"></select></label>
+     <div id="hardware"></div>
+     <p id="cameraHint"></p>
+     <div class="cameraRow"><button id="resetCam" type="button">Obnovit hodnoty</button><button id="readCam" type="button">Ověřit nastavení</button></div>
+    </details>
+    <p id="cameraNotice" role="status"></p>
+   </div>
    <div id="devices" hidden>
     <label for="cameraId">Kamera</label>
     <select id="cameraId"></select>
@@ -85,8 +102,11 @@
      <label class="picker"><svg><use href="#open"/></svg> <span id="pickerLabel">Vybrat soubor</span><input id="file" type="file" aria-label="Vybrat model z úložiště"></label>
      <a id="downloadModel" href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth" target="_blank" rel="noopener noreferrer"><svg><use href="#download"/></svg> <span>Stáhnout</span></a>
     </div>
-    <p id="modelInfo">Při spuštění se váhy načtou přímo z GitHubu autorů. Můžeš také vybrat vlastní kopii Epoch99.pth.</p>
-    <p id="zeroSource" class="source">Zdroj · <a href="https://github.com/Li-Chongyi/Zero-DCE#license" target="_blank" rel="noopener noreferrer">Li-Chongyi/Zero-DCE</a><br>Autoři uvádějí nekomerční akademické využití.</p>
+    <p id="modelInfo">Při spuštění se váhy načtou přímo z GitHubu autorů. Můžeš také vybrat místní soubor .pth nebo .tflite.</p>
+    <div id="zeroSource" class="source">
+     <a class="hfLink" href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true" target="_blank" rel="noopener noreferrer">Stáhnout zerodce_512.tflite · 336 kB ↗</a>
+     <p>Převod od <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert" target="_blank" rel="noopener noreferrer">mlboydaisuke na Hugging Face</a>. Po stažení zvol <b>Vybrat soubor</b>.</p>
+     <p>Originál · <a href="https://github.com/Li-Chongyi/Zero-DCE#license" target="_blank" rel="noopener noreferrer">Li-Chongyi/Zero-DCE</a><br>Autoři uvádějí nekomerční akademické využití.</p></div>
     <p id="mirSource" class="source" hidden>Zdroj · <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0" target="_blank" rel="noopener noreferrer">Sayak Paul · TFLite v0.1.0</a><br>Na tento převod odkazuje <a href="https://github.com/swz30/MIRNet#other-implementations" target="_blank" rel="noopener noreferrer">původní projekt MIRNet</a>.</p>
     <div id="customBox" hidden>
      <div id="spec" hidden>
@@ -108,16 +128,58 @@
        <code id="fingerprint"></code>
       </details>
       <button id="testImage">Vyzkoušet na kresbě bez kamery</button>
-      <div id="metrics" hidden>
-       <p id="median"></p>
-       <button id="report">Uložit výsledky měření (JSON)</button>
-       <small>Obsahuje otisk modelu a nastavení. Bez názvu souboru, ID kamery a obrázků.</small>
-      </div>
+
      </div>
      <a class="support" href="#vlastni">Jaké modely fungují?</a>
     </div>
     <button id="remove" hidden>Uvolnit model</button>
    </div>
+   <div id="studio">
+    <details id="imagePanel" open>
+     <summary>Obraz a výkon</summary>
+     <label for="color">Zpracování barev</label>
+     <select id="color">
+      <option value="rgb">RGB · všechny kanály</option>
+      <option value="yuv">YUV · upravit jas, zachovat barvu</option>
+      <option value="gray">Y · černobíle</option>
+     </select>
+     <p id="colorHint" hidden>Jas Y počítáme z RGB obrazu prohlížeče. Přímá data senzoru tu nejsou k dispozici.</p>
+     <div id="strengthSlot"></div>
+     <label class="toggle">Automatický kontrast<input type="checkbox" role="switch" id="contrast"></label>
+     <p>Zvýrazní rozdíly v jasu. V šeru může zvýraznit i šum.</p>
+     <label id="backendBox" hidden>Výpočet LiteRT<select id="accelerator"><option value="wasm">CPU · WebAssembly</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option></select></label>
+     <p id="backendStatus" role="status"></p>
+     <label for="previewSize">Delší strana náhledu</label>
+     <select id="previewSize"><option value="640">640 px · detail</option><option value="480">480 px · vyváženě</option><option value="360">360 px · úsporně</option></select>
+     <p>Rozlišení sítě se volí zvlášť. U vlastního TFLite jej určuje model.</p>
+    </details>
+    <details id="normalization">
+     <summary>Normalizace modelu</summary>
+     <p id="locked">Předvolba Zero-DCE používá pevný rozsah 0 až 1. Pro vlastní nastavení otevři .tflite v režimu Vlastní TFLite.</p>
+     <div id="manualBox" hidden>
+      <label class="toggle">Ruční nastavení<input type="checkbox" role="switch" id="manualNorm"></label>
+      <p>Po zapnutí nahradí rozsahy vstupu a výstupu. Nastav podle trénování modelu.</p>
+      <div id="manualSliders" hidden>
+       <p>Vstup = pixel ÷ měřítko − posun</p>
+       <div id="inputSliders"></div>
+       <p>Výstup = hodnota × měřítko + posun</p>
+       <div id="outputSliders"></div>
+       <button id="resetNorm">Obnovit 255 / 0</button>
+      </div>
+     </div>
+    </details>
+    <details id="compat">
+     <summary>Co umí tento prohlížeč?</summary>
+     <dl id="features"></dl>
+     <p>Po spuštění doplníme možnosti zvolené kamery. Dostupnost WebGPU se potvrdí až při výpočtu.</p>
+     <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KOMPATIBILITA.md">Přehled testů a návod ↗</a>
+    </details>
+   </div>
+      <div id="metrics" hidden>
+       <p id="median"></p>
+       <button id="report">Uložit výsledky měření (JSON)</button>
+       <small>Obsahuje nastavení a u modelů i otisk. Bez názvu souboru, ID kamery a obrázků.</small>
+      </div>
     <div class="private"><svg><use href="#shield"/></svg><span>Snímky i vybraný soubor zůstávají v zařízení. Mikrofon i záznam videa zůstávají vypnuté.</span></div>
   </section>
  </div>
@@ -128,7 +190,7 @@
    <p>Táhni dělicí čáru na stranu. Obě části vždy patří ke stejnému okamžiku. Pokud prohlížeč po udělení oprávnění nabídne více kamer, můžeš pod tlačítky vybrat konkrétní z nich. <b>Zmrazit</b> vypne kameru a ponechá poslední dvojici. Tu můžeš uložit jako PNG. Při opuštění stránky se kamera vypne.</p>
   </details>
   <details id="modely"><summary>Jak načíst model z úložiště</summary>
-   <p><b>Zero-DCE</b> používá <a href="https://github.com/Li-Chongyi/Zero-DCE">Epoch99.pth z původního projektu</a>. Zvol <b>Stáhnout</b>, pak <b>Vybrat soubor</b> a v telefonu otevři Stažené soubory. Při automatickém načtení stačí jen spustit kameru.</p>
+   <p><b>Zero-DCE</b> používá <a href="https://github.com/Li-Chongyi/Zero-DCE">Epoch99.pth z původního projektu</a>. Zvol <b>Stáhnout</b>, pak <b>Vybrat soubor</b> a v telefonu otevři Stažené soubory. Při automatickém načtení stačí jen spustit kameru. Druhou možností je ruční stažení převodu z Hugging Face. Předvolba ověří oba formáty a spustí stejný výpočet. Pro test celého grafu .tflite vyber Vlastní TFLite.</p>
    <p><b>MIRNet</b> vyžaduje <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0">fixed_shape.zip od autora převodu</a> (139 MB) nebo z něj rozbalený <b>mirnet_dr.tflite</b> (37,2 MB). Stránka může načíst přímo archiv. Zvol jej tlačítkem <b>Vybrat soubor</b> a počkej na ověření. Při prvním spuštění se načte i jedna verze LiteRT z tohoto webu, přibližně 11 MB před kompresí.</p>
    <p>U předvoleb Zero-DCE a MIRNet se kontroluje SHA-256 uvedených verzí. Pro další soubory použij režim <b>Vlastní TFLite</b>. Po obnovení stránky vyber místní soubor znovu. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md">Technické podrobnosti a kontrolní součty ↗</a></p>
   </details>
@@ -137,9 +199,13 @@
    <p>Potřebuješ model, který z jednoho obrázku vrací jeden obrázek stejné velikosti. Šířka i výška musí být pevné, od 4 do 1024 px. Podporujeme RGB, BGR a odstíny šedi, pořadí NHWC i NCHW, typy float32, uint8 a int8. U kvantizovaného vstupu a výstupu potřebujeme jednu škálu na tenzor. Modely s detekčními rámečky, více výstupy nebo vlastními operacemi sem nepatří.</p>
    <p>Čtení parametrů souboru nepotvrzuje jeho původ. Výpočet se spustí až po tvém klepnutí a vyžaduje operace podporované ve webovém LiteRT. Na velký model nemusí stačit paměť telefonu. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md#vlastni-tflite">Návod pro vývojáře ↗</a></p>
   </details>
+  <details><summary>Zoom, expozice a barvy</summary>
+   <p>Pod živým obrazem najdeš zoom kamery, případně digitální výřez. V části <b>Expozice a ISO</b> se ukážou dostupné ovladače. V automatice zkus korekci EV. Pro čas expozice zvol ruční režim, pokud ho zařízení nabízí. Delší expozice může rozmazat pohyb. Změnu potvrzujeme podle údajů kamery.</p>
+   <p>Změny pod <b>Obraz a výkon</b> se projeví na dalším zpracovaném snímku. Statická ukázka zůstává stejná. Pro zachování barev vyzkoušej YUV a sniž sílu úpravy. Pro porovnání modelů začni v RGB bez automatického kontrastu.</p>
+  </details>
   <details><summary>Když je náhled pomalý nebo se kamera nespustí</summary>
    <p>Číslo vlevo pod obrazem udává skutečně dokončené snímky za sekundu. Vedle vidíš dobu výpočtu jednoho snímku a rozlišení, ve kterém pracuje síť. Menší rozměr snižuje zátěž, může však změnit barvy a jemné detaily.</p>
-   <p>U MIRNetu začni na 64 px. Pokud výsledek přichází příliš pomalu, zvol Zero-DCE nebo Fast Retinex. Zavři ostatní aplikace používající kameru a ověř oprávnění webu v prohlížeči. V prohlížeči uvnitř sociální sítě kamera nemusí fungovat.</p>
+   <p>U MIRNetu zkus na pomalejším zařízení 32 nebo 48 px. WebGPU je volitelné. Při chybě se zkusí CPU. Pokud výsledek přichází příliš pomalu, zvol Zero-DCE nebo Fast Retinex. Zavři ostatní aplikace používající kameru a ověř oprávnění webu v prohlížeči. V prohlížeči uvnitř sociální sítě kamera nemusí fungovat.</p>
   </details>
   <details><summary>Co je na obrázku skutečně vidět?</summary>
    <p>Filtr mění jas, barvy i vzhled šumu. Světlejší místo nestačí k určení původu světla. Tento náhled neměří radioaktivitu ani dávku. K porovnání stačí běžné oranžové víčko a bílý papír pod dvěma různými světly.</p>
