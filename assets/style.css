@@ -197,3 +197,9 @@ textarea{width:100%;display:block;margin:10px 0}
 }
 @media(max-width:360px){.wordmark small,.wordmark span{display:none}.quiet,.btn,nav{font-size:12px}.btn{padding-inline:10px}.buttons{column-gap:9px}.labbuttons{font-size:12px}}
 @media(prefers-reduced-motion:no-preference){summary>svg{transition:transform 150ms}a,button{transition:background-color 120ms,color 120ms}}
+
+#mirHint{color:var(--muted);font-size:13px;margin:6px 1px 0}
+#mirnet:disabled{color:#636e80;cursor:default;text-decoration:line-through}
+.guide .mir-note{margin-top:12px}
+.selector button{white-space:nowrap;flex:1 1 auto;padding:0 6px}
+@media(max-width:380px){.selector button{font-size:12px;padding:0 3px}}

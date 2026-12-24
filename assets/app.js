@@ -6,7 +6,7 @@ const source=$('#before'), result=$('#after'), divider=$('#split'), statusLine=$
 const context = canvas=>canvas.getContext('2d',{willReadFrequently:true})
 const frame=document.createElement('canvas')
 frame.width=frame.height=512
-let pending=null, netImage=null, mode='zero', loaded=false, seq=0, notice
+let demo=true, mirReady=false, pending=null, netImage=null, mode='zero', loaded=false, seq=0, notice
 function notify(message) {
   $('#toast').textContent=message
   $('#toast').hidden=false
@@ -50,12 +50,19 @@ function fast() {
   context(result).putImageData(data,0,0)
 }
 function show(next) {
-  mode=next
+  mode=next==='mir' && (!demo || !mirReady) ? 'zero' : next
+  $('#mirnet').disabled=!demo || !mirReady
+  $('#mirnet').setAttribute('aria-pressed',mode==='mir')
+  $('#mirHint').hidden=mode!=='mir' && demo
   $('#zero').setAttribute('aria-pressed',mode==='zero')
   $('#fast').setAttribute('aria-pressed',mode==='fast')
   $('#model').hidden=mode!=='zero'
   $('#right').textContent=mode==='fast'?'Fast Retinex':netImage?'Zero-DCE':'Bez úpravy'
-  if (mode==='fast') {
+  if (mode==='mir') {
+    $('#right').textContent='MIRNet'
+    paint($('#mirResult'))
+    statusLine.textContent='Předpočítaný výsledek z LiteRT. MIRNet zpracoval vstup 400 × 400 px.'
+  } else if (mode==='fast') {
     fast()
     statusLine.textContent='Přepočet podle matice z AiChatu. Nejtmavší odstíny mohou zmizet.'
   } else {
@@ -77,7 +84,7 @@ function drawInput(img,sample) {
   t.fillStyle='#000'
   t.fillRect(0,0,source.width,source.height)
   t.drawImage(img,0,0,source.width,source.height)
-  const demo=sample
+  demo=sample
   netImage=demo?$('#enhanced'):null
   $('#reset').hidden=demo
   $('#picture').textContent=demo?'Testovací obraz': 'Vlastní fotografie'
@@ -89,8 +96,13 @@ function drawInput(img,sample) {
 async function startDemo() {
   const ticket=++seq
   try {
-    await Promise.all([$('#raw').decode(),$('#enhanced').decode()])
-    if (seq===ticket) drawInput($('#raw'),true)
+    await Promise.all([$('#raw').decode(),$('#enhanced').decode(),
+      $('#mirResult').decode().then(()=>{mirReady=true}).catch(()=>{mirReady=false})])
+    if (location.hash==='#mirnet' && seq===ticket) mode='mir'
+    if (seq===ticket) {
+      drawInput($('#raw'),true)
+      if (mode==='mir') $('#comparison').scrollIntoView({block:'center'})
+    }
   } catch { statusLine.textContent='Ukázka se nenačetla. Obnov stránku nebo vyber vlastní fotku.' }
 }
 $('#photo').onchange=async e=>{
@@ -112,6 +124,7 @@ $('#photo').onchange=async e=>{
 }
 $('#reset').onclick=startDemo
 $('#zero').onclick=()=>{if(mode!=='zero')show('zero')}
+$('#mirnet').onclick=()=>{if(!$('#cancel').hidden)stop();show('mir')}
 $('#fast').onclick=()=>{if(!$('#cancel').hidden)stop();show('fast')}
 $('#cancel').onclick=()=>{stop();show(mode);notify('Výpočet zastaven.')}
 function run(weights=null) {
@@ -205,6 +218,11 @@ for(const row of entries) {
 function jump() {
   const el=document.getElementById(location.hash.slice(1))
   if (!el) return
+  if (el.id==='mirnet' && demo && mirReady) {
+    if (!$('#cancel').hidden) stop()
+    show('mir')
+    $('#comparison').scrollIntoView({block:'center'})
+  }
   if(el.tagName==='DETAILS') {
     if (el.classList.contains('entry')) clearFilters()
     el.open=true

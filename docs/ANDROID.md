@@ -36,7 +36,9 @@ SHA-256 ověřené verze je `5df29ea762d9a287c80d83365d55f32b6435738f04de1fef2e1
 
 [MIRNet pro TFLite, vydání v0.1.0](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0) · [příklad převodu a inference](https://github.com/sayakpaul/MIRNet-TFLite-TRT/blob/main/MIRNet_TFLite_Fixed_Shape.ipynb)
 
-Jde o jinou síť. Pokud chceš vyzkoušet tuto konkrétní variantu, autor ji nabízí jako [fixed_shape.zip](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip). V příkladu pracuje s `mirnet_dr.tflite`, 400 × 400 px a převodem přes 255. Do aplikace importuj samotný soubor `.tflite`. Ověř v logu jeho skutečné rozměry a typy. MIRNet na tomto webu neběží. Z výsledného obrázku nelze určit, kterou síť jeho autor použil.
+Jde o jinou síť. Pokud chceš vyzkoušet tuto konkrétní variantu, autor ji nabízí jako [fixed_shape.zip](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip). V příkladu pracuje s `mirnet_dr.tflite`, 400 × 400 px a převodem přes 255. Do aplikace importuj samotný soubor `.tflite`. Ověř v logu jeho skutečné rozměry a typy. Web má [předpočítaný výsledek MIRNetu](https://krakecz.github.io/rfa/#mirnet) jen pro testovací kresbu. Z výsledného obrázku nelze určit, kterou síť jeho autor použil.
+
+V archivu jsme ověřili položku `fixed_shape/mirnet_dr.tflite` o velikosti 37 236 000 bajtů. SHA-256 souboru je `bd9fc6274f55154a1f4d03fa01d166bfa0ce27c2cda46f0d9256e598dcb93b8b`. Vstup i výstup mají typ `float32` a tvar `[1,400,400,3]`. Pro tento soubor zkus při vypnutém YUV **Manual Input Normalization** a zvol na vstupu i výstupu **Scale 255** a **Offset 0**. Podle příkladu autora je třeba výstup po vynásobení oříznout na rozsah 0 až 255. Zkontroluj světlé i tmavé plochy. [Jak dopadla zkouška v LiteRT](WEB.md#mirnet)
 
 ## 4. Plovoucí okno AI Result Hub
 

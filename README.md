@@ -2,11 +2,11 @@
 
 **[Otevřít interaktivní ukázku](https://krakecz.github.io/rfa/)** · [Návod pro Android](docs/ANDROID.md) · [Mapa 19 souborů](docs/SOUBORY.md) · [Integrace](docs/INTEGRACE.md) · [6 promptů pro AI](docs/PROMPTY.md)
 
-Prohlédni si, co udělá s tmavým obrázkem **Zero-DCE 512** a co zvládne samotný barevný filtr. Pro čtení kódu i vyzkoušení ukázky stačí prohlížeč. Vlastní snímky zpracovává zařízení. Stránka nenahrává fotografie na server.
+Prohlédni si, jak se na stejné kresbě liší **Zero-DCE 512**, **MIRNet** a barevný filtr Fast Retinex. Pro čtení kódu i vyzkoušení ukázky stačí prohlížeč. Vlastní snímky zpracovává zařízení. Stránka nenahrává fotografie na server.
 
-| Původní kresba | Výsledek Zero-DCE 512 |
-| --- | --- |
-| ![Oranžové víčko na tmavomodré podložce](assets/pred.png) | ![Stejný výřez po zesvětlení sítí Zero-DCE](assets/po.png) |
+| Původní kresba | Zero-DCE 512 | MIRNet DR |
+| --- | --- | --- |
+| ![Oranžové víčko na tmavomodré podložce](assets/pred.png) | ![Stejný výřez po zesvětlení sítí Zero-DCE](assets/po.png) | ![Stejná kresba po zpracování MIRNetem](assets/mirnet.png) |
 
 Testovací [kresba víčka](assets/target.svg) ukazuje změnu barev a kontrastu. Jasnější skvrna sama nepotvrzuje vlastní svit předmětu. Z obrazu nelze určit radioaktivitu ani dávku. K pokusu stačí obyčejné oranžové víčko, bílý papír a dvě různá osvětlení.
 
@@ -32,4 +32,4 @@ Testovací [kresba víčka](assets/target.svg) ukazuje změnu barev a kontrastu.
 
 **Zero-DCE 512** [od mlboydaisuke](https://huggingface.co/mlboydaisuke/zero-dce-litert) je jediný export, který web umí spustit. Ukázka se zobrazí bez stahování vah. Až po volbě výpočtu se prohlížeč spojí s Hugging Face pro ověřený model o velikosti 336 kB. Můžeš také vybrat soubor přímo v telefonu.
 
-**MIRNet** má [vlastní vydání pro TFLite](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0). Pro jeho vyzkoušení v Androidu postupuj podle [návodu](docs/ANDROID.md). Kompatibilitu na konkrétním telefonu ověř samostatně. Vahám a dalším knihovnám příslušejí vlastní licenční podmínky.
+**[MIRNet na testovací kresbě](https://krakecz.github.io/rfa/#mirnet)** jsme předpočítali v LiteRT na CPU. [Reprodukovatelný test](tests/mirnet.py) obsahuje kontrolní součty modelu. MIRNet má [vlastní vydání pro TFLite](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0). Pro jeho vyzkoušení v Androidu postupuj podle [návodu](docs/ANDROID.md). Kompatibilitu na konkrétním telefonu ověř samostatně. Vahám a dalším knihovnám příslušejí vlastní licenční podmínky.

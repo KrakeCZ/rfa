@@ -69,6 +69,10 @@ def render_prompts():
 output = read('web/template.html').replace('<!-- FILES -->','\n'.join(render_files()))
 output = output.replace('<!-- PROMPTS -->','\n'.join(render_prompts()))
 assert output.count('class="entry"') == 19 and output.count('data-copy="prompt"') == 6
+for path in ('assets/style.css','assets/app.js'):
+    version=hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]
+    output=output.replace('"'+path+'"',f'"{path}?v={version}"')
+
 class Links(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -91,7 +95,7 @@ for url in links.urls:
     elif url.startswith(repo):
         assert Path(urlsplit(url[len(repo):]).path).is_file(), url
     elif not url.startswith('https://'):
-        assert Path(url).is_file(), url
+        assert Path(urlsplit(url).path).is_file(), url
 for p in [Path('README.md'),*Path('docs').glob('*.md')]:
     for href in re.findall(r'\]\(([^)]+)\)', read(p)):
         if not urlsplit(href).scheme:

@@ -49,3 +49,23 @@ python tests/litert.py /tmp/zerodce_512.tflite assets/zero.wasm
 Tyto testy ověřují shodu dvou výpočtů za daných podmínek. Nevypovídají o kvalitě rekonstrukce slabého světla, Androidu na konkrétním telefonu ani o fyzikálním původu světla.
 
 [Mapa kódu](SOUBORY.md) · [Zpět na úvod](../README.md)
+
+## MIRNet
+
+Pro záložku [MIRNet](https://krakecz.github.io/rfa/#mirnet) jsme zpracovali tutéž kresbu pomocí `fixed_shape/mirnet_dr.tflite` z [vydání v0.1.0](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0) v LiteRT 2.5.0 na CPU. Prohlížeč zobrazí hotový výsledek, takže k porovnání nepotřebuje archiv se třemi modely. U vlastní fotografie je tato volba vypnutá.
+
+[Ověřovací skript](../tests/mirnet.py) zachová poměr stran. Vybere nejbližší pixely do velikosti 400 × 300, nahoře a dole doplní černý pruh o výšce 50 px, vydělí RGB hodnoty 255 a předá síti jeden obrázek. Výsledek po odstranění pruhů násobí 255, zaokrouhlí a ořízne. Web pro zobrazení přizpůsobí výřez velikosti původní kresby.
+
+Ve výřezu vycházely před převodem hodnoty přibližně od −0,766 do 2,475. Celkem 59 966 ze 360 000 hodnot jednotlivých barevných kanálů leželo mimo interval 0 až 1. Při převodu na displej se proto ořízlo asi **16,7 % hodnot kanálů**. To může smazat rozdíly v jasných a tmavých místech. Číslo platí pro tuto kresbu, zvolený model a popsaný postup. Prvních 1 000 hodnot včetně černého okraje přitom bylo v rozsahu 0,087 až 0,201. Krátký vzorek tedy celý výstup nevystihuje.
+
+Obě sítě pracovaly s odlišným rozlišením. Ukázka slouží k porovnání vzhledu. Pro porovnání přesnosti by bylo potřeba stejné zadání a referenční dobře exponovaný snímek.
+
+Pro zopakování použij stejné prostředí jako výše. Následující příkaz ke stažení je volitelný a získá přibližně 139 MB z veřejného vydání autora.
+
+```sh
+python -m pip install Pillow
+curl -fL 'https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip' -o /tmp/fixed_shape.zip
+python tests/mirnet.py /tmp/fixed_shape.zip
+```
+
+Skript zkontroluje SHA-256 archivu i vybraného modelu a porovná svůj výsledek se zveřejněným obrázkem. Vstupní obrázek si můžeš prohlédnout v [původním rozlišení](../assets/pred.png) a výstup v [rozlišení po ořezu](../assets/mirnet.png).
