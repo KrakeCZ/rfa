@@ -164,6 +164,42 @@ def exercise(browser, options, url, profile, zero=None):
                                      'buffer': b'unknown'})
     p.click('#run')
     expect(p.locator('#status')).to_contain_text('Neznámý otisk')
+    # Generate a non-square source in the page. It overlaps on both axes.
+    p.click('#fast')
+    p.select_option('#accelerator', 'webnn')
+    p.evaluate("""async () => {
+      const c=document.createElement('canvas')
+      c.width=883
+      c.height=655
+      const g=c.getContext('2d')
+      g.fillStyle='rgb(90,90,90)'
+      g.fillRect(0,0,c.width,c.height)
+      const dt=new DataTransfer()
+      dt.items.add(new File([await new Promise(r=>c.toBlob(r))],'grid.png',{type:'image/png'}))
+      const pick=document.querySelector('#photo')
+      pick.files=dt.files
+      pick.dispatchEvent(new Event('change'))
+    }""")
+    expect(p.locator('#sourceSize')).to_contain_text('883 × 655')
+    expect(p.locator('#cancel')).to_be_hidden(timeout=30000)
+    p.click('#whole')
+    expect(p.locator('#labStatus')).to_contain_text('Hotovo', timeout=30000)
+    assert p.locator('#processed').evaluate("""async img=>{
+      await img.decode()
+      if(img.naturalWidth!==883||img.naturalHeight!==655)return false
+      const c=document.createElement('canvas')
+      c.width=883
+      c.height=655
+      const g=c.getContext('2d')
+      g.drawImage(img,0,0)
+      const bytes=g.getImageData(0,0,883,655).data
+      return bytes.every((x,i)=>i%4===3?x===255:Math.abs(x-111)<=3)
+    }""")
+    p.click('#continue')
+    expect(p.locator('#sourceSize')).to_contain_text('Krok 1')
+    p.click('#undoInput')
+    expect(p.locator('#sourceSize')).to_have_text('883 × 655 px')
+    print(profile, 'overlap, WebNN or CPU fallback and chaining passed', flush=True)
     p.click('#modely summary')
     assert p.evaluate('document.body.scrollWidth<=innerWidth')
     print(profile, 'custom photo, strength, export, ONNX rejection and privacy passed', flush=True)

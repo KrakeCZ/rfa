@@ -1,4 +1,4 @@
-import {setupTuning,tuning,resetNormalization} from './live/controls.js?v=photo3'
+import {setupTuning,tuning,resetNormalization} from './live/controls.js?v=lab4'
 import {beforeModel,afterModel} from './live/effects.js?v=studio1'
 import {readCustom} from './live/custom.js?v=studio1'
 import {readWeights} from './live/models.js?v=studio1'
@@ -14,6 +14,19 @@ const buttons={zero:'zero',mir:'mirnet',fast:'fast',custom:'custom',astro:'astro
 const files={}
 let demo=true,mirReady=false,pending=null,mode='zero',seq=0,notice,timer,spec,output,token=0
 setupTuning()
+import {tools} from './lab/tools.js?v=1'
+const lab=tools({
+  select(){
+    const settings=tuning(mode)
+    if(mode==='custom')settings.ranges={inRange:$('#inRange').value,outRange:$('#outRange').value,order:$('#order').value}
+    const edge=mode==='mir'?Number($('#quality').value):mode==='astro'?256:512
+    const size=mode==='custom'&&spec?spec.input:{w:edge,h:edge}
+    return {kind:mode,file:files[mode],hash:spec?.hash,w:size.w,h:size.h,edge,scale:1,
+      accelerator:$('#accelerator').value,tuning:settings,title:modes[mode]}
+  },
+  use(img,sample){seq++;drawInput(img,sample,true)},
+  preview:result
+})
 function notify(message) {
   $('#toast').textContent=message
   $('#toast').hidden=false
@@ -34,6 +47,7 @@ function working(busy) {
   $('#progress').hidden=!busy
   $('#progress').removeAttribute('value')
   $('#savePhoto').hidden=busy||!output
+  $('#chain').hidden=busy||!output
   $('#forget').disabled=busy
 }
 function stop() {
@@ -81,6 +95,7 @@ function fast(fallback=false) {
 function show(next,sample=false) {
   if(next!==mode)resetNormalization()
   mode=next
+  lab.describe()
   clear()
   for(const [key,id] of Object.entries(buttons))$('#'+id).setAttribute('aria-pressed',mode===key)
   const lite=mode==='mir'||mode==='custom'
@@ -96,14 +111,15 @@ function show(next,sample=false) {
   $('#localModel').accept=({zero:'.pth,.tflite',mir:'.zip,.tflite',custom:'.tflite',astro:'.onnx'})[mode]+',application/octet-stream'
   $('#run').textContent=mode==='zero'&&!files.zero?'Načíst model a spustit':'Spustit výpočet'
   const t=tuning(mode)
-  if(mode==='fast')return $('#accelerator').value==='webgpu'?run():fast()
+  if(mode==='fast')return $('#accelerator').value!=='wasm'?run():fast()
   if(sample&&demo&&!t.manual&&t.color==='rgb'&&!t.contrast) {
     if(mode==='mir'&&mirReady)return finish($('#mirResult'),'Předpočítaná ukázka MIRNetu při 400 × 400 px. Vlastní výpočet spustíš po výběru souboru.')
     if(mode==='zero')return finish($('#enhanced'),'Předpočítaná ukázka na testovací kresbě. Posuň dělicí čáru.')
   }
   statusLine.textContent=files[mode]||mode==='zero'?'Vpravo je zatím původní snímek. Spusť výpočet.':'Vyber model z úložiště a spusť výpočet.'
 }
-function drawInput(img,sample) {
+function drawInput(img,sample,chain=false) {
+  if(!chain)lab.reset(img,sample)
   if (!$('#cancel').hidden) stop()
   const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height
   const factor=512/Math.max(w,h)
@@ -164,8 +180,9 @@ function run(cpuRetry=false) {
   working(true)
   const ticket=token
   const settings=tuning(mode)
-  const gpu=!cpuRetry&&$('#accelerator').value==='webgpu'
-  const isZero=mode==='zero'
+  const accelerator=cpuRetry?'wasm':$('#accelerator').value
+  const gpu=accelerator!=='wasm'
+  const isZero=mode==='zero'&&accelerator!=='webnn'
   const astro=mode==='astro'
   const edge=mode==='mir'?Number($('#quality').value):astro?256:512
   const frame=canvas(512,512)
@@ -178,13 +195,13 @@ function run(cpuRetry=false) {
     stop()
     statusLine.textContent=text
   }
-  statusLine.textContent=cpuRetry?'WebGPU selhalo. Zkouším CPU…':'Načítám a ověřuji model…'
+  statusLine.textContent=cpuRetry?'Akcelerace selhala. Zkouším CPU…':'Načítám a ověřuji model…'
   timer=setTimeout(()=>fail('Výpočet trvá příliš dlouho. Zkus menší model nebo rozlišení.',true),gpu?90000:180000)
   let backend='',title=modes[mode]
   const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+backend+
-    (cpuRetry||gpu&&!backend.includes('GPU')?' · záloha CPU':'')+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
+    (cpuRetry||gpu&&!/GPU|WebNN/.test(backend)?' · záloha CPU':'')+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=new Worker(isZero?'./assets/zero-worker.js?v=gpu1':astro?'./assets/rt/astro-worker.js?v=gpu1':'./assets/rt/camera-worker.js?v=gpu1')
+    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab4':astro?'./assets/rt/astro-worker.js?v=lab4':'./assets/rt/camera-worker.js?v=lab4')
     pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return
@@ -231,7 +248,7 @@ function run(cpuRetry=false) {
       rgba=c.getImageData(0,0,512,512).data
       pending.postMessage({rgba,weights:files.zero,gpu},[rgba.buffer])
     } else {
-      pending.postMessage({type:'init',kind:mode,edge,file:files[mode],options:{accelerator:gpu?'webgpu':'wasm',hash:spec?.hash}})
+      pending.postMessage({type:'init',kind:mode,edge,file:files[mode],options:{accelerator,hash:spec?.hash}})
     }
   } catch {fail('Výpočet se nepodařilo spustit. Zkus jiný model.',true)}
 }

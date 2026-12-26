@@ -1,6 +1,6 @@
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
 import {connect,cameras} from './devices.js?v=rear2'
-import {attachCamera,setupTuning,tuning,resetNormalization} from './controls.js?v=photo3'
+import {attachCamera,setupTuning,tuning,resetNormalization} from './controls.js?v=lab4'
 import {readWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=studio1'
 
 const $=q=>document.querySelector(q)
@@ -643,7 +643,7 @@ function start(test=false,cpuRetry=false,benchmark=false) {
   const accelerator=cpuRetry?'wasm':s.requested
   const fail=s.fail=text=>{
     if(s!==session)return
-    if(accelerator==='webgpu'&&(!s.backend||s.backend.includes('GPU')))start(test,true,benchmark)
+    if(accelerator!=='wasm')start(test,true,benchmark)
     else stop(text,true)
   }
   ui(true)
@@ -653,7 +653,7 @@ function start(test=false,cpuRetry=false,benchmark=false) {
   if(mode==='custom')$('#modelInfo').textContent='Připravuji vlastní model…'
   displayState('loading','Příprava','Spouštím '+config[mode].name+'…')
   try {
-    s.worker=new Worker('../assets/rt/camera-worker.js?v=gpu1')
+    s.worker=new Worker('../assets/rt/camera-worker.js?v=lab4')
     s.timeout=setTimeout(()=>fail('Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.'),90000)
     s.worker.onmessage=({data})=>{
       if(session!==s)return
@@ -669,8 +669,8 @@ function start(test=false,cpuRetry=false,benchmark=false) {
         clearTimeout(s.timeout)
         s.setupMs=performance.now()-s.initStart
         s.backend=data.backend
-        $('#backendStatus').textContent=s.requested==='webgpu'&&!s.backend.includes('GPU')?
-          'WebGPU se pro tento model nepodařilo použít. Výpočet běží na CPU.':s.backend
+        $('#backendStatus').textContent=s.requested!=='wasm'&&!/GPU|WebNN/.test(s.backend)?
+          (s.requested==='webnn'?'WebNN':'WebGPU')+' se pro tento model nepodařilo použít. Výpočet běží na CPU.':s.backend
         if(s.test) {
           s.watch=setTimeout(()=>{s.fail('Výpočet na kresbě trvá příliš dlouho. Zkus menší model.')},s.frameLimit)
           testDrawing(s)

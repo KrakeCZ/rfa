@@ -80,7 +80,7 @@ Rozsahy expozice se zjišťují po spuštění videa. Při neúspěšné změně
 | Síla úpravy | Míchá původní a zpracovaný obraz ze stejného okamžiku. Při 0 % vidíš originál, výpočet pro měření dál běží. |
 | Automatický kontrast | V každém snímku odhadne 1. a 99. percentil jasu. Zisk je omezený na 3×. Téměř jednobarevnou scénu vynechává. Může zvýraznit šum nebo způsobit kolísání. |
 | Delší strana náhledu | Auto zachová nejvýše 640 px, u většího vlastního vstupu až jeho delší stranu. Volba 360 nebo 480 px sníží objem přenášených obrazových dat. Pevný rozměr vlastního grafu se nezmenší. |
-| Výpočet | CPU je výchozí. WebGPU lze vyzkoušet ve všech čtyřech režimech kamery. Při nedostupnosti, chybě nebo vypršení limitu GPU se web pokusí o tentýž model na CPU. Pod volbou uvidíš skutečný způsob výpočtu. |
+| Výpočet | CPU je výchozí. WebGPU a WebNN lze vyzkoušet ve všech čtyřech režimech kamery. Při nedostupnosti, chybě nebo vypršení limitu GPU se web pokusí o tentýž model na CPU. Pod volbou uvidíš skutečný způsob výpočtu. |
 
 Web vychází z RGB pixelů videa. Nepřistupuje k RAW datům senzoru ani přímo k rovinám YUV jako Android CameraX. Označení YUV popisuje oddělení jasu od barvy ve webové úpravě. Výsledek se může lišit od Androidu. U modelu trénovaného na RGB vždy porovnej i výchozí režim.
 
@@ -106,6 +106,10 @@ Posuvníky fungují během živého náhledu od dalšího vstupu. Zmrazená dvoj
 3. Klepni na **Otestovat model bez kamery**. Prohlížeč načte výpočetní knihovnu a pošle modelu [kresbu 512 × 384](../assets/pred.png). Po dokončení uvidíš **Test kresby** a vpravo skutečný výsledek. Tato zkouška o přístup ke kameře nežádá.
 4. Klepni na **Spustit kameru**. Po prvním zpracovaném snímku se objeví **Živě**. Pokud prohlížeč nabídne víc videovstupů, najdeš pod ovládáním seznam **Kamera**. Ve zvětšeném náhledu ho zobrazíš návratem do běžného pohledu. Vybraná kamera musí být dostupná prohlížeči. Přepnutí obnoví výpočet a začne nové měření.
 5. Zvol **Zmrazit** a ulož si dvojici PNG nebo v části s modelem vyber **Uložit výsledky měření (JSON)**. Export je k dispozici i během zpracování. Vypnutí, změna režimu nebo nový výpočet vymaže předchozí měření ze stránky. Tlačítko **Uvolnit model** odstraní výběr. Obnovením stránky se výběr také zruší.
+
+### Jak ověřit WebNN
+
+V **Obraz a výkon → Výpočet** zvol WebNN, vyber pevnou velikost a proveď zkoušku na kresbě. V protokolu porovnej požadovaný a skutečný způsob výpočtu. U MIRNetu může LiteRT využít jen částečnou akceleraci. Při chybě se zkusí CPU. [Podporované grafy a limity](WEB.md#webnn-a-výběr-zařízení)
 
 ### Jak ověřit WebGPU
 

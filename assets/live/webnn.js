@@ -1,0 +1,78 @@
+// Fixed NHWC graphs. Only called with verified Zero-DCE weights or no weights.
+// deviceType is a preference. The browser may choose a different device.
+export async function nnEngine(weights) {
+  const ctx=await navigator.ml.createContext({deviceType:'npu'})
+  const desc=shape=>({dataType:'float32',shape})
+  let graph,input,output,key
+  async function prepare(w,h,nw,nh) {
+    for(const obj of [graph,input,output])obj?.destroy?.()
+    const b=new MLGraphBuilder(ctx)
+    const constant=(shape,data)=>b.constant(desc(shape),data)
+    const frame=desc([1,h,w,3])
+    const rgb=b.input('rgb',frame)
+    let y
+    if(!weights) {
+      const matrix=Float32Array.from({length:9},(_,i)=>
+        1.5*((i%3===Math.floor(i/3)?1.3:0)-.3*[.213,.715,.072][i%3]))
+      y=b.conv2d(rgb,constant([3,1,1,3],matrix),{inputLayout:'nhwc',filterLayout:'ohwi',
+        bias:constant([3],new Float32Array(3).fill(-23.75/255))})
+    } else {
+      const bank=[13624,17272,54328,91384,128440,202360,276280]
+      const bias=[13304,332008,332568,333128,333688,334248,334556]
+      const activations=[b.input('small',desc([1,nh,nw,3]))]
+      for(let i=0;i<7;i++) {
+        const c=i===0?3:i<4?32:64,m=i===6?24:32
+        const src=i<4?activations[i]:b.concat([activations[7-i],activations[i]],3)
+        const z=b.conv2d(src,constant([m,3,3,c],new Float32Array(weights,bank[i],9*c*m)),{
+          inputLayout:'nhwc',filterLayout:'ohwi',padding:[1,1,1,1],
+          bias:constant([m],new Float32Array(weights,bias[i],m))})
+        activations.push(i===6?b.tanh(z):b.relu(z))
+      }
+      let curves=activations[7]
+      if(w!==nw||h!==nh)curves=b.resample2d(curves,{axes:[1,2],sizes:[h,w],mode:'linear'})
+      y=rgb
+      for(const r of b.split(curves,8,{axis:3}))y=b.add(y,b.mul(r,b.sub(b.mul(y,y),y)))
+    }
+    graph=await b.build({result:y})
+    input=await ctx.createTensor({...frame,writable:true})
+    output=await ctx.createTensor({...frame,readable:true})
+    key=[w,h,nw,nh].join()
+  }
+  let small
+  return async(pixels,w,h,edge)=>{
+    const ratio=weights?edge/Math.max(w,h):1
+    const nw=Math.max(1,Math.round(w*ratio)),nh=Math.max(1,Math.round(h*ratio))
+    if(key!==[w,h,nw,nh].join()) {
+      small?.destroy()
+      await prepare(w,h,nw,nh)
+      if(weights)small=await ctx.createTensor({...desc([1,nh,nw,3]),writable:true})
+    }
+    const rgb=new Float32Array(w*h*3)
+    for(let i=0,j=0;i<pixels.length;i+=4)for(let k=0;k<3;k++)rgb[j++]=pixels[i+k]/255
+    ctx.writeTensor(input,rgb)
+    const feeds={rgb:input}
+    if(weights) {
+      const data=nw===w&&nh===h?rgb:new Float32Array(nw*nh*3)
+      if(data!==rgb)for(let y=0;y<nh;y++)for(let x=0;x<nw;x++) {
+        const l=Math.floor(x*w/nw),r=Math.max(l+1,Math.floor((x+1)*w/nw))
+        const t=Math.floor(y*h/nh),d=Math.max(t+1,Math.floor((y+1)*h/nh))
+        for(let c=0;c<3;c++) {
+          let sum=0
+          for(let j=t;j<d;j++)for(let i=l;i<r;i++)sum+=pixels[4*(j*w+i)+c]
+          data[3*(y*nw+x)+c]=Math.round(sum/((r-l)*(d-t)))/255
+        }
+      }
+      ctx.writeTensor(small,data)
+      feeds.small=small
+    }
+    ctx.dispatch(graph,feeds,{result:output})
+    const values=new Float32Array(await ctx.readTensor(output))
+    if(values.length!==rgb.length)throw Error('Chyba výstupu WebNN.')
+    for(let i=0,j=0;i<pixels.length;i+=4)for(let k=0;k<3;k++){
+      const v=values[j++]
+      if(!Number.isFinite(v))throw Error('Neplatný výstup WebNN.')
+      pixels[i+k]=255*v
+    }
+    return {pixels,w,h}
+  }
+}

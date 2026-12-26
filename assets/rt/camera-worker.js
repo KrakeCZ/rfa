@@ -29,10 +29,12 @@ async function compile(bytes,options) {
   const rt=await import('./index.js')
   await rt.loadLiteRt(new URL('./',self.location.href).href)
   const gpu=options.accelerator==='webgpu'&&rt.getWebGpuDevice()
-  const model=await rt.loadAndCompile(new Uint8Array(bytes),{accelerator:gpu?'webgpu':'wasm'})
+  const model=await rt.loadAndCompile(new Uint8Array(bytes),options.accelerator==='webnn'?
+    {accelerator:'webnn',webNNOptions:{devicePreference:'npu'}}:{accelerator:gpu?'webgpu':'wasm'})
   // LiteRT may return a CPU graph for an unsupported GPU graph.
   const active=gpu&&model.options?.accelerator==='webgpu'
   backend=active?(model.isFullyAccelerated?'LiteRT · WebGPU':'LiteRT · GPU + CPU'):'LiteRT · CPU'
+  if(model.options?.accelerator==='webnn')backend=model.isFullyAccelerated?'LiteRT · WebNN':'LiteRT · WebNN / CPU'
   return {rt,model}
 }
 async function mirEngine(weights,n,api,options) {
@@ -110,6 +112,11 @@ async function customEngine(file,options) {
     }
   }
 }
+async function nn(weights) {
+  const {nnEngine}=await import('../live/webnn.js?v=1')
+  runner=await nnEngine(weights)
+  backend='WebNN'
+}
 async function gpu(weights) {
   note('Připravuji WebGPU…')
   const {gpuEngine}=await import('../live/webgpu.js?v=1')
@@ -118,10 +125,12 @@ async function gpu(weights) {
 }
 async function init({kind,file,edge,options={}}) {
   effects=await import('../live/effects.js?v=studio1')
+  if(options.accelerator==='webnn'&&!navigator.ml?.createContext)throw Error('WebNN není dostupné.')
   family=kind
   limit=edge
   if(kind==='fast') {
     if(options.accelerator==='webgpu')await gpu()
+    else if(options.accelerator==='webnn')await nn()
     else {runner=matrix;backend='CPU · RGB'}
   } else if(kind==='custom') {
     runner=await customEngine(file,options)
@@ -140,6 +149,7 @@ async function init({kind,file,edge,options={}}) {
     // Keep the verified model in parent memory while switching modes.
     postMessage({type:'verified',kind,file})
     if(kind==='zero'&&options.accelerator==='webgpu')await gpu(bytes)
+    else if(kind==='zero'&&options.accelerator==='webnn')await nn(bytes)
     else runner=kind==='zero'?await zeroEngine(bytes):await mirEngine(bytes,edge,api,options)
   }
   postMessage({type:'ready',backend})

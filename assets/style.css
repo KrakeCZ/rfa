@@ -254,3 +254,22 @@ textarea{width:100%;display:block;margin:10px 0}
 .slider input{width:100%;margin:0;accent-color:var(--accent);min-width:0;height:40px;cursor:pointer;grid-column:2/4}
 .slider input:disabled{opacity:.5}
 #outputSliders .slider{--accent:var(--gold)}
+
+#labTools{font-size:14px;border-top:1px solid var(--line);margin-top:14px}
+#labTools .labbar{gap:7px;flex-wrap:wrap;min-height:44px;height:auto;padding:10px 0}
+#labTools #sourceSize{font:12px var(--mono);color:var(--aqua)}
+#labTools p{color:var(--muted);margin:7px 0 12px}
+#labTools p:empty{display:none}
+#labTools details{border-top:1px solid var(--line)}
+#labTools summary{min-height:48px;padding:10px 0;font-size:15px;letter-spacing:0}
+#labTools summary svg{color:var(--aqua);flex:none;width:18px}
+#labTools .labbuttons{gap:6px 12px}
+#labTools .labbuttons button,#labTools .pick{font-size:13px}
+#labTools .labbuttons button:disabled{opacity:.52;cursor:default}
+#labTools #whole,#labTools #labDownload{background:var(--aqua);color:var(--panel,white);border-radius:8px;padding:9px 14px;text-decoration:none;font-weight:700}
+#labTools #labStatus{color:var(--aqua);font-weight:550}
+#labTools #labStatus[data-error]{color:var(--gold)}
+#labTools #labJob{display:flex;align-items:center;gap:14px;padding-block:12px}
+#labMeter{accent-color:var(--aqua);flex:1;min-width:0}
+#halt{color:var(--gold);min-height:44px}
+#processed{width:100%;max-height:480px;object-fit:contain;display:block;margin:10px auto;border-radius:10px;background:var(--paper)}

@@ -30,6 +30,7 @@ def install(dest):
         raise ValueError('Unexpected ONNX Runtime Web package')
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as package:
         for name in ('ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm',
+                     'ort.all.min.mjs', 'ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm',
                      'ort.webgpu.min.mjs', 'ort-wasm-simd-threaded.asyncify.mjs',
                      'ort-wasm-simd-threaded.asyncify.wasm'):
             (dest/name).write_bytes(package.extractfile('package/dist/'+name).read())

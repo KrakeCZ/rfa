@@ -69,6 +69,7 @@ export function diagnostics(track) {
     ['Kamera přes web',yes(isSecureContext&&navigator.mediaDevices?.getUserMedia)],
     ['WebAssembly',yes(typeof WebAssembly!=='undefined')],
     ['Rozhraní WebGPU',yes(navigator.gpu)],
+    ['Rozhraní WebNN',yes(navigator.ml?.createContext)],
     ['Časování snímků',typeof HTMLVideoElement.prototype.requestVideoFrameCallback==='function'?'video':'displej']
   ]
   if(track) {

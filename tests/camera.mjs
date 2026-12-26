@@ -1,3 +1,4 @@
+import './lab.mjs'
 import './controls.mjs'
 import './custom.mjs'
 import {readFileSync} from 'node:fs'

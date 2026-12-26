@@ -161,7 +161,8 @@
      <div id="strengthSlot"></div>
      <label class="toggle">Automatický kontrast<input type="checkbox" role="switch" id="contrast"></label>
      <p>Zvýrazní rozdíly v jasu. V šeru může zvýraznit i šum.</p>
-     <label id="backendBox">Výpočet<select id="accelerator"><option value="wasm">CPU · výchozí</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option></select></label>
+     <label id="backendBox">Výpočet<select id="accelerator"><option value="wasm">CPU · výchozí</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option><option value="webnn">WebNN · experiment · záloha CPU</option></select></label>
+     <p>WebNN žádá přednostně NPU. Zařízení vybírá prohlížeč. Při chybě se zkusí CPU.</p>
      <p>WebGPU může zrychlit model i filtr. Skutečný způsob výpočtu uvidíš po spuštění. Pro srovnání vyber pevné rozlišení a stejnou kresbu.</p>
      <p id="backendStatus" role="status"></p>
      <label for="previewSize">Delší strana náhledu</label>

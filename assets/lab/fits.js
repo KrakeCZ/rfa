@@ -1,0 +1,75 @@
+// FITS primary image only. Keep the arithmetic separate from the display stretch.
+export function readFits(buffer) {
+  const view=new DataView(buffer),fields=new Map(),ascii=new TextDecoder('ascii')
+  let start=0
+  for(let i=0;i+80<=Math.min(buffer.byteLength,288000);i+=80) {
+    const card=ascii.decode(new Uint8Array(buffer,i,80)),key=card.slice(0,8).trim()
+    if(key==='END'){start=Math.ceil((i+80)/2880)*2880;break}
+    if(card.slice(8,10)==='= ')fields.set(key,card.slice(10).split('/')[0].trim())
+  }
+  const n=k=>Number(fields.get(k)?.replace('D','E'))
+  const w=n('NAXIS1'),h=n('NAXIS2'),type=n('BITPIX')
+  const method=({8:'getUint8',16:'getInt16',32:'getInt32','-32':'getFloat32','-64':'getFloat64'})[type]
+  const step=Math.abs(type)/8
+  if(!start||fields.get('SIMPLE')!=='T'||n('NAXIS')!==2||!method||fields.get('GROUPS')==='T')
+    throw Error('Potřebuji nekomprimovaný 2D FITS s obrazem v primární části.')
+  if(![w,h].every(x=>Number.isInteger(x)&&x>0&&x<=8192)||w*h>8000000||start+step*w*h>buffer.byteLength)
+    throw Error('FITS je neúplný nebo větší než 8 Mpx.')
+  const scale=fields.has('BSCALE')?n('BSCALE'):1,zero=fields.has('BZERO')?n('BZERO'):0
+  const blank=type>0?n('BLANK'):NaN
+  if(!Number.isFinite(scale)||!Number.isFinite(zero))throw Error('Chybné měřítko FITS.')
+  return {w,h,at(i) {
+    const v=view[method](start+i*step)
+    return v===blank?NaN:v*scale+zero
+  }}
+}
+export async function combine(files,progress) {
+  if(!files.length||files.length>64)throw Error('Vyber 1 až 64 souborů FITS.')
+  let w,h,mean,count
+  for(let j=0;j<files.length;j++){
+    if(files[j].size>72*1024*1024)throw Error('Jeden soubor FITS smí mít nejvýše 72 MiB.')
+    const img=readFits(await files[j].arrayBuffer())
+    if(!mean) {
+      w=img.w;h=img.h
+      mean=new Float64Array(w*h)
+      count=new Uint8Array(w*h)
+    }
+    if(img.w!==w||img.h!==h)throw Error('Expozice mají různé rozměry.')
+    for(let i=0;i<mean.length;i++){
+      const v=img.at(i)
+      if(Number.isFinite(v))mean[i]+=(v-mean[i])/++count[i]
+    }
+    progress(j+1,files.length)
+  }
+  const samples=[]
+  let valid=0
+  const step=Math.max(1,Math.floor(w*h/150000))
+  for(let i=0;i<mean.length;i++){
+    if(!count[i])mean[i]=NaN
+    else if(valid++%step===0)samples.push(mean[i])
+  }
+  if(!valid)throw Error('V datech nejsou platné pixely.')
+  samples.sort((a,b)=>a-b)
+  const black=samples[Math.floor(samples.length*.005)]
+  const white=samples[Math.floor(samples.length*.999)]
+  const span=white-black||samples.at(-1)-samples[0]||1
+  const rgba=new Uint8ClampedArray(w*h*4).fill(255)
+  for(let i=0;i<mean.length;i++){
+    const j=((h-1-Math.floor(i/w))*w+i%w)*4
+    rgba[j]=rgba[j+1]=rgba[j+2]=255*Math.asinh(15*(mean[i]-black)/span)/Math.asinh(15)
+  }
+  // New minimal FITS file. Do not copy stale calibration, pointing or personal metadata.
+  const cards={SIMPLE:'T',BITPIX:-64,NAXIS:2,NAXIS1:w,NAXIS2:h,NCOMBINE:files.length}
+  const header=Object.entries(cards).map(([k,v])=>(k.padEnd(8)+'= '+String(v).padStart(20)).padEnd(80)).join('')+'END'
+  const fits=new ArrayBuffer(2880+Math.ceil(mean.byteLength/2880)*2880)
+  new Uint8Array(fits).set(new TextEncoder().encode(header.padEnd(2880)))
+  const data=new DataView(fits,2880)
+  for(let i=0;i<mean.length;i++)data.setFloat64(i*8,mean[i])
+  return {rgba,w,h,fits}
+}
+if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope)self.onmessage=async({data})=>{
+  try {
+    const result=await combine(data.files,(done,total)=>postMessage({done,total}))
+    postMessage(result,[result.rgba.buffer,result.fits])
+  }catch(e){postMessage({error:e.message})}
+}
