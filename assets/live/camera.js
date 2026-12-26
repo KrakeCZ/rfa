@@ -127,7 +127,18 @@ function labelCamera() {
   $('#turn span').textContent=labels[facing]
   $('#turn').setAttribute('aria-label','Přepnout na '+next+' kameru')
 }
+// A preset only sets up the next capture. Show its actual settings, including
+// on a deep link, without presenting the selected preset as another Start.
+function showPreset() {
+  const ready=mode==='zero'&&choices.zero===64&&$('#previewSize').value==='360'&&
+    $('#strength').value==='100'&&!$('#contrast').checked&&$('#color').value==='rgb'
+  $('#quick').hidden=!!session||frozen||ready
+  $('#quickReady').hidden=!!session||frozen||!ready
+}
+$('#studio').addEventListener('change',showPreset)
+$('#strengthSlot').addEventListener('adjust',showPreset)
 function settings() {
+  showPreset()
   for(const button of controls) button.setAttribute('aria-pressed',mode===button.dataset.mode)
   const cfg=config[mode]
   $('#description').textContent=cfg.desc
@@ -174,7 +185,6 @@ function settings() {
 }
 function ui(active) {
   $('#lab').classList.toggle('livePreview',active&&!session?.test)
-  $('#quick').hidden=active||frozen
   $('#start').hidden=active
   $('#stopCam').hidden=!active
   $('#hold').hidden=!active||!!session?.test
@@ -808,9 +818,11 @@ function quick() {
   $('#color').value='rgb'
   $('#color').onchange()
   change('zero')
-  message.textContent='Šero · Zero-DCE 64 px, náhled 360 px. Spusť kameru pro místní test.'
 }
-$('#quick').onclick=quick
+$('#quick').onclick=()=>{
+  quick()
+  $('#start').focus({preventScroll:true})
+}
 function openSection() {
   if(['#vlastni','#benchmark'].includes(location.hash))$(location.hash).open=true
 }

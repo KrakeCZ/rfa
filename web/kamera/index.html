@@ -68,7 +68,8 @@
     <button id="hold" hidden disabled><svg><use href="#pause"/></svg> Zmrazit</button>
     <button id="turn" aria-label="Přepnout na přední kameru" title="Přepnout kameru"><svg><use href="#flip"/></svg><span>Zadní</span></button>
    </div>
-   <button id="quick" type="button">Rychlý test v šeru · Zero-DCE 64</button>
+   <button id="quick" type="button">Nastavit šero · Zero-DCE 64 px</button>
+   <p id="quickReady" role="status" hidden><b>✓ Šero nastaveno</b> · Zero-DCE 64 px · náhled 360 px</p>
    <button id="tryDrawing" hidden>Otestovat model bez kamery</button>
    <div id="cameraTools" hidden>
     <div id="zoomSlot"></div>
@@ -207,7 +208,7 @@
    <p>Táhni dělicí čáru na stranu. Obě části vždy patří ke stejnému okamžiku. Pokud prohlížeč po udělení oprávnění nabídne více kamer, můžeš pod tlačítky vybrat konkrétní z nich. <b>Zmrazit</b> vypne kameru a ponechá poslední dvojici. Tu můžeš uložit jako PNG. Při opuštění stránky se kamera vypne.</p>
   </details>
   <details id="sero"><summary>Přímý obraz, zpoždění a tma</summary>
-   <p>Rychlý test nastaví Zero-DCE na 64 px, náhled na 360 px a sílu na 100 % v RGB bez automatického kontrastu. Klepni na <b>Spustit kameru</b>. Vybraný ověřený soubor Zero-DCE zůstane připravený. Bez něj se při spuštění stáhnou váhy od autorů.</p>
+   <p>Tlačítko <b>Nastavit šero</b> nastaví Zero-DCE na 64 px, náhled na 360 px a sílu na 100 % v RGB bez automatického kontrastu. Po výběru se zobrazí potvrzení <b>Šero nastaveno</b>. Kameru zapneš oranžovým tlačítkem <b>Spustit kameru</b>. Při natáčení na výšku může být vstup například 36 × 64 px. Číslo 64 označuje delší stranu výpočtu. Vybraný ověřený soubor Zero-DCE zůstane připravený. Bez něj se při spuštění stáhnou váhy od autorů.</p>
    <p><b>Přímý obraz</b> zobrazí video z prohlížeče bez čekání na model. Digitální výřez se zruší jen pro tento pohled. Dalším klepnutím se vrátíš k porovnání téhož snímku. Zmrazení funguje v porovnání.</p>
    <p>Stáří úpravy počítáme od převzetí snímku webem. Neobsahuje zpoždění senzoru ani displeje. Při 750 ms označíme starší výsledek. Po sekundě bez nové dodávky videa obraz zakryjeme a po pěti sekundách ukončíme kameru. Opakování totožného obrazu ovladačem nemusí být rozpoznatelné.</p>
    <p>Podíl tmavých a světlých bodů je odhad z jasu vstupu do úpravy. Vysoký podíl tmy může znamenat málo kresby nebo jen tmavý povrch. Čísla neurčují viditelnost. Web nedetekuje osoby, překážky ani bezpečnou trasu. Nejde o termovizi.</p>
