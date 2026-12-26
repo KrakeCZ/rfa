@@ -1,5 +1,6 @@
 """Assemble the public site using only the Python standard library."""
 import hashlib
+import json
 from pathlib import Path
 import re
 import shutil
@@ -159,5 +160,27 @@ if '--without-mirnet' not in sys.argv:
     install_astro(OUT/'assets/ort')
     from media_bundle import install as install_video
     install_video(OUT/'assets/media')
+shutil.copyfile('web/offline-worker.js', OUT/'offline-worker.js')
 check_public_files(OUT.rglob('*'))
+# Only the already audited public build is eligible for the offline cache.
+files=[]
+size=0
+for path in sorted(OUT.rglob('*')):
+    if not path.is_file() or path.name=='offline-worker.js':
+        continue
+    size+=path.stat().st_size
+    files.append((path.relative_to(OUT).as_posix(),hashlib.sha256(path.read_bytes()).hexdigest()))
+version=hashlib.sha256(json.dumps(files).encode()).hexdigest()[:12]
+(OUT/'offline.json').write_text(json.dumps(dict(version=version,files=files,bytes=size)),encoding='utf-8')
 print('Built _site with 19 file previews and six prompts. Internal links verified.')
+
+# Optional portable copy. Package only the audited site, never the workspace.
+if '--offline-zip' in sys.argv:
+    if '--without-mirnet' in sys.argv:
+        raise ValueError('The portable site needs the full runtime.')
+    from zipfile import ZipFile, ZIP_DEFLATED
+    archive = ROOT / 'AiChat-Vision-Lab-V1.zip'
+    with ZipFile(archive, 'w', compression=ZIP_DEFLATED) as z:
+        for name in ['offline-worker.js', 'offline.json', *(path for path, _ in files)]:
+            z.write(OUT / name, name)
+    print(f'Portable site ready: {archive.name} · {version}')

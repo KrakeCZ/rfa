@@ -1,4 +1,4 @@
-import {afterModel} from '../live/effects.js?v=studio1'
+import {afterModel} from '../live/effects.js?v=studio2'
 export const canvas=(width,height)=>Object.assign(document.createElement('canvas'),{width,height})
 export const ctx=c=>c.getContext('2d',{willReadFrequently:true})
 export function plan(length,tile) {
@@ -63,7 +63,7 @@ export async function tiled(img,config,process,progress) {
   // Global contrast avoids a different histogram per tile.
   if(tuning.contrast){
     const data=out.getImageData(0,0,W,H)
-    afterModel(data.data,null,{color:'rgb',contrast:true})
+    afterModel(data.data,null,{color:'rgb',contrast:true,tone:tuning.tone})
     out.putImageData(data,0,0)
   }
   out.globalAlpha=1-tuning.strength/100

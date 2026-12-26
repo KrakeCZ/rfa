@@ -1,13 +1,5 @@
 // Six Cosmic Clarity graphs and a separate pinned Real-ESRGAN conversion.
 // No external data or user-provided graph is executed before the hash check.
-const names=new Map([
- ['d9c3ab0ee808cbbe576aa3ea4c806b1e3117e47d807603bf03c0bb2f849667a6','DarkStar'],
- ['c9e743b2df74a7be82336650233f903abb6a47e3a8d478668893f8e912b28a46','Denoise'],
- ['21691f14cfa59fea9bd0c6c912830cc70e25cd410f3fb07660c4aab2fd6817a0','Nonstellar R2'],
- ['27729fb769300849a858a169db767bacfe5a884f20e1ffdd5db7c69e750b0f5a','Stellar'],
- ['710af1d2c85cc28f893a30e2b7da4d8ce97a7645580f9ef7bae44be21ec06df7','Satellite Removal'],
- ['ef7a152f50e688f1b71faf99f73dc212089ff1dd6ad48cb59be67297f276a7ce','SuperRes']
-])
 let session,ort,codec,effects,title,usingGpu
 let shape,outCodec,upscale
 async function setup(file,accelerator,sr) {
@@ -18,12 +10,9 @@ async function setup(file,accelerator,sr) {
   const bytes=await file.arrayBuffer()
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
   const hash=Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')
-  if(hash==='57c42837ad47a4d19edc50f3c5a2012c8c583ecccf29d3df5c4ecf8e88237c20')
-    throw Error('Detektor stopy vrací jen skóre. Vyber obrazový model z tabulky.')
-  title=names.get(hash)
+  const {checkONNX}=await import('./known.js?v=1')
+  title=checkONNX(hash,sr)
   if(sr) {
-    if(hash!=='09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4')
-      throw Error('Vyber přesný převod Real-ESRGAN x4v3 z odkazu.')
     // This exact x4v3 conversion reuses the input dim_param names for
     // output H/W. ORT's NHWC planner then reuses a 128² buffer for 512².
     // Rename only the two output symbols, retaining protobuf field lengths.
@@ -34,12 +23,10 @@ async function setup(file,accelerator,sr) {
       if(String.fromCharCode(...tail)!==suffix)throw Error('Nečekaný popis rozměrů Real-ESRGAN.')
       tail.set(new TextEncoder().encode(suffix.replace('height','out_h4').replace('width','outw4')))
     }
-    title='Real-ESRGAN ×4'
   }
-  if(!title)throw Error('Neznámý otisk ONNX. Použij některý ze šesti uvedených obrazových modelů.')
   postMessage({type:'note',message:'Ověřeno · '+title+' · spouštím ONNX Runtime…'})
   const api=await import('../live/custom.js?v=studio1')
-  effects=await import('../live/effects.js?v=studio1')
+  effects=await import('../live/effects.js?v=studio2')
   if(gpu&&!navigator.gpu)throw Error('WebGPU není k dispozici.')
   if(nn&&!navigator.ml?.createContext)throw Error('WebNN není dostupné.')
   ort=nn?await import('../ort/ort.all.min.mjs'):gpu?await import('../ort/ort.webgpu.min.mjs'):await import('../ort/ort.wasm.min.mjs')

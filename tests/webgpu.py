@@ -10,10 +10,7 @@ from playwright.sync_api import sync_playwright
 from browser import Handler, ROOT
 
 
-def check(page, url, filename):
-    page.goto(url)
-    page.locator('#quality option').first.wait_for(state='attached')
-    # Use the same hash verification and generated test data on both paths.
+def select_weights(page, filename):
     page.evaluate("""() => {
         const f=document.createElement('input')
         f.type='file'
@@ -21,6 +18,13 @@ def check(page, url, filename):
         document.body.append(f)
     }""")
     page.set_input_files('#testWeights', filename)
+
+
+def check(page, url, filename):
+    page.goto(url)
+    page.locator('#quality option').first.wait_for(state='attached')
+    # Use the same hash verification and generated test data on both paths.
+    select_weights(page, filename)
     return page.evaluate("""async() => {
       const weights=document.getElementById('testWeights').files[0]
       const {gpuEngine}=await import('../assets/live/webgpu.js')
@@ -57,11 +61,11 @@ def check_sr(page, url, filename):
     # No fetching, patching or rebundling weights in this test. Exercise
     # the actual worker and fail if the GPU run silently selected the CPU.
     page.goto(url)
-    page.set_input_files('#srFile', filename)
+    select_weights(page, filename)
     return page.evaluate("""async() => {
       const {session}=await import('./assets/lab/session.js')
       const {difference,pattern}=await import('./assets/lab/performance.js')
-      const file=document.querySelector('#srFile').files[0]
+      const file=document.querySelector('#testWeights').files[0]
       const input=pattern(128,128)
       async function run(accelerator){
         const c={kind:'sr',edge:128,file,accelerator,frameTuning:{color:'rgb'}}

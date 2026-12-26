@@ -1,0 +1,12 @@
+{
+  "id": "../",
+  "name": "AiChat Vision Lab V1",
+  "short_name": "Vision Lab",
+  "lang": "cs",
+  "scope": "../",
+  "start_url": "../#foto",
+  "display": "standalone",
+  "background_color": "#0b111b",
+  "theme_color": "#0b111b",
+  "icons": [{"src":"mark.svg","sizes":"any","type":"image/svg+xml"}]
+}

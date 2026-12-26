@@ -38,7 +38,7 @@ import {layout,header} from '../assets/lab/large.js'
 checkSize(8000,8000)
 assert.throws(()=>checkSize(8000,8001))
 assert.throws(()=>checkSize(16385,1))
-for(const scale of [2,4,8,16,24,32]){
+for(const scale of [2,3,4,5,6,7,8,16,24,32]){
   const l=layout(16320,12240,{w:128,h:128,scale})
   assert.equal(l.disk,true)
   assert.equal(l.width,16320*scale)
@@ -53,3 +53,21 @@ assert.equal(small.disk,false)
 assert.equal(new DataView(header(small)).getBigUint64(24+9*20+12,true),BigInt(small.start))
 assert.throws(()=>layout(18000,12000,{w:128,h:128,scale:4}))
 console.log('BigTIFF offsets, 200 MP geometry, PNG limits and 2–32x size planning passed')
+
+const sr={scale:4,w:128,h:128}
+for(const [w,h,t] of [[4000,3000,48],[3024,4032,55.3],[8000,1000,64],[41,11,1],[512,384,'fit']]){
+  const l=layout(w,h,{...sr,target:t})
+  assert.equal(l.disk,false)
+  assert.ok(l.width*l.height<=(t==='fit'?64:t)*1e6)
+  assert.ok(Math.max(l.width,l.height)<=16384)
+  assert.ok(l.width<=32*w&&l.height<=32*h)
+  assert.ok(Math.abs(l.width*h-l.height*w)<=Math.max(w,h))
+  assert.equal(l.count,Math.ceil(w/96)*Math.ceil(h/96))
+}
+assert.equal(layout(4000,3000,{...sr,target:48}).width,8000)
+for(const target of [0,NaN,Infinity,-2,'bad',64.01,12]){
+  assert.throws(()=>layout(4000,3000,{...sr,target}))
+}
+assert.throws(()=>layout(4000,3000,{...sr,target:'fit'},true))
+assert.throws(()=>layout(8000,8000,{...sr,target:'fit'}))
+console.log('Fractional MP, side and scale limits and incompatible BigTIFF passed')

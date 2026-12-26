@@ -2,10 +2,11 @@
 let runtime
 async function start(file,gpu) {
   if (!self.crypto?.subtle || !self.WebAssembly) throw Error('Pro výpočet otevři stránku přes HTTPS v aktuálním prohlížeči.')
-  const api=await import('./live/models.js?v=epoch99')
+  const api=await import('./live/models.js?v=store1')
   const source=file instanceof Blob?file:file?new Blob([file]):await api.downloadZero()
   if(api.modelType(source.size)!=='zero') throw Error('Pro fotografii vyber Epoch99.pth.')
   const {bytes}=await api.readWeights(source)
+  if(!file)postMessage({type:"verified",file:source})
   if(gpu) {
     const {gpuEngine}=await import('./live/webgpu.js?v=1')
     return gpuEngine(bytes)

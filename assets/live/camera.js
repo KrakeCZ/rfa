@@ -1,13 +1,14 @@
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
 import {connect,cameras} from './devices.js?v=rear2'
-import {attachCamera,setupTuning,tuning,resetNormalization} from './controls.js?v=lab4'
-import {readWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=studio1'
+import {attachCamera,setupTuning,tuning} from './controls.js?v=lab6'
+import {readWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=store1'
 
 const $=q=>document.querySelector(q)
 const video=$('#video'), view=$('#view'), src=$('#original'), dst=$('#processed')
 const state=$('#state'), message=$('#message'), select=$('#quality')
 const controls=[...document.querySelectorAll('[data-mode]')]
-setupTuning()
+import {library} from './library.js?v=1'
+const profiles=setupTuning()
 const files={zero:null,mir:null,custom:null}
 let customSpec=null
 let measurement=null
@@ -69,7 +70,7 @@ $('#report').onclick=()=>{
 const config={
   zero:{name:'Zero-DCE',url:ZERO_URL,model:'Zero-DCE · Epoch99.pth · 320 kB',
     desc:'Síť odhadne úpravu jasu na menším obrazu. Vypočtené křivky použije na stejný snímek ve vyšším rozlišení.',
-    info:'Po spuštění se váhy načtou přímo z GitHubu autorů. Z úložiště můžeš vybrat originál .pth i ověřený převod .tflite.',
+    info:'Bez uložené kopie se váhy načtou přímo z GitHubu autorů. Z úložiště můžeš vybrat originál .pth i ověřený převod .tflite.',
     sizes:[[0,'Automaticky · 64 až 192 px'],[64,'64 px · rychle'],[128,'128 px · vyváženě'],[192,'192 px · detail'],[256,'256 px · náročné'],[512,'512 px · pomalé']]},
   mir:{name:'MIRNet',url:MIR_URL,model:'MIRNet DR · 37,2 MB',
     desc:'Experimentální živý náhled. MIRNet zpracuje celý zmenšený snímek. I na výkonném telefonu může být pomalý.',
@@ -131,7 +132,8 @@ function labelCamera() {
 // on a deep link, without presenting the selected preset as another Start.
 function showPreset() {
   const ready=mode==='zero'&&choices.zero===64&&$('#previewSize').value==='360'&&
-    $('#strength').value==='100'&&!$('#contrast').checked&&$('#color').value==='rgb'
+    $('#strength').value==='100'&&!$('#contrast').checked&&$('#color').value==='rgb'&&
+    $('#brightness').value==='0'&&$('#ev').value==='0'&&$('#gain').value==='100'&&$('#gamma').value==='1'
   const fixed=mode==='zero'&&choices.zero===64
   $('#quick').hidden=!!session||frozen||ready
   $('#quickReady').hidden=!!session?.test||frozen||!fixed
@@ -141,7 +143,15 @@ function showPreset() {
 }
 $('#studio').addEventListener('change',showPreset)
 $('#strengthSlot').addEventListener('adjust',showPreset)
+$('#toneSlot').addEventListener('adjust',showPreset)
+const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
+function profile(){
+  const preset=mode==='zero'&&choices.zero===64&&$('#previewSize').value==='360'
+  profiles.select(mode,mode==='custom'?customSpec?.hash:preset?'lowlight':null,mode==='custom'?customSpec:null)
+}
 function settings() {
+  profile()
+  refresh()
   showPreset()
   for(const button of controls) button.setAttribute('aria-pressed',mode===button.dataset.mode)
   const cfg=config[mode]
@@ -159,7 +169,7 @@ function settings() {
   const missing=lite&&!files[mode]
   $('#benchStart').disabled=missing||!!session
   $('#benchHint').textContent=missing?'Nejdřív vyber soubor s modelem.':session?'Před novým měřením vypni aktuální náhled.':
-    mode==='zero'?(!files.zero?'Při prvním testu se stáhne Epoch99.pth od autorů. ':'')+
+    mode==='zero'?(!files.zero?'Bez uložené kopie se stáhne Epoch99.pth od autorů. ':'')+
       'Delší strana vstupu bude '+(choices.zero||128)+' px.':'Nastavení bude při všech šesti výpočtech stejné.'
   $('#testImage').disabled=!!session?.test
   $('#tryDrawing').hidden=!custom||!customSpec||!!session||frozen
@@ -653,7 +663,7 @@ function start(test=false,cpuRetry=false,benchmark=false) {
   if(mode==='custom')$('#modelInfo').textContent='Připravuji vlastní model…'
   displayState('loading','Příprava','Spouštím '+config[mode].name+'…')
   try {
-    s.worker=new Worker('../assets/rt/camera-worker.js?v=lab4')
+    s.worker=new Worker('../assets/rt/camera-worker.js?v=lab6')
     s.timeout=setTimeout(()=>fail('Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.'),90000)
     s.worker.onmessage=({data})=>{
       if(session!==s)return
@@ -687,15 +697,17 @@ function start(test=false,cpuRetry=false,benchmark=false) {
 }
 function change(next) {
   const active=!!session&&!session.test
-  resetNormalization()
   mode=next
+  profile()
   if(mode==='custom')return stop(files.custom?'Klepni na zkoušku kresby nebo spusť kameru.':'Kresba bez úprav. Vyber vlastní nebo důvěryhodný soubor .tflite.')
   if(active && (mode!=='mir'||files.mir))start()
   else stop(mode==='mir'&&!files.mir?'Ukázková kresba. Pro kameru vyber MIRNet ze svého zařízení.':undefined)
 }
 for(const button of controls)button.onclick=()=>{if(mode!==button.dataset.mode)change(button.dataset.mode)}
+$('#previewSize').addEventListener('change',()=>{profile();showPreset()})
 select.onchange=()=>{
   choices[mode]=Number(select.value)
+  profile()
   if(session?.test)return stop('Rozlišení se změnilo. Spusť zkoušku znovu.')
   if(session&&mode==='zero'){
     showPreset()
@@ -709,9 +721,11 @@ select.onchange=()=>{
 $('#file').onchange=async e=>{
   const file=e.target.files[0]
   e.target.value=''
+  return openModel(file)
+}
+async function openModel(file){
   if(!file)return
   const custom=mode==='custom'
-  resetNormalization()
   if(custom) {files.custom=null;presentSpec(null)}
   stop('Čtu soubor…')
   const ticket=++verification
@@ -739,7 +753,6 @@ $('#file').onchange=async e=>{
   }
 }
 $('#remove').onclick=()=>{
-  resetNormalization()
   files[mode]=null
   if(mode==='custom')presentSpec(null)
   stop('Model byl uvolněn z paměti stránky.')
@@ -776,6 +789,14 @@ $('#studio').addEventListener('input',event=>{
   if(session?.benchmark&&event.target.id!=='accelerator')stop('Nastavení se změnilo. Spusť zkoušku znovu.')
 })
 $('.support').onclick=()=>{$('#vlastni').open=true}
+$('#restore').onclick=()=>{
+  profiles.reset()
+  showPreset()
+  if(session?.benchmark||frozen)stop('Nastavení obnoveno. Spusť zkoušku znovu.')
+}
+$('#studio').addEventListener('adjust',()=>{
+  if(session?.benchmark)stop('Nastavení se změnilo. Spusť zkoušku znovu.')
+})
 $('#stopCam').onclick=()=>stop()
 deviceList.onchange=()=>{
   deviceId=deviceList.value
@@ -815,12 +836,9 @@ function quick() {
   if(session)return
   choices.zero=64
   $('#previewSize').value='360'
-  $('#strength').value='100'
-  $('#strength').dispatchEvent(new Event('input'))
-  $('#contrast').checked=false
-  $('#color').value='rgb'
-  $('#color').onchange()
   change('zero')
+  profiles.reset()
+  showPreset()
 }
 $('#quickOff').onclick=()=>{
   if(session?.test||frozen||mode!=='zero')return

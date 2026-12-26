@@ -11,6 +11,12 @@ export function modelType(size) {
   throw Error('Vyber Epoch99.pth, podporovaný soubor .tflite nebo původní fixed_shape.zip.')
 }
 export async function downloadZero() {
+  // The receiving worker validates the pinned digest again before inference.
+  try{
+    const {stored}=await import('./library.js?v=1')
+    const local=await stored(ZERO)||await stored(LOCAL_FP32)
+    if(local)return local
+  }catch{ /* Storage is optional. */ }
   const res=await fetch(ZERO_URL,{credentials:'omit',referrerPolicy:'no-referrer',
     redirect:'error',signal:AbortSignal.timeout(30000)})
   if(!res.ok) throw Error('Stažení od autorů Zero-DCE selhalo. Vyber místní soubor Epoch99.pth.')

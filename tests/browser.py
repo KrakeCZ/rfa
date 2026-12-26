@@ -495,6 +495,8 @@ def main():
             browser = engine.launch(**kw)
             print(name, browser.version, sys.platform, flush=True)
             from vision import vision
+            from storage import storage
+            storage(browser, url, sqrt_graph(), name == 'chromium')
             vision(browser, url, name == 'chromium')
             exercise(browser, {}, url, 'desktop', os.environ.get('LOCAL_ZERO'))
             mobile = {'chromium':'Pixel 7','webkit':'iPhone 15'}.get(name)

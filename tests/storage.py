@@ -1,0 +1,126 @@
+"""Browser tests for local storage, offline updates and pixel budgets."""
+from hashlib import sha256
+from playwright.sync_api import expect
+
+
+def storage(browser, url, graph, offline):
+    ctx = browser.new_context(viewport={'width': 390, 'height': 820})
+    errors = []
+
+    def page(path=''):
+        p = ctx.new_page()
+        p.on('pageerror', lambda e: errors.append(str(e)))
+        p.set_default_timeout(15000)
+        p.goto(url+path)
+        p.wait_for_selector('#before[data-ready]' if not path else '#brightness', state='attached')
+        p.click('#custom')
+        p.click('#library summary')
+        return p
+
+    def choose(name, data):
+        p.set_input_files('#localModel', dict(name=name, mimeType='application/octet-stream', buffer=data))
+        expect(p.locator('#chosen')).to_contain_text(name)
+
+    def action(label):
+        p.locator('#library').get_by_role('button', name=label, exact=True).click()
+
+    p = page()
+    choose('sqrt.tflite', graph)
+    action('Uložit model')
+    expect(p.locator('#library small')).to_contain_text('Uloženo')
+    p.click('#studio summary')
+    p.locator('#brightness').press('ArrowRight')
+    p.locator('#gamma').press('End')
+    p.check('#manualNorm')
+    p.locator('#inScale').press('Home')
+    choose('duplicate.tflite', graph)
+    action('Uložit model')
+    expect(p.locator('#library option')).to_have_count(1)
+    expect(p.locator('#library option')).to_contain_text('duplicate.tflite')
+    expect(p.locator('#library option')).to_contain_text(sha256(graph).hexdigest()[:8])
+    # Different graph name inside the FlatBuffer, identical filename on disk.
+    choose('duplicate.tflite', graph.replace(b'main', b'test'))
+    expect(p.locator('#gamma')).to_have_value('1')
+    expect(p.locator('#manualNorm')).not_to_be_checked()
+    p.close()
+    p = page('kamera/')
+    action('Načíst')
+    expect(p.locator('#library small')).to_contain_text('Načteno')
+    expect(p.locator('#gamma')).to_have_value('1')
+    expect(p.locator('#spec')).to_be_visible()
+    p.close()
+    p = page()
+    action('Načíst')
+    expect(p.locator('#library small')).to_contain_text('Načteno')
+    expect(p.locator('#gamma')).to_have_value('3')
+    expect(p.locator('#brightness')).to_have_value('1')
+    expect(p.locator('#manualNorm')).to_be_checked()
+    expect(p.locator('#inScale')).to_have_value('1')
+    p.click('#studio summary')
+    p.click('#restore')
+    expect(p.locator('#gamma')).to_have_value('1')
+    p.click('#more > summary')
+    p.select_option('#srScale', 'mp')
+    p.fill('#srMP', '0.75')
+    expect(p.locator('#srEstimate')).to_contain_text('1000 × 750 px')
+    p.fill('#srMP', '65')
+    expect(p.locator('#srEstimate')).to_contain_text('nejvýše 64')
+    p.click('#fitPng')
+    expect(p.locator('#srEstimate')).to_contain_text('PNG')
+    p.click('#srStudio summary')
+    p.locator('#sr-gamma').press('End')
+    expect(p.locator('#gamma')).to_have_value('1')
+    assert p.evaluate('document.body.scrollWidth <= innerWidth')
+    # Fractional projection, four-way intersections and partial edge tiles.
+    assert p.evaluate("""async()=>{
+      const {render,layout}=await import('./assets/lab/large.js')
+      const img=document.createElement('canvas')
+      img.width=199
+      img.height=109
+      const config={kind:'sr',scale:4,w:128,h:128,target:.307,tuning:{strength:100}}
+      const plan=layout(img.width,img.height,config)
+      const pixels=new Uint8ClampedArray(512*512*4).fill(93)
+      for(let i=3;i<pixels.length;i+=4)pixels[i]=255
+      let done=0
+      const result=await render(img,config,async()=>({w:512,h:512,pixels}),
+        n=>{done=n},new AbortController().signal,plan)
+      return done===6 && result.width*result.height<=307000 &&
+        result.getContext('2d').getImageData(0,0,result.width,result.height)
+          .data.every((x,i)=>x===(i%4===3?255:93))
+    }""")
+    if offline:
+        p.click('#offline summary')
+        p.click('#prepareOffline')
+        expect(p.locator('#offlineState')).to_contain_text('Uložená verze', timeout=90000)
+        # Failed update must not displace a complete installation.
+        p.evaluate("""() => {
+          const fetchOriginal=window.fetch
+          window.fetch=async (u,o)=>String(u).endsWith('GIT_BLOBS.txt')?
+            new Response('corrupt'):fetchOriginal(u,o)
+        }""")
+        p.click('#prepareOffline')
+        expect(p.locator('#offlineState')).to_contain_text('Verze souborů se liší')
+        p.close()
+        ctx.set_offline(True)
+        p = page('kamera/?mode=custom')
+        action('Načíst')
+        expect(p.locator('#spec')).to_be_visible()
+        p.close()
+        p = page()
+        expect(p.locator('#sr-gamma')).to_have_value('3')
+        action('Načíst')
+        expect(p.locator('#library small')).to_contain_text('Načteno')
+        p.click('#quickSize')
+        p.click('#run')
+        expect(p.locator('#status')).to_contain_text('Hotovo', timeout=30000)
+        p.click('#offline summary')
+        p.click('#removeOffline')
+        expect(p.locator('#offlineState')).to_contain_text('odstraněn')
+        assert not p.evaluate("async()=> (await caches.keys()).some(k=>k.startsWith('rfa-v1:'))")
+        print('Offline cold start, camera, update rollback, LiteRT and removal passed', flush=True)
+    p.once('dialog', lambda d: d.accept())
+    action('Smazat kopii')
+    expect(p.locator('#library option')).to_contain_text('Zatím')
+    assert not errors, errors
+    ctx.close()
+    print('Local library, duplicate, isolated profiles, reset and MP controls passed', flush=True)

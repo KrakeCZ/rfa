@@ -18,8 +18,25 @@ function levels(pixels) {
   if(hi-lo<12)return [1,0]
   return [Math.min(3,255/(hi-lo)),lo]
 }
-export function afterModel(pixels,source,{color,contrast}) {
-  if(color==='rgb'&&!contrast)return
+// Display RGB only. A 256-entry LUT avoids exponentiation per channel.
+// All tiles use the same transform. No per-tile histogram or sensor changes.
+export function applyTone(pixels,tone){
+  if(!tone)return
+  const {brightness=0,ev=0,gain=100,gamma=1}=tone
+  if(brightness===0&&ev===0&&gain===100&&gamma===1)return
+  const lut=new Uint8ClampedArray(256)
+  for(let i=0;i<256;i++){
+    const x=(i/255*2**ev-.5)*gain/100+.5+brightness/100
+    lut[i]=255*Math.max(0,Math.min(1,x))**(1/gamma)
+  }
+  for(let i=0;i<pixels.length;i+=4){
+    pixels[i]=lut[pixels[i]]
+    pixels[i+1]=lut[pixels[i+1]]
+    pixels[i+2]=lut[pixels[i+2]]
+  }
+}
+export function afterModel(pixels,source,{color,contrast,tone}){
+  if(color==='rgb'&&!contrast)return applyTone(pixels,tone)
   const [gain,lo]=contrast?levels(pixels):[1,0]
   for(let i=0;i<pixels.length;i+=4) {
     const y=luma(pixels,i)
@@ -31,4 +48,5 @@ export function afterModel(pixels,source,{color,contrast}) {
       for(let j=i;j<i+3;j++)pixels[j]=base[j]+delta
     }
   }
+  applyTone(pixels,tone)
 }

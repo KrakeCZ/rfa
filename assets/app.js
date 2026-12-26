@@ -1,8 +1,9 @@
-import {backendLabel} from './lab/session.js?v=3'
-import {setupTuning,tuning,resetNormalization} from './live/controls.js?v=lab4'
-import {beforeModel,afterModel} from './live/effects.js?v=studio1'
+import './lab/offline.js?v=1'
+import {backendLabel} from './lab/session.js?v=4'
+import {setupTuning,tuning,tone} from './live/controls.js?v=lab6'
+import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
 import {readCustom} from './live/custom.js?v=studio1'
-import {readWeights} from './live/models.js?v=studio1'
+import {readWeights} from './live/models.js?v=store1'
 const $=q=>document.querySelector(q)
 const $$=q=>[...document.querySelectorAll(q)]
 const normal=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
@@ -15,8 +16,10 @@ const buttons={zero:'zero',mir:'mirnet',fast:'fast',custom:'custom',astro:'astro
 const files={},astroHashes=new WeakMap()
 let demo=true,mirReady=false,pending=null,mode='zero',seq=0,notice,timer,spec,output,token=0
 let fullSize=false
-setupTuning()
-import {tools} from './lab/tools.js?v=5'
+import {library} from './live/library.js?v=1'
+const profiles=setupTuning()
+const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
+import {tools} from './lab/tools.js?v=6'
 const lab=tools({
   select(){
     const settings=tuning(mode)
@@ -37,8 +40,22 @@ const lab=tools({
     $('#saveFull').hidden=false
   },
   onDiscard(){ $('#saveFull').hidden=true },
+  onZero:rememberZero,
   preview:result
 })
+function rememberZero(file){
+  if(files.zero)return
+  files.zero=file instanceof File?file:new File([file],file.size===320017?'Epoch99.pth':'zerodce_512.tflite')
+  if(mode==='zero'){
+    $('#chosen').textContent=files.zero.name
+    $('#modelFile').hidden=false
+    $('#zeroInfo').hidden=true
+    $('#whole').textContent='Zpracovat fotku'
+    $('#run').textContent='Vytvořit náhled'
+    $('#pickName').textContent='Změnit model'
+    refresh()
+  }
+}
 function notify(message) {
   $('#toast').textContent=message
   $('#toast').hidden=false
@@ -75,8 +92,14 @@ function blend() {
   const c=context(result)
   c.drawImage(source,0,0)
   if(!output)return
+  // The thumbnail can be re-toned instantly, without repeating inference.
+  const layer=canvas(result.width,result.height),g=context(layer)
+  g.drawImage(output,0,0,layer.width,layer.height)
+  const data=g.getImageData(0,0,layer.width,layer.height)
+  applyTone(data.data,tone())
+  g.putImageData(data,0,0)
   c.globalAlpha=Number($('#strength').value)/100
-  c.drawImage(output,0,0,result.width,result.height)
+  c.drawImage(layer,0,0)
   c.globalAlpha=1
 }
 function clear() {
@@ -97,6 +120,7 @@ function finish(img,text,label=modes[mode]) {
 function fast(requested='wasm') {
   const data=context(source).getImageData(0,0,source.width,source.height)
   const p=data.data,settings=tuning(mode)
+  delete settings.tone
   const original=beforeModel(p,settings)
   for(let i=0;i<p.length;i+=4) {
     const y=.213*p[i]+.715*p[i+1]+.072*p[i+2]
@@ -121,8 +145,9 @@ for(const [id,full] of [['nativeSize',true],['quickSize',false]]){
 }
 $('#accelerator').onchange=()=>show(mode)
 function show(next,sample=false) {
-  if(next!==mode)resetNormalization()
   mode=next
+  profiles.select(mode,mode==='custom'?spec?.hash:astroHashes.get(files[mode]),mode==='custom'?spec:null)
+  refresh()
   lab.describe()
   clear()
   for(const [key,id] of Object.entries(buttons))$('#'+id).setAttribute('aria-pressed',mode===key)
@@ -223,6 +248,7 @@ function run(retryFrom=null) {
   working(true)
   const ticket=token
   const settings=tuning(mode)
+  delete settings.tone
   const accelerator=retryFrom?'wasm':lab.settings().accelerator
   const gpu=accelerator!=='wasm'
   const isZero=mode==='zero'&&accelerator!=='webnn'
@@ -244,11 +270,12 @@ function run(retryFrom=null) {
   const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+
     backendLabel(retryFrom||accelerator,backend)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab4':astro?'./assets/rt/astro-worker.js?v=lab5':'./assets/rt/camera-worker.js?v=lab4')
+    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=lab6':'./assets/rt/camera-worker.js?v=lab6')
     pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return
       try {
+        if(data.type==='verified'){rememberZero(data.file);return}
         if(data.error)return fail(data.error,data.retry!==false)
         if(data.progress) {
           $('#progress').value=data.progress
@@ -299,7 +326,10 @@ $('#run').onclick=()=>mode==='fast'&&lab.settings().accelerator==='wasm'?fast():
 $('#localModel').onchange=async e=>{
   const file=e.target.files[0]
   e.target.value=''
-  if(!file)return
+  return openModel(file)
+}
+async function openModel(file){
+  if(!file||lab.busy)return
   delete files[mode]
   if(mode==='custom')spec=null
   show(mode)
@@ -322,7 +352,6 @@ $('#localModel').onchange=async e=>{
       $('#order').value='rgb'
     }
     files[mode]=file
-    resetNormalization()
     show(mode)
     if(mode==='zero'&&!fullSize)run()
   } catch(err) {
@@ -334,11 +363,10 @@ $('#localModel').onchange=async e=>{
 $('#forget').onclick=()=>{
   delete files[mode]
   if(mode==='custom')spec=null
-  resetNormalization()
   show(mode)
 }
 $('#studio').addEventListener('adjust',e=>{
-  if(e.target.id==='strengthSlot'){
+  if(['strengthSlot','toneSlot'].includes(e.target.id)){
     if(fullSize)show(mode)
     else blend()
   }
@@ -349,19 +377,7 @@ $('#studio').addEventListener('change',e=>{
 })
 $('#quality').onchange=()=>show(mode)
 $('#resetNorm').addEventListener('click',()=>show(mode))
-$('#restore').onclick=()=>{
-  resetNormalization()
-  $('#color').value='rgb'
-  $('#color').onchange()
-  $('#contrast').checked=false
-  const strength=$('#strength')
-  strength.value=100
-  strength.dispatchEvent(new Event('input'))
-  $('#inRange').value=spec?.input.range||'unit'
-  $('#outRange').value=spec?.output.range||'unit'
-  $('#order').value='rgb'
-  show(mode)
-}
+$('#restore').onclick=()=>{profiles.reset();show(mode)}
 $('#saveFull').onclick=()=>$('#labDownload').click()
 $('#savePhoto').onclick=()=>{
   if(!output)return

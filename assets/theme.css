@@ -25,3 +25,16 @@
 :root:not([data-theme=light]) #modelState.issue{color:#ffbda7}
 @media(max-width:550px){.tools{gap:9px}header .wrap{column-gap:5px}}
 @media(max-width:405px){.brand small,.brand span{display:none}}
+.library{margin:10px 0;border-top:1px solid var(--line);font-size:14px;min-width:0}
+.library summary{min-height:44px;color:var(--blue);font-size:15px;cursor:pointer}
+.library summary::after{content:'＋';margin-left:auto}
+.library[open] summary::after{content:'−'}
+.library p,.library small,#profileState{font-size:13px;color:var(--muted);line-height:1.55;display:block;margin:6px 0}
+.library select{display:block;width:100%;max-width:100%;min-width:0;text-overflow:ellipsis}
+.libraryActions{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0}
+.libraryActions button,#resetSR,#imagePanel #restore{background:var(--panel);color:var(--blue);border:1px solid var(--line);border-radius:9px;padding:8px 12px;min-height:44px;font-weight:600;font-size:13px}
+.libraryActions button:disabled{opacity:.5;cursor:default}
+#srMP{display:block;background:var(--panel);font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:8px;margin:6px 0;padding:10px;width:100%;min-height:44px}
+#srStudio{margin-top:10px}
+#srTone label{margin:0}
+#srName,#chosen{overflow-wrap:anywhere}

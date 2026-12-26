@@ -58,3 +58,17 @@ assert.equal(freshness(1200,1190,1150,true),'missing')
 assert.deepEqual(levels(new Uint8ClampedArray([8,8,8,255,9,9,9,255,246,246,246,255,247,247,247,255])),{darkPct:25,brightPct:25})
 assert.deepEqual(levels(new Uint8ClampedArray(128*128*4)),{darkPct:100,brightPct:0})
 console.log('Frame freshness and input luminance checks OK')
+
+import {applyTone} from '../assets/live/effects.js'
+for(const [tone,expected] of [
+  [{},[32,64,128,99]],
+  [{ev:1},[64,128,255,99]],
+  [{brightness:100},[255,255,255,99]],
+  [{gain:0},[128,128,128,99]],
+  [{gamma:2},[90,128,181,99]]
+]){
+  const p=new Uint8ClampedArray([32,64,128,99])
+  applyTone(p,tone)
+  assert.deepEqual([...p],expected)
+}
+console.log('RGB brightness, EV, contrast, gamma and alpha passed')

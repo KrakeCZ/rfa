@@ -163,9 +163,9 @@ Přečti https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md a porovnej při
 
 ## Co se přenáší
 
-Běžné síťové požadavky načítají stránku a moduly z GitHub Pages. Zero-DCE se stahuje z `raw.githubusercontent.com/Li-Chongyi/Zero-DCE` z konkrétní revize bez přesměrování. Při chybě není náhradní zdroj. Tlačítko pro stažení MIRNetu vede na vydání autora převodu na GitHubu. Prohlížeč může tyto zdroje ukládat do své mezipaměti. Web neodesílá snímky ani uživatelem vybraný soubor na server. Nežádá mikrofon, službu přístupnosti ani sdílení obrazovky. Nenahrává video.
+Běžné síťové požadavky načítají stránku a moduly z GitHub Pages. Pokud nemáš uloženou kopii, Zero-DCE se stahuje z `raw.githubusercontent.com/Li-Chongyi/Zero-DCE` z konkrétní revize bez přesměrování. Při chybě není náhradní zdroj. Tlačítko pro stažení MIRNetu vede na vydání autora převodu na GitHubu. Prohlížeč může tyto zdroje ukládat do své mezipaměti. Web neodesílá snímky ani uživatelem vybraný soubor na server. Nežádá mikrofon, službu přístupnosti ani sdílení obrazovky. Nenahrává video.
 
-Při vypnutí se ukončí zpracování i stopy z kamery. Vybraný soubor si stránka během relace ponechá pro změnu nastavení. Tlačítkem **Uvolnit model** odstraníš odkaz na soubor v paměti stránky. Zdroj v úložišti zůstane zachovaný. Po obnovení stránky musíš místní soubor zvolit znovu. Do místního úložiště prohlížeče ukládáme pouze volbu tmavého nebo světlého vzhledu. Při skrytí stránky se živý náhled zastaví a bez tvého zásahu se znovu nespustí.
+Při vypnutí se ukončí zpracování i stopy z kamery. Vybraný soubor si stránka během relace ponechá pro změnu nastavení. Tlačítkem **Uvolnit model** odstraníš odkaz na soubor v paměti stránky. Zdroj v úložišti zůstane zachovaný. Po obnovení stránky lze model otevřít z [místní knihovny](VISION-V1.md). **Smazat kopii** odstraní uložený soubor také pro fotky. V prohlížeči zůstávají volba vzhledu a nastavení obrazu daného modelu. Nastavení kamery se ukládá odděleně od fotek. Digitální expozice v části **Obraz a výkon** mění RGB po výpočtu. Čas závěrky lze ovládat zvlášť, jen pokud jej kamera zpřístupní. Při skrytí stránky se živý náhled zastaví a bez tvého zásahu se znovu nespustí.
 
 ## Proč se rychlost liší
 

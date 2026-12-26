@@ -124,7 +124,7 @@ async function gpu(weights) {
   backend='WebGPU'
 }
 async function init({kind,file,edge,options={}}) {
-  effects=await import('../live/effects.js?v=studio1')
+  effects=await import('../live/effects.js?v=studio2')
   if(options.accelerator==='webnn'&&!navigator.ml?.createContext)throw Error('WebNN není dostupné.')
   family=kind
   limit=edge
@@ -135,9 +135,9 @@ async function init({kind,file,edge,options={}}) {
   } else if(kind==='custom') {
     runner=await customEngine(file,options)
   } else {
-    const api=await import('../live/models.js?v=studio1')
+    const api=await import('../live/models.js?v=store1')
     if(!file && kind==='zero') {
-      note('Stahuji Epoch99.pth od autorů Zero-DCE…')
+      note('Načítám Zero-DCE z knihovny nebo od autorů…')
       try {
         file=await api.downloadZero()
       } catch {throw Error('Model se nepodařilo stáhnout. Vyber soubor z telefonu nebo zkus Fast Retinex.')}

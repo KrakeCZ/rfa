@@ -8,6 +8,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/">
   <title>AiChat Vision Lab V1 · Noční režim, fotografie a video</title>
   <meta name="description" content="Porovnej tmavý snímek před úpravou a po ní. Vyzkoušej Zero-DCE 512 přímo v telefonu a prozkoumej 19 zdrojových souborů z AiChatu.">
+  <link rel="manifest" href="assets/vision.webmanifest">
   <link rel="icon" href="assets/mark.svg">
   <link rel="stylesheet" href="assets/style.css">
   <link rel="stylesheet" href="assets/theme.css">
@@ -95,6 +96,7 @@
     <select id="quality"><option value="64">64 × 64 · rychlý test</option><option value="96">96 × 96</option><option value="128" selected>128 × 128 · výchozí</option><option value="400">400 × 400 · náročné</option></select>
    </label>
    <small id="photoLimit" hidden>Model může detaily přidat i potlačit. RTG a PET/CT patří k posouzení odborníkovi s původními daty.</small>
+   <details class="library" id="library"></details>
    <details id="studio"><summary>Upravit obraz a model <svg><use href="#plus"/></svg></summary>
      <label for="color">Zpracování barev</label>
      <select id="color">
@@ -104,6 +106,9 @@
      </select>
      <p id="colorHint" hidden>Jas Y počítáme z RGB obrazu prohlížeče. Přímá data senzoru tu nejsou k dispozici.</p>
      <div id="strengthSlot"></div>
+     <div id="toneSlot"></div>
+     <p>Expozice upraví jas výsledku v RGB. Čas závěrky se tím nemění.</p>
+     <small id="profileState"></small>
      <label class="toggle">Automatický kontrast<input type="checkbox" role="switch" id="contrast"></label>
      <p>Zvýrazní rozdíly v jasu. V šeru může zvýraznit i šum.</p>
     <div id="customRanges" hidden>
@@ -127,9 +132,9 @@
       </div>
      </div>
     <button id="restore" class="underline">Obnovit nastavení obrazu</button>
-    <p>Síla se mění ihned. Po změně barev, rozsahu nebo výpočtu spusť model znovu.</p>
+    <p>V rychlém náhledu se jas, expozice, kontrast, gama a síla mění ihned. Pro celou fotku nebo video spusť výpočet znovu. Po změně barev, rozsahu nebo výpočtu spusť model znovu.</p>
    </details>
-   <small id="zeroInfo">Po spuštění se stáhne <a href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth">Epoch99.pth · 320 kB</a> přímo z GitHubu autorů. <a href="https://github.com/Li-Chongyi/Zero-DCE#license">Autoři Zero-DCE uvádějí nekomerční akademické využití.</a> <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md">Jak to funguje</a><br><a class="hfLink" href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true" target="_blank" rel="noopener noreferrer">Stáhnout zerodce_512.tflite · 336 kB ↗</a> <br>Převod od <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert" target="_blank" rel="noopener noreferrer">mlboydaisuke na Hugging Face</a>. Ulož soubor a zvol <b>Vybrat model</b>.</small>
+   <small id="zeroInfo">Bez uložené kopie se po spuštění stáhne <a href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth">Epoch99.pth · 320 kB</a> přímo z GitHubu autorů. <a href="https://github.com/Li-Chongyi/Zero-DCE#license">Autoři Zero-DCE uvádějí nekomerční akademické využití.</a> <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md">Jak to funguje</a><br><a class="hfLink" href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true" target="_blank" rel="noopener noreferrer">Stáhnout zerodce_512.tflite · 336 kB ↗</a> <br>Převod od <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert" target="_blank" rel="noopener noreferrer">mlboydaisuke na Hugging Face</a>. Ulož soubor a zvol <b>Vybrat model</b>.</small>
   </div>
   <section id="labTools" aria-label="Zpracování souborů">
     <div class="labbar"><b>AiChat Vision Lab V1</b><span id="sourceSize"></span></div>
@@ -155,15 +160,26 @@
        <button id="undoInput" hidden>Vrátit originál</button>
      </div>
      <details id="more"><summary>Real-ESRGAN · 2× až 32× <svg><use href="#plus"/></svg></summary>
-       <p>Vyber <a href="https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/488e5dda07333179f229a6205d92135eea4c25e9/realesr-general-x4v3.onnx?download=true" rel="noopener noreferrer" target="_blank">x4v3.onnx · 4,9 MB ↗</a>. <a href="https://huggingface.co/Heliosoph/realesrgan-onnx">Převod Heliosoph</a> z <a href="https://github.com/xinntao/Real-ESRGAN">Real-ESRGAN</a>. Použije RGB a sílu z nastavení. Model počítá 4×. Ostatní velikosti vzniknou přepočtem. Model může domyslet detaily.</p>
-       <label>Výsledné zvětšení<select id="srScale"><option value="2">2×</option><option value="4" selected>4× · původní model</option><option value="8">8×</option><option value="16">16×</option><option value="24">24×</option><option value="32">32×</option></select></label>
+       <p>Vyber <a href="https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/488e5dda07333179f229a6205d92135eea4c25e9/realesr-general-x4v3.onnx?download=true" rel="noopener noreferrer" target="_blank">x4v3.onnx · 4,9 MB ↗</a>. <a href="https://huggingface.co/Heliosoph/realesrgan-onnx">Převod Heliosoph</a> z <a href="https://github.com/xinntao/Real-ESRGAN">Real-ESRGAN</a>. Má vlastní nastavení obrazu v RGB. Model počítá 4×. Ostatní velikosti vzniknou přepočtem. Model může domyslet detaily.</p>
+       <label>Výsledné zvětšení<select id="srScale"><option value="2">2×</option><option value="3">3×</option><option value="4" selected>4× · původní model</option><option value="5">5×</option><option value="6">6×</option><option value="7">7×</option><option value="8">8×</option><option value="16">16×</option><option value="24">24×</option><option value="32">32×</option><option value="mp">Podle Mpx · PNG</option><option value="fit">Maximum pro PNG</option></select></label>
+       <label id="mpBox" hidden>Cíl v Mpx · nejvýše 64<input id="srMP" type="number" step="any" min="0.001" max="64" inputmode="decimal" value="16"></label>
+       <div class="labbuttons"><button id="fitPng">Využít maximum PNG</button></div>
+       <small>Podle Mpx a maximum zachovají poměr stran do 64 Mpx, 16 384 px na straně a 32×. Na mobilu může dojít paměť dřív.</small>
+       <details id="srStudio"><summary>Obraz pro Real-ESRGAN</summary><div id="srTone"></div><button id="resetSR">Obnovit nastavení zvětšení</button></details>
        <p id="srEstimate" aria-live="polite"></p>
        <div class="labbuttons"><label class="pick">Vybrat ONNX<input id="srFile" type="file" accept=".onnx,application/octet-stream"></label>
        <button id="upscale" disabled>Zvětšit 4×</button><button id="srBest" disabled>Změřit výkon zvětšení</button><button id="forgetSR" hidden>Zapomenout volbu zvětšení</button></div><small id="srName"></small>
+       <details class="library" id="srLibrary"></details>
      </details>
      <details id="movie"><summary>Video se zvukem <svg><use href="#plus"/></svg></summary>
        <p>Zvol model nahoře. <span id="videoBackend"></span> Video se zpracuje po snímcích do velikosti vstupu modelu, nejvýš 512 px. Zachová se hlavní zvuková stopa, podle kodeku se může převést. Limit 5 minut a 256 MiB. Začni krátkým klipem a nech stránku otevřenou.</p>
        <div class="labbuttons"><label class="pick">Vybrat video<input id="clip" type="file" accept="video/*,.webm,.mov,.mp4"></label><button id="convert" disabled>Zpracovat video</button></div><small id="clipName"></small>
+     </details>
+     <details id="offline"><summary>Offline balíček · V1 <svg><use href="#plus"/></svg></summary>
+       <p>Uloží web, kameru a výpočetní knihovny pro použití bez připojení. Počítej s přibližně 100 MB. Modely ulož zvlášť do místní knihovny. Fotky ani videa se neukládají.</p>
+       <div class="labbuttons"><button id="prepareOffline">Připravit nebo aktualizovat</button><button id="removeOffline" hidden>Odstranit balíček</button></div>
+       <p id="offlineState" role="status"></p>
+       <small>Po stažení vyzkoušej novou kartu bez připojení. Web můžeš přidat na plochu. Po vydání nové verze balíček aktualizuj.</small>
      </details>
      <details id="sky"><summary>Astro · FITS a skládání <svg><use href="#plus"/></svg></summary>
        <p>Vyber 1 až 64 již zarovnaných 2D expozic stejné velikosti do 8 Mpx. Pro další modely se použije 8bitový náhled se zvýrazněnými stíny. Průměr bez úprav lze uložit jako nový FITS bez původních metadat.</p>

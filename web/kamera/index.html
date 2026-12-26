@@ -8,6 +8,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob:; media-src 'self' blob:; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/">
   <title>Živá kamera · Noční režim v AiChatu</title>
   <meta name="description" content="Vyzkoušej vlastní model TFLite, Zero-DCE nebo MIRNet na živé kameře. Model i snímky zpracuje prohlížeč na tvém zařízení.">
+  <link rel="manifest" href="../assets/vision.webmanifest">
   <link rel="icon" href="../assets/mark.svg">
   <link rel="stylesheet" href="../assets/live/camera.css">
   <link rel="stylesheet" href="../assets/theme.css">
@@ -146,6 +147,7 @@
      </div>
      <a class="support" href="#vlastni">Jaké modely fungují?</a>
     </div>
+    <details class="library" id="library"></details>
     <button id="remove" hidden>Uvolnit model</button>
    </div>
    <div id="studio">
@@ -159,6 +161,9 @@
      </select>
      <p id="colorHint" hidden>Jas Y počítáme z RGB obrazu prohlížeče. Přímá data senzoru tu nejsou k dispozici.</p>
      <div id="strengthSlot"></div>
+     <div id="toneSlot"></div>
+     <p>Expozice upraví jas výsledku v RGB. Čas závěrky se tím nemění.</p>
+     <small id="profileState"></small><button id="restore">Obnovit nastavení obrazu</button>
      <label class="toggle">Automatický kontrast<input type="checkbox" role="switch" id="contrast"></label>
      <p>Zvýrazní rozdíly v jasu. V šeru může zvýraznit i šum.</p>
      <label id="backendBox">Výpočet<select id="accelerator"><option value="wasm">CPU · výchozí</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option><option value="webnn">WebNN · experiment · záloha CPU</option></select></label>
@@ -221,7 +226,7 @@
   <details id="modely"><summary>Jak načíst model z úložiště</summary>
    <p><b>Zero-DCE</b> používá <a href="https://github.com/Li-Chongyi/Zero-DCE">Epoch99.pth z původního projektu</a>. Zvol <b>Originál .pth</b>, pak <b>Vybrat soubor</b> a v telefonu otevři Stažené soubory. Při automatickém načtení stačí jen spustit kameru. Druhou možností je ruční stažení převodu z Hugging Face. Předvolba ověří oba formáty a spustí stejný výpočet. Pro test celého grafu .tflite vyber Vlastní TFLite.</p>
    <p><b>MIRNet</b> vyžaduje <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0">fixed_shape.zip od autora převodu</a> (139 MB) nebo z něj rozbalený <b>mirnet_dr.tflite</b> (37,2 MB). Stránka může načíst přímo archiv. Zvol jej tlačítkem <b>Vybrat soubor</b> a počkej na ověření. Při prvním spuštění se načte i jedna verze LiteRT z tohoto webu, přibližně 11 MB před kompresí.</p>
-   <p>U předvoleb Zero-DCE a MIRNet se kontroluje SHA-256 uvedených verzí. Pro další soubory použij režim <b>Vlastní TFLite</b>. Po obnovení stránky vyber místní soubor znovu. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md">Technické podrobnosti a kontrolní součty ↗</a></p>
+   <p>U předvoleb Zero-DCE a MIRNet se kontroluje SHA-256 uvedených verzí. Pro další soubory použij režim <b>Vlastní TFLite</b>. Po obnovení stránky můžeš model načíst z místní knihovny. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md">Technické podrobnosti a kontrolní součty ↗</a></p>
   </details>
   <details id="vlastni"><summary>Jak vyzkoušet vlastní TFLite</summary>
    <p>Vyber <b>Vlastní TFLite</b> a otevři vlastní nebo důvěryhodný soubor <b>.tflite</b> do 128 MiB. Zkontroluj rozměry, barvy a rozsah hodnot podle exportu. Tlačítkem <b>Vyzkoušet na kresbě bez kamery</b> spustíš výpočet na stejném obrázku na všech zařízeních. Živý náhled zapneš zvlášť tlačítkem nad nastavením.</p>

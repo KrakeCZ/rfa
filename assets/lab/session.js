@@ -25,7 +25,7 @@ export function session(config,signal,report) {
       worker.onerror=()=>end(null,Error('Chyba výpočetního modulu.'))
       worker.onmessage=({data})=>{
         if(data.type==='note')return report(data.message)
-        if(data.type==='verified'){config.file=data.file;return}
+        if(data.type==='verified'){config.file=data.file;config.onVerified?.(data.file);return}
         if(data.error)return end(null,Object.assign(Error(data.error),{retry:data.retry}))
         end(data)
       }
@@ -36,7 +36,7 @@ export function session(config,signal,report) {
     signal.throwIfAborted()
     try {
       if(!ready){
-        worker=new Worker(onnx?'./assets/rt/astro-worker.js?v=lab5':'./assets/rt/camera-worker.js?v=lab4')
+        worker=new Worker(onnx?'./assets/rt/astro-worker.js?v=lab6':'./assets/rt/camera-worker.js?v=lab6')
         const msg=await ask({type:'init',kind:config.kind,edge:config.edge,file:config.file,
           options:{hash:config.hash,accelerator}})
         backend=msg.backend

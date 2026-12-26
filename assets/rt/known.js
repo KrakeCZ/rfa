@@ -1,0 +1,19 @@
+const names=new Map([
+ ['d9c3ab0ee808cbbe576aa3ea4c806b1e3117e47d807603bf03c0bb2f849667a6','DarkStar'],
+ ['c9e743b2df74a7be82336650233f903abb6a47e3a8d478668893f8e912b28a46','Denoise'],
+ ['21691f14cfa59fea9bd0c6c912830cc70e25cd410f3fb07660c4aab2fd6817a0','Nonstellar R2'],
+ ['27729fb769300849a858a169db767bacfe5a884f20e1ffdd5db7c69e750b0f5a','Stellar'],
+ ['710af1d2c85cc28f893a30e2b7da4d8ce97a7645580f9ef7bae44be21ec06df7','Satellite Removal'],
+ ['ef7a152f50e688f1b71faf99f73dc212089ff1dd6ad48cb59be67297f276a7ce','SuperRes']
+])
+export const SR='09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4'
+export function checkONNX(hash,sr){
+  if(sr){
+    if(hash!==SR)throw Error('Vyber přesný převod Real-ESRGAN x4v3 z odkazu.')
+    return 'Real-ESRGAN ×4'
+  }
+  if(hash==='57c42837ad47a4d19edc50f3c5a2012c8c583ecccf29d3df5c4ecf8e88237c20')
+    throw Error('Detektor stopy vrací jen skóre. Vyber obrazový model z tabulky.')
+  if(!names.has(hash))throw Error('Neznámý otisk ONNX. Použij některý ze šesti uvedených obrazových modelů.')
+  return names.get(hash)
+}

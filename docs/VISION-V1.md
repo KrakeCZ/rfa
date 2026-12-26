@@ -4,6 +4,24 @@
 
 ## 1. Stabilita a výkon
 
+### Modely v tomto prohlížeči
+
+1. Vyber režim a otevři soubor od autora. Otevři **Místní knihovna modelů → Uložit model**. U Zero-DCE lze přímo uložit ověřený originál. U Real-ESRGAN je knihovna v části zvětšení.
+2. Po návratu zvol stejný režim a **Načíst**. Zero-DCE před stažením zkontroluje uloženou kopii automaticky. Vlastní modely otevíráš ručně. Název souboru sám o sobě neurčuje architekturu.
+3. **Smazat kopii** odebere model z knihovny i pro ostatní režimy. Model v právě otevřené kartě může dál běžet. Uvolni jej nebo kartu zavři. Originál si ponech.
+
+[Knihovna](../assets/live/library.js) používá IndexedDB. Seznam čte jen metadata, při ukládání zapisuje data a metadata v jedné transakci. Shodný SHA-256 zabere jednu položku i při přejmenování. Před načtením se znovu ověří obsah a spustí se kontroly režimu. Otisk vlastního souboru nezaručuje jeho původ. Na sdíleném zařízení mohou kopie číst další uživatelé stejného profilu prohlížeče. Úložiště patří webovému původu, na GitHub Pages ho může sdílet více webů stejného vlastníka. Citlivé modely načítej jen do paměti nebo použij vlastní oddělený původ.
+
+[Ovládání obrazu](../assets/live/controls.js) si automaticky pamatuje sílu, jas, digitální expozici, kontrast, gama a volby normalizace v localStorage. U vlastních TFLite a Astro ONNX rozhoduje otisk. U pevně daných modelů rozhoduje režim. Fotky a video sdílejí nastavení, kamera a zvětšení mají samostatné hodnoty. **Obnovit nastavení obrazu** obnoví aktuální profil. Smazání dat webu odstraní profily, knihovnu i offline verzi. V soukromém okně nebo při nedostatku místa nemusí data přetrvat.
+
+### Offline balíček V1
+
+V [laboratoři](https://krakecz.github.io/rfa/#labTools) zvol **Offline balíček · V1 → Připravit nebo aktualizovat** a nech kartu otevřenou, dokud neuvidíš číslo verze. Přenos má zhruba 100 MB. Pro aktualizaci je potřeba místo i na druhou kopii. Vybrané modely ulož zvlášť. V režimu letadlo otevři stejnou adresu v novém panelu a spusť Fast Retinex nebo uložený model. Před cestou ověř i spuštění z plochy, protože prohlížeč může oddělit data instalované aplikace. **Odstranit balíček** ponechá modely v knihovně.
+
+[Sestavení](../scripts/build.py) připraví seznam cest a otisků. [Instalátor](../assets/lab/offline.js) přepne na novou verzi po kontrole všech souborů. [Service worker](../web/offline-worker.js) zkusí nejdřív síť a při výpadku použije lokální kopii. Po vydání nové verze aktualizuj balíček ručně. Součástí jsou statické ukázky, web i výpočetní knihovny. Fotky, videa ani váhy se do něj nepřidávají. Offline služba neobnovuje rozpracovaný výpočet.
+
+Přenosnou kopii webu vygeneruješ příkazem `python scripts/build.py --offline-zip`. Rozbal `AiChat-Vision-Lab-V1.zip` do samostatné složky a v ní spusť `python -m http.server 8080 --bind 127.0.0.1`. Otevři http://127.0.0.1:8080/ na stejném zařízení. Samotné otevření HTML ze souborového systému nestačí. Pro jiné zařízení použij HTTPS.
+
 ### Změř svůj model
 
 1. Vyber režim a případně model. Pro první pokus bez vah zvol Fast Retinex. U Zero-DCE se bez místního souboru stáhnou váhy od autora. Vlastní fotografii nepotřebuješ.
@@ -36,6 +54,8 @@ python -m playwright install chromium
 python tests/browser.py chromium
 ```
 
+[Pages](../.github/workflows/pages.yml) spouští přes `tests/camera.mjs` také `lab.mjs` a `controls.mjs`. Kontrolují limity Mpx, BigTIFF, FITS a tónové korekce. `performance.mjs` ověřuje volbu backendu, návrat na CPU, přerušení a ochranu displeje. [Matice prohlížečů](../.github/workflows/compatibility.yml) přes `tests/browser.py` spouští [knihovnu a profily](../tests/storage.py), dlaždice, [laboratoř](../tests/vision.py), vlastní TFLite a simulovanou kameru. V Chromiu na Linuxu navíc ověřuje offline start, chybnou aktualizaci, odstranění balíčku, zápis BigTIFF a video se zvukem. Matice běží samostatně vedle publikace Pages.
+
 Chromium vyžaduje FFmpeg i ffprobe v PATH. [Testy](../tests/vision.py) používají generované expozice, tón, malý klip a náhradu dialogu pro ukládání. Testují také skutečný export bajtů BigTIFF. Automatické testy bez vah nepokrývají přesnost trénovaných sítí. Skripty litert.py, mirnet.py, lowlight.py a webgpu.py vyžadují externí uživatelské soubory. Před vydáním pro konkrétní hardware ještě proveď test se skutečnými modely a fyzickou kamerou. WebKit na Linuxu ani emulace telefonu nenahrazují Safari na iOS.
 
 ## 2. Fotografie a video · návrh k ověření
@@ -56,5 +76,4 @@ Běžný [createWritable](https://developer.mozilla.org/en-US/docs/Web/API/FileS
 
 - Porovnání modelů provádět ze stejného původního vstupu. Propojit zoom a polohu výřezu. Vedle histogramu, přepalů a absolutní mapy rozdílů zobrazit velikost a barevný prostor. Při změně rozměrů uvést interpolaci. Odchylka od originálu sama neurčuje kvalitu. PSNR a SSIM používat s referenčním obrazem.
 - FITS zatím vyžaduje zarovnané expozice. Pro automatické zarovnání prověřit detekci hvězd, párování trojúhelníků podle [Astroalign](https://astroalign.quatrope.org/), odolný odhad transformace a masky neplatných okrajů. Testovat umělé hvězdné pole s posunem, rotací a vadnými pixely. Při nejisté shodě snímek vyřadit a uvést důvod. Vědecký průměr uchovat odděleně od AI úprav.
-- Offline PWA připravit jako volitelnou instalaci s verzovaným [CacheStorage](https://developer.mozilla.org/en-US/docs/Web/API/CacheStorage). Ukládat pouze vybrané části aplikace a runtime. Fotky, váhy ani rozpracované soubory automaticky neukládat. Testovat studený start v režimu letadlo, změnu verze, vyčerpání kvóty a úplné odstranění.
 - U snímků RTG či PET/CT ponechat originál a viditelné označení zpracované kopie. Zesvětlení a generované detaily nejsou podkladem pro diagnózu.

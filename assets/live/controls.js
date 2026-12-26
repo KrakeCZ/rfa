@@ -210,8 +210,43 @@ export function attachCamera(track) {
   }
 }
 const fields={inScale:255,inOffset:0,outScale:255,outOffset:0}
-export function setupTuning() {
-  slider($('strengthSlot'),'strength','Síla úpravy',{min:0,max:100,step:1},100,()=>{},' %')
+const toneFields={
+  brightness:['Jas',-100,100,1,0,' %'],
+  ev:['Expozice',-3,3,.1,0,' EV'],
+  gain:['Kontrast',0,200,1,100,' %'],
+  gamma:['Gama',.25,3,.05,1,'']
+}
+const strength=['Síla úpravy',0,100,1,100,' %']
+function toneSliders(slot,prefix,fields){
+  return Object.fromEntries(Object.entries(fields).map(([k,[label,min,max,step,v,unit]])=>
+    [k,slider($(slot),prefix+k,label,{min,max,step},v,()=>{},unit)]))
+}
+export function tone(prefix=''){
+  return Object.fromEntries(Object.keys(toneFields).map(k=>[k,Number($(prefix+k).value)]))
+}
+function readLocal(key){
+  try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}
+}
+function writeLocal(key,value){
+  try{localStorage.setItem(key,JSON.stringify(value));return true}catch{return false}
+}
+export function setupSR(){
+  const cfg={strength,...toneFields},key='rfa:sr:1'
+  const controls=toneSliders('srTone','sr-',cfg)
+  function restore(data){
+    for(const [k,v] of Object.entries(controls))v.set(data[k]??cfg[k][4])
+  }
+  restore(readLocal(key))
+  const read=()=>({strength:Number($('sr-strength').value),...tone('sr-')})
+  $('srTone').addEventListener('adjust',()=>writeLocal(key,read()))
+  $('resetSR').onclick=()=>{
+    restore({})
+    $('srTone').dispatchEvent(new CustomEvent('adjust',{bubbles:true}))
+  }
+  return ()=>({color:'rgb',strength:read().strength,tone:tone('sr-')})
+}
+export function setupTuning(){
+  const controls={...toneSliders('strengthSlot','',{strength}),...toneSliders('toneSlot','',toneFields)}
   const handles={}
   for(const [key,init] of Object.entries(fields)) {
     const input=key.startsWith('in'),scale=key.endsWith('Scale')
@@ -226,6 +261,47 @@ export function setupTuning() {
   }
   $('color').onchange=()=>{$('colorHint').hidden=$('color').value==='rgb'}
   if($('features'))diagnostics()
+  // Keep the still/video profile independent from camera preferences.
+  const scope=$('features')?'live':'files'
+  let key,defaults
+  const selections=['color','inRange','outRange','order']
+  const checks=['contrast','manualNorm']
+  function restore(data={}){
+    for(const [k,v] of Object.entries({...controls,...handles})){
+      const fallback=fields[k]??({strength,...toneFields})[k]?.[4]
+      v.set(Number.isFinite(data[k])?data[k]:fallback)
+    }
+    for(const id of selections){
+      const el=$(id)
+      el.value=[...el.options].some(o=>o.value===data[id])?data[id]:defaults[id]
+    }
+    for(const id of checks)$(id).checked=data[id]===true
+    $('manualNorm').onchange()
+    $('color').onchange()
+  }
+  function save(){
+    if(!key)return
+    const values={...tone(),strength:Number($('strength').value)}
+    for(const id of selections)values[id]=$(id).value
+    for(const id of checks)values[id]=$(id).checked
+    for(const id of Object.keys(fields))values[id]=Number($(id).value)
+    $('profileState').textContent=writeLocal(key,values)?'Nastavení modelu uloženo v prohlížeči.':'Nastavení platí jen do změny modelu.'
+  }
+  $('studio').addEventListener('adjust',save)
+  for(const id of [...checks,...selections])$(id).addEventListener('change',save)
+  $('resetNorm').addEventListener('click',save)
+  return {
+    select(kind,hash,spec){
+      const next=['custom','astro'].includes(kind)&&!hash?null:['rfa:adjust:1',scope,kind,hash||''].join(':')
+      if(key===next&&key!==null)return
+      key=next
+      defaults={color:'rgb',order:'rgb',inRange:spec?.input.range||'unit',outRange:spec?.output.range||'unit'}
+      const data=key?readLocal(key):{}
+      restore(data)
+      $('profileState').textContent=!key?'Nejdřív vyber model.':Object.keys(data).length?'Obnoveno nastavení tohoto modelu.':'Změny se ukládají pro tento model v prohlížeči.'
+    },
+    reset(){restore();save()}
+  }
 }
 export function resetNormalization() {
   $('manualNorm').checked=false
@@ -235,5 +311,5 @@ export function resetNormalization() {
 export function tuning(kind) {
   const manual=(kind==='custom'||kind==='mir')&&$('manualNorm').checked?
     Object.fromEntries(Object.keys(fields).map(k=>[k,Number($(k).value)])):null
-  return {color:$('color').value,strength:Number($('strength').value),contrast:$('contrast').checked,manual}
+  return {color:$('color').value,tone:tone(),strength:Number($('strength').value),contrast:$('contrast').checked,manual}
 }

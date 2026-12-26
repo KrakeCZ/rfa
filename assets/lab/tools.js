@@ -1,7 +1,9 @@
-import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=2'
-import {layout,render} from './large.js?v=1'
-import {canvas,ctx,tiled} from './tiles.js?v=3'
-import {session,labels} from './session.js?v=3'
+import {library} from '../live/library.js?v=1'
+import {setupSR} from '../live/controls.js?v=lab6'
+import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=3'
+import {layout,render} from './large.js?v=2'
+import {canvas,ctx,tiled} from './tiles.js?v=4'
+import {session,labels} from './session.js?v=4'
 
 const el=id=>document.getElementById(id)
 const dims=img=>[img.naturalWidth||img.width,img.naturalHeight||img.height]
@@ -26,7 +28,7 @@ function fits(files,signal,status) {
   })
 }
 
-export function tools({select,use,onPhoto,onDiscard,preview}) {
+export function tools({select,use,onPhoto,onDiscard,onZero,preview}) {
   let original,sample,input,result,url,controller,step=0
   function report(text,progress,error=false){
     el('labStatus').textContent=text
@@ -61,22 +63,44 @@ export function tools({select,use,onPhoto,onDiscard,preview}) {
       }
     }
     const data={version:'V1',date:new Date().toISOString(),model:c.kind,hash:c.hash,
-      width:c.w,height:c.h,scale:c.scale,tuning:c.frameTuning,device,...record}
+      width:c.w,height:c.h,scale:c.kind==='sr'?4:c.scale,tuning:c.frameTuning,device,...record}
     if(benchUrl)URL.revokeObjectURL(benchUrl)
     benchUrl=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
     Object.assign(el('exportBench'),{href:benchUrl,download:'vision-v1.json'})
     el('benchReport').hidden=false
     el('performanceBox').open=true
   }
+  const srTuning=setupSR()
+  let srFile
+  function selectSR(file){
+    srFile=file
+    el('srName').textContent=file?.name||''
+    el('srBest').disabled=!file
+    refreshSR()
+    clear()
+    describe()
+  }
+  const refreshSR=library(el('srLibrary'),()=>({kind:'sr',file:srFile}),selectSR)
+  refreshSR()
+  el('srFile').onchange=e=>{
+    const file=e.target.files[0]
+    e.target.value=''
+    if(file)selectSR(file)
+  }
+  el('upscale').onclick=()=>run('sr')
+  el('srTone').addEventListener('adjust',()=>describe())
   function settings(sr=false){
     const c=select()
     const choice=el('accelerator').value
     if(sr){
-      const scale=Number(el('srScale').value)
+      const value=el('srScale').value
+      const target=value==='fit'?'fit':value==='mp'?el('srMP').valueAsNumber:undefined
+      const scale=target===undefined?Number(value):4
       Object.assign(c,{kind:'sr',hash:undefined,w:128,h:128,edge:128,scale,
-        file:el('srFile').files[0],title:'Real-ESRGAN ×4'+(scale===4?'':' → ×'+scale),
-        tuning:{color:'rgb',strength:c.tuning.strength}})
+        target,file:srFile,title:'Real-ESRGAN ×4'+(target!==undefined?' → PNG dle rozměrů':scale===4?'':' → ×'+scale),
+        tuning:srTuning()})
     }
+    if(c.kind==='zero')c.onVerified=onZero
     c.measured=saved(profile(c))
     c.accelerator=choice==='auto'?(c.measured||'wasm'):choice
     return c
@@ -93,7 +117,13 @@ export function tools({select,use,onPhoto,onDiscard,preview}) {
         (canWrite?'Ověř volné místo. Bez náhledu a řetězení.':'Chybí přímý zápis. Zkus Chrome nebo Edge na počítači, případně menší výstup.')
     }catch(e){return e.message}
   }
-  for(const id of ['srScale','toDisk'])el(id).onchange=describe
+  el('srScale').onchange=()=>{
+    if(['fit','mp'].includes(el('srScale').value))el('toDisk').checked=false
+    describe()
+  }
+  el('srMP').oninput=describe
+  el('fitPng').onclick=()=>{el('srScale').value='fit';el('srScale').onchange()}
+  el('toDisk').onchange=describe
   function describe(){
     if(!input)return
     if(!el('delivery').hidden&&el('fileInfo').hidden){
@@ -117,7 +147,10 @@ export function tools({select,use,onPhoto,onDiscard,preview}) {
     el('bestInfo').textContent=config.title+' · '+(best?'uloženo '+labels[best]:'bez uloženého měření')
     el('forgetSR').hidden=!sr.measured
     el('srEstimate').textContent=labels[sr.accelerator]+' · '+estimate(sr)
-    el('upscale').textContent='Zvětšit '+el('srScale').value+'×'
+    el('mpBox').hidden=el('srScale').value!=='mp'
+    el('upscale').textContent=sr.target===undefined?'Zvětšit '+sr.scale+'×':'Zvětšit do PNG'
+    try{el('upscale').disabled=!sr.file||(plan(sr).disk&&!canWrite)}
+    catch{el('upscale').disabled=true}
     el('undoInput').hidden=!step
   }
   function clear(){
@@ -204,6 +237,8 @@ export function tools({select,use,onPhoto,onDiscard,preview}) {
       if(c.kind==='sr'&&c.file?.size>20*1024*1024)throw Error('Vyber ONNX do 20 MiB.')
       if(!['zero','fast'].includes(c.kind)&&!c.file)throw Error('Nejdřív vyber soubor pro '+c.title+'.')
       c.frameTuning={...c.tuning,contrast:task==='video'&&c.tuning.contrast}
+      // A full photo uses one global contrast pass after blending tiles.
+      if(task==='photo'&&c.tuning.contrast)delete c.frameTuning.tone
       if(measuring){
         const record=await benchmark(c,signal,status)
         signal.throwIfAborted()
@@ -246,7 +281,7 @@ export function tools({select,use,onPhoto,onDiscard,preview}) {
           status('Hotovo · BigTIFF uložen · '+l.width+' × '+l.height+' px · '+c.title+' · '+engine.backend,1)
           return
         }
-        const img=c.kind==='sr'&&c.scale!==4
+        const img=c.kind==='sr'&&(c.scale!==4||l.custom)
           ?await render(input,c,engine.process,progress,signal,l)
           :await tiled(input,c,engine.process,progress)
         signal.throwIfAborted()
@@ -291,12 +326,11 @@ export function tools({select,use,onPhoto,onDiscard,preview}) {
   el('undoInput').onclick=()=>change(original,true)
   el('discard').onclick=clear
   el('halt').onclick=()=>{cancel();report('Zpracování zastaveno.')}
-  for(const [id,label,button,task] of [['srFile','srName','upscale','sr'],['clip','clipName','convert','video'],['fits','fitsName','stack','fits']]){
+  for(const [id,label,button,task] of [['clip','clipName','convert','video'],['fits','fitsName','stack','fits']]){
     el(id).onchange=()=>{
       const files=el(id).files
       el(label).textContent=files.length>1?files.length+' souborů':files[0]?.name||''
       el(button).disabled=!files.length
-      if(task==='sr')el('srBest').disabled=!files.length
       clear()
     }
     el(button).onclick=()=>run(task)

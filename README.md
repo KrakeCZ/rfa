@@ -12,13 +12,17 @@ Prohlédni si, jak se na stejné kresbě liší **Zero-DCE 512**, **MIRNet** a b
 
 Testovací [kresba víčka](assets/target.svg) ukazuje změnu barev a kontrastu. Jasnější skvrna sama nepotvrzuje vlastní svit předmětu. Z obrazu nelze určit radioaktivitu ani dávku. K pokusu stačí obyčejné oranžové víčko, bílý papír a dvě různá osvětlení.
 
+## Místní modely a offline provoz
+
+V režimu vybraného modelu otevři **Místní knihovna modelů** a ulož si kopii v prohlížeči. Pro fotku a video se obnoví společné nastavení jasu, expozice, kontrastu a gama. Živá kamera má vlastní nastavení. Na [stránce laboratoře](https://krakecz.github.io/rfa/#labTools) můžeš připravit i **Offline balíček · V1**. [Návod, soukromí a sestavení přenosné verze](docs/VISION-V1.md).
+
 ## Fotografie a astro modely
 
 **[Vybrat fotku](https://krakecz.github.io/rfa/)** · [Tabulka modelů ke stažení](https://krakecz.github.io/rfa/#modely) · [Návod, testy a omezení](docs/WEB.md)
 
 Porovnej stejnou fotku v Zero-DCE, MIRNetu, Fast Retinexu a vlastním TFLite. Pro DPRNet 512 a Zero-DCE FP16 zvol Vlastní TFLite. V režimu Astro ONNX můžeš vyzkoušet šest ověřených obrazových sítí Cosmic Clarity. Vlastní fotografie začíná v režimu **Originální kvalita** s rozměry vstupu. **Rychlý náhled** má delší stranu do 512 px. Jeden přepínač **Výpočet** pod modely řídí náhled, fotografii, zvětšení i video. Pro měření a lékařské hodnocení zachovej původní data.
 
-**[AiChat Vision Lab V1](https://krakecz.github.io/rfa/#labTools)** umí celou fotku do 210 Mpx s překryvem dlaždic (PNG do 64 Mpx, větší výstup přímo do BigTIFF), řetězení modelů, Real-ESRGAN ×4 s volbou výstupu 2× až 32×, video s hlavní zvukovou stopou a průměrování zarovnaných FITS. V nastavení fotky a kamery můžeš kromě WebGPU zkusit experimentální WebNN. [Návod a limity](docs/WEB.md#celá-fotka-a-další-model)
+**[AiChat Vision Lab V1](https://krakecz.github.io/rfa/#labTools)** umí celou fotku do 210 Mpx s překryvem dlaždic (PNG do 64 Mpx, větší výstup přímo do BigTIFF), řetězení modelů, Real-ESRGAN ×4 s volbou výstupu 2× až 8×, 16×, 24×, 32× nebo podle Mpx, video s hlavní zvukovou stopou a průměrování zarovnaných FITS. V nastavení fotky a kamery můžeš kromě WebGPU zkusit experimentální WebNN. [Návod a limity](docs/WEB.md#celá-fotka-a-další-model)
 
 ## Vyzkoušej svůj model bez instalace
 
