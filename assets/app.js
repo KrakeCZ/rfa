@@ -1,9 +1,10 @@
 import './lab/offline.js?v=1'
-import {backendLabel} from './lab/session.js?v=4'
+import {backendLabel} from './lab/session.js?v=5'
 import {setupTuning,tuning,tone} from './live/controls.js?v=lab6'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
 import {readCustom} from './live/custom.js?v=studio1'
-import {readWeights} from './live/models.js?v=store1'
+import {resolution} from './live/resolution.js?v=1'
+import {readWeights,MIR} from './live/models.js?v=mir2'
 const $=q=>document.querySelector(q)
 const $$=q=>[...document.querySelectorAll(q)]
 const normal=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
@@ -18,8 +19,15 @@ let demo=true,mirReady=false,pending=null,mode='zero',seq=0,notice,timer,spec,ou
 let fullSize=false
 import {library} from './live/library.js?v=1'
 const profiles=setupTuning()
+resolution($('#quality'),'photo',128)
+$('#useMir').onclick=()=>{
+  if(spec?.hash!==MIR||lab.busy)return
+  files.mir=files.custom
+  show('mir')
+  $('#quality').focus()
+}
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=7'
+import {tools} from './lab/tools.js?v=8'
 const lab=tools({
   select(){
     const settings=tuning(mode)
@@ -156,6 +164,11 @@ function show(next,sample=false) {
   $('#customRanges').hidden=$('#customHint').hidden=mode!=='custom'
   $('#mirSize').hidden=$('#mirHint').hidden=mode!=='mir'
   $('#astroHint').hidden=mode!=='astro'
+  $('#useMir').hidden=mode!=='custom'||spec?.hash!==MIR
+  $('#modelShape').textContent=mode==='mir'?'':mode==='custom'?
+    (spec?'Pevný vstup TFLite · '+spec.input.w+' × '+spec.input.h+' px':'Rozměry vstupu zjistíme po načtení TFLite.'):
+    mode==='astro'?'Pevný vstup Astro ONNX · 256 × 256 px':
+    mode==='zero'?'Zero-DCE · vstup 512 × 512 px':'Fast Retinex · bez pevného vstupu modelu'
   $('#zeroInfo').hidden=mode!=='zero'||!!files.zero
   $('#modelFile').hidden=!files[mode]
   $('#chosen').textContent=files[mode]?.name||''
@@ -270,7 +283,7 @@ function run(retryFrom=null) {
   const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+
     backendLabel(retryFrom||accelerator,backend)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=lab6':'./assets/rt/camera-worker.js?v=lab6')
+    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=lab6':'./assets/rt/camera-worker.js?v=lab7')
     pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return

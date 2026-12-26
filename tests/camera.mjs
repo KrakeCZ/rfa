@@ -4,7 +4,7 @@ import './custom.mjs'
 import {readFileSync} from 'node:fs'
 import {strict as assert} from 'node:assert'
 import {createHash} from 'node:crypto'
-import {readWeights,resizeMirnet,modelType,ZERO_URL,MIR_URL} from '../assets/live/models.js'
+import {MIR_SIDES,readWeights,resizeMirnet,modelType,ZERO_URL,MIR_URL} from '../assets/live/models.js'
 
 const [, ,zeroFile,mirFile]=process.argv
 const read=path=>readFileSync(path)
@@ -66,6 +66,6 @@ if(zeroFile) {
 if(mirFile) {
   const {name,bytes}=await readWeights(new Blob([read(mirFile)]))
   assert.equal(name,'mir')
-  for(const n of [32,48,64,96,128,400])resizeMirnet(bytes.slice(0),n)
+  for(const n of MIR_SIDES)resizeMirnet(bytes.slice(0),n)
   console.log('All MIRNet tensor sizes verified')
 }

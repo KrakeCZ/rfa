@@ -135,7 +135,7 @@ async function init({kind,file,edge,options={}}) {
   } else if(kind==='custom') {
     runner=await customEngine(file,options)
   } else {
-    const api=await import('../live/models.js?v=store1')
+    const api=await import('../live/models.js?v=mir2')
     if(!file && kind==='zero') {
       note('Načítám Zero-DCE z knihovny nebo od autorů…')
       try {

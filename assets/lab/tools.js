@@ -1,9 +1,9 @@
 import {library} from '../live/library.js?v=1'
 import {setupSR} from '../live/controls.js?v=lab6'
-import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=3'
+import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=4'
 import {layout,render} from './large.js?v=2'
 import {canvas,ctx,tiled} from './tiles.js?v=4'
-import {session,labels} from './session.js?v=4'
+import {session,labels} from './session.js?v=5'
 
 const el=id=>document.getElementById(id)
 const dims=img=>[img.naturalWidth||img.width,img.naturalHeight||img.height]
@@ -140,7 +140,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview}) {
     const selection=auto?(best?'Podle měření · '+target:'Bez měření · CPU'):
       (target==='CPU'?'CPU':target+' se zálohou CPU')
     el('method').textContent=full?estimate(config):'PNG · rychlý náhled do 512 px'
-    el('videoBackend').textContent=config.title+' · '+target+'.'
+    el('videoBackend').textContent=config.title+' · '+target+' · nejvýše '+Math.min(config.w,512)+' × '+Math.min(config.h,512)+' px.'
     const sr=settings(true)
     el('backendInfo').textContent=el('labBackend').value?
       'Náhled · '+labels[settings().accelerator]+' · fotka a video · '+target+

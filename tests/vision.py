@@ -22,8 +22,20 @@ def vision(browser, url, video=False):
     p.wait_for_selector('#before[data-ready]')
     p.click('#fast')
     p.click('#performanceBox summary')
-    p.click('#findBest')
-    expect(p.locator('#benchRows tr')).to_have_count(3, timeout=150000)
+    # A busy runner can invalidate one series. Repeat only a rejected timing
+    # sample, still requiring a full valid result with all five measurements.
+    for attempt in range(2):
+        p.click('#findBest')
+        expect(p.locator('#benchRows tr')).to_have_count(3, timeout=150000)
+        print('Backend measurements', p.locator('#benchRows').inner_text(), flush=True)
+        if 'Kolísání času' not in p.locator('#benchRows').inner_text() or 'Vybráno' in p.inner_text('#labStatus'):
+            break
+        if not attempt:
+            p.reload()
+            p.wait_for_selector('#before[data-ready]')
+            p.click('#fast')
+            if not p.locator('#findBest').is_visible():
+                p.click('#performanceBox summary')
     expect(p.locator('#labStatus')).to_contain_text('Vybráno')
     assert p.input_value('#accelerator') == 'auto'
     with p.expect_download() as save:

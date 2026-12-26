@@ -1,7 +1,7 @@
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
 import {connect,cameras} from './devices.js?v=rear2'
 import {attachCamera,setupTuning,tuning} from './controls.js?v=lab6'
-import {readWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=store1'
+import {readWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=mir2'
 
 const $=q=>document.querySelector(q)
 const video=$('#video'), view=$('#view'), src=$('#original'), dst=$('#processed')
@@ -67,6 +67,8 @@ $('#report').onclick=()=>{
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
   download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
 }
+import {resolution,mirSizes} from './resolution.js?v=1'
+const mirResolution=resolution(select,'camera',64)
 const config={
   zero:{name:'Zero-DCE',url:ZERO_URL,model:'Zero-DCE · Epoch99.pth · 320 kB',
     desc:'Síť odhadne úpravu jasu na menším obrazu. Vypočtené křivky použije na stejný snímek ve vyšším rozlišení.',
@@ -75,13 +77,13 @@ const config={
   mir:{name:'MIRNet',url:MIR_URL,model:'MIRNet DR · 37,2 MB',
     desc:'Experimentální živý náhled. MIRNet zpracuje celý zmenšený snímek. I na výkonném telefonu může být pomalý.',
     info:'Stáhni fixed_shape.zip (139 MB) a vyber celý archiv nebo rozbalený mirnet_dr.tflite. Při prvním spuštění se načte i LiteRT (asi 11 MB).',
-    sizes:[[64,'64 × 64 px · doporučeno'],[32,'32 × 32 px · nejrychlejší'],[48,'48 × 48 px · rychle'],[96,'96 × 96 px · detail'],[128,'128 × 128 px · náročné'],[400,'400 × 400 px · velmi pomalé']]},
+    sizes:mirSizes},
   custom:{name:'Vlastní TFLite',sizes:[],model:'1 vstup a 1 výstup stejné velikosti · do 128 MiB',
     desc:'Vyber svůj model pro úpravu obrazu. Nejdřív ho můžeš zkusit na kresbě bez přístupu ke kameře.',
     info:'Používej jen vlastní nebo důvěryhodné soubory. Původ vlastního modelu web neověřuje.'},
   fast:{name:'Fast Retinex',sizes:[],desc:'Používá barevnou matici z AiChatu. Nevyžaduje žádný model. Zvýší kontrast a sytost, nejtmavší odstíny ale můžou zmizet.'}
 }
-const choices={zero:0,mir:64,fast:640}
+const choices={zero:0,mir:mirResolution.value,fast:640}
 const buffer=document.createElement('canvas'), small=document.createElement('canvas')
 const context=canvas=>canvas.getContext('2d',{alpha:false,willReadFrequently:true})
 const safeStop=s=>s?.getTracks().forEach(t=>t.stop())
@@ -181,6 +183,9 @@ function settings() {
   else $('#file').removeAttribute('accept')
   select.replaceChildren(...cfg.sizes.map(([n,s])=>new Option(s,String(n))))
   select.value=String(choices[mode])
+  mirResolution.show(mode==='mir')
+  $('#mirHelp').hidden=mode!=='mir'
+  $('#useMir').hidden=!custom||customSpec?.hash!==MIR
   if(mode!=='fast') {
     if(!custom)$('#downloadModel').href=cfg.url
     const label=mode==='zero'&&files.zero?.size===336156?'Zero-DCE · místní FP32 · 336 kB':cfg.model
@@ -663,7 +668,7 @@ function start(test=false,cpuRetry=false,benchmark=false) {
   if(mode==='custom')$('#modelInfo').textContent='Připravuji vlastní model…'
   displayState('loading','Příprava','Spouštím '+config[mode].name+'…')
   try {
-    s.worker=new Worker('../assets/rt/camera-worker.js?v=lab6')
+    s.worker=new Worker('../assets/rt/camera-worker.js?v=lab7')
     s.timeout=setTimeout(()=>fail('Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.'),90000)
     s.worker.onmessage=({data})=>{
       if(session!==s)return
@@ -751,6 +756,12 @@ async function openModel(file){
     const hint=!custom&&/\.tflite$/i.test(file.name)?' Pro jiný export zvol Vlastní TFLite.':''
     if(ticket===verification)stop(err.message+hint,true)
   }
+}
+$('#useMir').onclick=()=>{
+  if(customSpec?.hash!==MIR)return
+  files.mir=files.custom
+  change('mir')
+  select.focus()
 }
 $('#remove').onclick=()=>{
   files[mode]=null

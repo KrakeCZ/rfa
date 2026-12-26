@@ -73,6 +73,13 @@
      <option value="webgpu">WebGPU</option><option value="webnn">WebNN · experiment</option>
     </select>
    </div>
+   <div id="mirSize" hidden>
+    <label for="quality">MIRNet DR · velikost dlaždice</label>
+    <select id="quality"></select>
+    <small>Menší dlaždice šetří paměť. Celá fotka zachová rozměry originálu. Volba platí i pro náhled, video a měření.</small>
+   </div>
+   <small id="modelShape"></small>
+   <button id="useMir" hidden>Přepnout na MIRNet DR a vybrat rozlišení</button>
    <small id="backendInfo"></small>
    <div id="photoQuality" role="group" aria-label="Rozlišení fotografie">
     <button id="nativeSize" aria-pressed="false">Originální kvalita<span id="nativeDims"></span></button>
@@ -92,9 +99,6 @@
    <small id="mirHint" hidden>Vyber <b>mirnet_dr.tflite</b> nebo celý <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip">fixed_shape.zip · 139 MB</a> od Sayaka Paula. Při prvním výpočtu se načte i LiteRT.</small>
    <small id="customHint" hidden>Vyber důvěryhodný soubor .tflite do 128 MiB. Jeden obraz dovnitř a jeden stejné velikosti ven. <a href="#modely">Zdroje modelů</a></small>
    <small id="astroHint" hidden>Experiment pro fotografie. Vyber jeden ze <a href="#modely">šesti modelů Cosmic Clarity</a>. Vstup i výstup mají 256 × 256 px. Výpočet na CPU může chvíli trvat.</small>
-   <label id="mirSize" hidden>Velikost dlaždice MIRNetu
-    <select id="quality"><option value="64">64 × 64 · rychlý test</option><option value="96">96 × 96</option><option value="128" selected>128 × 128 · výchozí</option><option value="400">400 × 400 · náročné</option></select>
-   </label>
    <small id="photoLimit" hidden>Model může detaily přidat i potlačit. RTG a PET/CT patří k posouzení odborníkovi s původními daty.</small>
    <details class="library" id="library"></details>
    <details id="studio"><summary>Upravit obraz a model <svg><use href="#plus"/></svg></summary>

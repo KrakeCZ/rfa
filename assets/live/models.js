@@ -74,8 +74,9 @@ export async function readWeights(file) {
 // Adapt the *verified* MIRNet DR FlatBuffer in worker memory only. Only its
 // dimension vectors and five size constants change. No edits to learned weights.
 // Fields follow the TFLite schema (Model, SubGraph, Tensor, Buffer).
+export const MIR_SIDES=Object.freeze([32,48,64,96,128,160,192,256,320,384,400])
 export function resizeMirnet(buffer,side) {
-  if (![32,48,64,96,128,400].includes(side) || buffer.byteLength!==37236000)
+  if (!MIR_SIDES.includes(side) || buffer.byteLength!==37236000)
     throw Error('Neočekávaný rozměr MIRNetu.')
   if(side===400) return
   const view=new DataView(buffer)

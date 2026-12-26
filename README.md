@@ -14,6 +14,8 @@ Testovací [kresba víčka](assets/target.svg) ukazuje změnu barev a kontrastu.
 
 ## Místní modely a offline provoz
 
+**MIRNet DR** má v laboratoři i kameře 11 velikostí od 32 do 400 px. Rozměr dlaždice a rozměr výsledné fotografie jsou dvě různé volby. Fotka i video začínají na 128 px, kamera na 64 px. Obě volby se ukládají samostatně.
+
 V režimu vybraného modelu otevři **Místní knihovna modelů** a ulož si kopii v prohlížeči. Pro fotku a video se obnoví společné nastavení jasu, expozice, kontrastu a gama. Živá kamera má vlastní nastavení. Na [stránce laboratoře](https://krakecz.github.io/rfa/#labTools) můžeš připravit i **Offline balíček · V1**. [Návod, soukromí a sestavení přenosné verze](docs/VISION-V1.md).
 
 ## Fotografie a astro modely

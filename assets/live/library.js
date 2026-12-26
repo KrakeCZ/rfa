@@ -1,6 +1,6 @@
 // Keep large blobs out of list queries. One transaction updates both stores.
 // Re-opening a file still runs the original validation and worker checks.
-import {ZERO,LOCAL_FP32,MIR,downloadZero,readWeights} from './models.js?v=store1'
+import {ZERO,LOCAL_FP32,MIR,downloadZero,readWeights} from './models.js?v=mir2'
 import {SR,checkONNX} from '../rt/known.js?v=1'
 
 const dbName='rfa-vision-v1:'+new URL('../../',import.meta.url).pathname

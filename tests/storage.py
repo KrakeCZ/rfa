@@ -24,6 +24,29 @@ def storage(browser, url, graph, offline):
     def action(label):
         p.locator('#library').get_by_role('button', name=label, exact=True).click()
 
+    # Protect the complete list and the link from the visible controls to the export.
+    sizes = [32,48,64,96,128,160,192,256,320,384,400]
+    for path,button,default,side in [('', '#mirnet',128,192), ('kamera/','#mir',64,48)]:
+        p = page(path)
+        p.click(button)
+        expect(p.locator('#quality')).to_have_value(str(default))
+        assert p.locator('#quality option').evaluate_all('(xs)=>xs.map(o=>Number(o.value))') == sizes
+        expect(p.locator('.resolutionGrid button')).to_have_count(len(sizes))
+        p.locator('.resolutionGrid').get_by_text(str(side),exact=True).click()
+        expect(p.locator('#quality')).to_have_value(str(side))
+        assert p.evaluate('document.body.scrollWidth <= innerWidth')
+        if not path:
+            expect(p.locator('#videoBackend')).to_contain_text('192 × 192')
+        p.close()
+    for path,button,side in [('', '#mirnet',192), ('kamera/','#mir',48)]:
+        p = page(path)
+        p.click(button)
+        expect(p.locator('#quality')).to_have_value(str(side))
+        p.select_option('#quality','400')
+        expect(p.locator('.resolutionGrid [aria-pressed=true]')).to_have_text('400')
+        p.click('#custom')
+        expect(p.locator('.resolutionGrid')).to_be_hidden()
+        p.close()
     p = page()
     choose('sqrt.tflite', graph)
     action('Uložit model')
