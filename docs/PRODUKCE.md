@@ -25,6 +25,8 @@ Při porovnání cest souborů, identifikátorů ovládacích prvků a hodnot ro
 - MIRNet DR na CPU prošel pro všech 11 stran 32, 48, 64, 96, 128, 160, 192, 256, 320, 384 a 400 px. V kameře a na fotce má jedinou roletu. U jiných grafů TFLite platí rozměr určený souborem.
 - WebGPU přes softwarový adaptér SwiftShader. Zkouška MIRNet DR při 32 px, srovnání Zero-DCE a Fast Retinexu s CPU, srovnání Real-ESRGAN 128 → 512 px s CPU. U Real-ESRGAN byla průměrná absolutní odchylka RGB pod 0,001 z 255. Na vstupu 59 × 40 px prošly PNG při 3× až 7× a cíl 0,111 Mpx dal 404 × 274 px.
 - WebNN bez dostupného rozhraní a se simulovaným zamítnutím vytvoření kontextu pro NPU. Ověřen návrat na CPU. Úspěšný výpočet na hardwarové NPU zůstává neověřený.
+- Z 18 různých místních modelů dokončilo 13 náhled na kresbě přes CPU. Jeden překročil limit tenzoru, dva měly dynamické rozměry, jeden nevyhověl požadavku jediného obrazového vstupu a výstupu a jeden detektor vracel skóre. Jde o kontrolu proveditelnosti, kvalitu výstupu je třeba hodnotit zvlášť.
+- Fast Retinex se simulovanou velikostí displeje Pixel 7 dokončil 88 dlaždic po přechodu z nedostupného WebNN na CPU. Ověřený PNG měl 3000 × 4000 px včetně správných hodnot na hranách a ve spojích dlaždic.
 - Testy v CI používají syntetická data. Soukromé modely, fotografie a videa do repozitáře ani offline balíčku nepatří.
 
 ## Kontrola před širším nasazením

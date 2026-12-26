@@ -456,7 +456,11 @@ def exercise(browser, options, url, profile, zero=None):
             p.click('#report')
         report = json.loads(save.value.path().read_text(encoding='utf-8'))
         assert report['requestedBackend'] == 'webgpu' and report['engine']=='CPU · RGB'
-        assert report['fallbackReason']=='Akceleraci se nepodařilo spustit.'
+        # Firefox may reject the adapter before the routed import is hit.
+        reason = report['fallbackReason']
+        assert reason in ('Akceleraci se nepodařilo spustit.',
+                          'Rozhraní není dostupné ve výpočetním vlákně.'), reason
+        expect(p.locator('#backendStatus')).to_contain_text(reason.rstrip('.'))
         assert not p.evaluate('window.calls')
         p.select_option('#accelerator', 'wasm')
         p.click('#quick')
