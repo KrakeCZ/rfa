@@ -201,7 +201,7 @@ def exercise(browser, options, url, profile, zero=None):
         assert p.eval_on_selector('#processed', 'c=>c.toDataURL()') == pixels
         with p.expect_download() as save:
             p.click('#report')
-        bench = json.loads(save.value.path().read_text())
+        bench = json.loads(save.value.path().read_text(encoding='utf-8'))
         assert bench['benchmark'] and bench['camera'] is None and bench['previewFps'] is None
         assert bench['source'] == 'pred.png' and bench['preview'] == [512, 384]
         assert len(bench['samplesMs']) == 5
@@ -285,7 +285,7 @@ def exercise(browser, options, url, profile, zero=None):
         }""")
         with p.expect_download() as save:
             p.click('#report')
-        report = json.loads(save.value.path().read_text())
+        report = json.loads(save.value.path().read_text(encoding='utf-8'))
         assert 'never-export' not in str(report)
         assert report['settings']['color'] == 'gray'
         assert report['camera']['crop'] == 1.05
@@ -370,7 +370,7 @@ def exercise(browser, options, url, profile, zero=None):
         expect(p.locator('#backendStatus')).to_contain_text('CPU')
         with p.expect_download() as save:
             p.click('#report')
-        report = json.loads(save.value.path().read_text())
+        report = json.loads(save.value.path().read_text(encoding='utf-8'))
         assert report['requestedBackend'] == 'webgpu' and report['engine']=='CPU · RGB'
         assert not p.evaluate('window.calls')
         p.select_option('#accelerator', 'wasm')
@@ -393,7 +393,7 @@ def exercise(browser, options, url, profile, zero=None):
         assert all(m=='GET' and host==urlsplit(url).netloc for m,host in requests), set(requests)
         print(profile, 'PASS', len(requests), 'local GET requests', flush=True)
     except Exception:
-        print(profile, p.inner_text('#message'), p.inner_text('#modelInfo'), errors)
+        print(profile, ascii((p.inner_text('#message'), p.inner_text('#modelInfo'), errors)))
         raise
     finally:
         ctx.close()
