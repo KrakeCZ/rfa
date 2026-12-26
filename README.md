@@ -1,4 +1,6 @@
-# AiChat · Noční režim
+# AiChat Vision Lab V1 · Noční režim
+
+[Měření výkonu, diagnostika a další etapy](docs/VISION-V1.md)
 
 **[Spustit živou kameru](https://krakecz.github.io/rfa/kamera/)** · [Návod ke kameře](docs/KAMERA.md) · **[Otevřít interaktivní ukázku](https://krakecz.github.io/rfa/)** · [Návod pro Android](docs/ANDROID.md) · [Mapa 19 souborů](docs/SOUBORY.md) · [Integrace](docs/INTEGRACE.md) · [6 promptů pro AI](docs/PROMPTY.md)
 

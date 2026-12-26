@@ -1,4 +1,6 @@
-# Jak funguje ukázka na webu
+# AiChat Vision Lab V1
+
+[Výkon, metodika a plán dalších etap](VISION-V1.md)
 
 Tato stránka popisuje fotografie, FITS a uložená videa. Pro živý obraz otevři [kameru](https://krakecz.github.io/rfa/kamera/) a [její dokumentaci](KAMERA.md).
 

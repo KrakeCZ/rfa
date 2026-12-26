@@ -34,6 +34,7 @@ jobs:
           node --check assets/live/models.js
           node --check assets/rt/camera-worker.js
           node tests/camera.mjs
+          node tests/performance.mjs
           test -f _site/kamera/index.html
           test -f _site/assets/rt/litert_wasm_internal.wasm
       - name: Připravit web pro GitHub Pages

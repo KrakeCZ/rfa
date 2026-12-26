@@ -1,0 +1,88 @@
+"""Local integration fixtures for Vision Lab V1. No network or trained weights."""
+import json
+import struct
+import subprocess
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from playwright.sync_api import expect
+
+
+def exposure(value):
+    keys = dict(SIMPLE='T', BITPIX=16, NAXIS=2, NAXIS1=2, NAXIS2=2)
+    cards = ''.join(f'{key:<8}= {val:>20}'.ljust(80) for key, val in keys.items())
+    data = (cards+'END').ljust(2880).encode() + struct.pack('>hhhh', value, 2, 3, 4)
+    return dict(name=f'{value}.fits', mimeType='application/fits', buffer=data.ljust(5760, b'\0'))
+
+
+def vision(browser, url, video=False):
+    p = browser.new_page(viewport={'width': 390, 'height': 820})
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.goto(url)
+    p.wait_for_selector('#before[data-ready]')
+    p.click('#fast')
+    p.click('#performanceBox summary')
+    p.click('#findBest')
+    expect(p.locator('#benchRows tr')).to_have_count(3, timeout=150000)
+    expect(p.locator('#labStatus')).to_contain_text('Vybráno')
+    assert p.input_value('#labBackend') == 'auto'
+    with p.expect_download() as save:
+        p.click('#exportBench')
+    data = json.loads(save.value.path().read_bytes())
+    assert data['model'] == 'fast' and data['winner'] in ('wasm', 'webgpu', 'webnn')
+    assert len(data['rows'][0]['samples']) == 5
+    assert p.evaluate('document.body.scrollWidth<=innerWidth')
+    p.reload()
+    p.wait_for_selector('#before[data-ready]')
+    p.click('#fast')
+    expect(p.locator('#bestInfo')).to_contain_text('uloženo')
+    p.click('#performanceBox summary')
+    p.click('#forgetBest')
+    expect(p.locator('#bestInfo')).to_contain_text('bez uloženého')
+    p.evaluate("()=>{document.querySelector('#whole').click();document.querySelector('#halt').click()}")
+    expect(p.locator('#labStatus')).to_contain_text('zastaveno')
+    p.click('#sky summary')
+    p.set_input_files('#fits', [exposure(4), exposure(8)])
+    p.click('#stack')
+    expect(p.locator('#labStatus')).to_contain_text('počet expozic 2')
+    with p.expect_download() as save:
+        p.click('#labDownload')
+    assert struct.unpack_from('>d', save.value.path().read_bytes(), 2880)[0] == 6
+    assert not errors, errors
+    p.close()
+    print('Benchmark, persistence, JSON, cancellation and FITS OK', flush=True)
+    if not video:
+        return
+    p = browser.new_page()
+    p.add_init_script("""window.showSaveFilePicker=async()=>({createWritable:async()=>({
+      write:async bytes=>window.parts.push(bytes),
+      close:async()=>{window.saved=new Blob(window.parts)},
+      abort:async()=>{window.parts=[]}
+    })});window.parts=[]""")
+    p.goto(url)
+    p.wait_for_selector('#before[data-ready]')
+    p.click('#fast')
+    p.check('#toDisk')
+    p.click('#whole')
+    expect(p.locator('#labStatus')).to_contain_text('BigTIFF uložen')
+    assert p.evaluate("""async()=>{const v=new DataView(await window.saved.arrayBuffer())
+      return v.getUint16(2,true)===43 && v.getUint32(36,true)===512 &&
+        v.getUint32(56,true)===384 && v.byteLength===288+2*384*384*3}""")
+    with TemporaryDirectory() as d:
+        clip = Path(d)/'tone.webm'
+        subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size=128x96:rate=10',
+                        '-f','lavfi','-i','sine=frequency=440','-t','1','-c:v','libvpx','-c:a','libopus',str(clip)],check=True)
+        p.click('#movie summary')
+        p.set_input_files('#clip', str(clip))
+        p.click('#convert')
+        expect(p.locator('#labStatus')).to_contain_text('se zvukem',timeout=30000)
+        with p.expect_download() as save:
+            p.click('#labDownload')
+        output = str(save.value.path())
+        audio = subprocess.check_output(['ffmpeg','-loglevel','error','-i',output,'-vn','-f','s16le','-'])
+        assert len(audio)>80000 and any(audio)
+        frames = subprocess.check_output(['ffprobe','-v','error','-count_frames','-select_streams','v:0',
+            '-show_entries','stream=nb_read_frames','-of','csv=p=0',output])
+        assert int(frames)==10
+    p.close()
+    print('BigTIFF writer and WebM with 10 frames and audio OK',flush=True)

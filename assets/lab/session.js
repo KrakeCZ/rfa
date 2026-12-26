@@ -8,7 +8,7 @@ export function session(config,signal,report) {
     signal.throwIfAborted()
     return new Promise((resolve,reject)=>{
       const abort=()=>end(null,signal.reason)
-      const timer=setTimeout(()=>end(null,Error('Výpočet trval příliš dlouho.')),180000)
+      const timer=setTimeout(()=>end(null,Error('Výpočet trval příliš dlouho.')),config.strict?45000:180000)
       function end(data,error){
         clearTimeout(timer)
         signal.removeEventListener('abort',abort)
@@ -34,13 +34,15 @@ export function session(config,signal,report) {
         const msg=await ask({type:'init',kind:config.kind,edge:config.edge,file:config.file,
           options:{hash:config.hash,accelerator}})
         backend=msg.backend
+        if(config.strict&&accelerator!=='wasm'&&!(accelerator==='webgpu'?/GPU/:/WebNN/).test(backend))
+          throw Error('Pouze CPU')
         if(config.accelerator!=='wasm'&&!/GPU|WebNN/.test(backend))backend+=' · záloha CPU'
         ready=true
       }
       return await ask({type:'frame',rgba,w,h,edge:config.edge,number:1,tuning:config.frameTuning})
     }catch(e){
       close()
-      if(accelerator==='wasm'||signal.aborted)throw e
+      if(config.strict||accelerator==='wasm'||signal.aborted)throw e
       accelerator='wasm'
       report('Akcelerace selhala. Opakuji výpočet na CPU…')
       return process(rgba,w,h)

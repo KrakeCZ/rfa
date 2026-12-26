@@ -142,6 +142,14 @@ def exercise(browser, options, url, profile, zero=None):
                                      'buffer': sqrt_graph()})
     p.click('#run')
     expect(p.locator('#status')).to_contain_text('Hotovo', timeout=20000)
+    if profile == 'desktop' and browser.browser_type.name == 'chromium':
+        p.click('#performanceBox summary')
+        p.click('#findBest')
+        expect(p.locator('#benchRows tr')).to_have_count(3,timeout=150000)
+        expect(p.locator('#benchTitle')).to_contain_text('96 × 64')
+        expect(p.locator('#labStatus')).to_contain_text('Vybráno')
+        p.click('#forgetBest')
+        p.click('#performanceBox summary')
     same = 'document.querySelector("#before").toDataURL()===document.querySelector("#after").toDataURL()'
     assert not p.evaluate(same)
     p.click('#studio summary')
@@ -460,6 +468,8 @@ def main():
                 kw['executable_path'] = os.environ['BROWSER_PATH']
             browser = engine.launch(**kw)
             print(name, browser.version, sys.platform, flush=True)
+            from vision import vision
+            vision(browser, url, name == 'chromium')
             exercise(browser, {}, url, 'desktop', os.environ.get('LOCAL_ZERO'))
             mobile = {'chromium':'Pixel 7','webkit':'iPhone 15'}.get(name)
             if mobile:

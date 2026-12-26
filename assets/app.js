@@ -11,17 +11,17 @@ const context=canvas=>canvas.getContext('2d',{willReadFrequently:true})
 const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h})
 const modes={zero:'Zero-DCE',mir:'MIRNet',fast:'Fast Retinex',custom:'TFLite',astro:'Astro ONNX'}
 const buttons={zero:'zero',mir:'mirnet',fast:'fast',custom:'custom',astro:'astro'}
-const files={}
+const files={},astroHashes=new WeakMap()
 let demo=true,mirReady=false,pending=null,mode='zero',seq=0,notice,timer,spec,output,token=0
 setupTuning()
-import {tools} from './lab/tools.js?v=3'
+import {tools} from './lab/tools.js?v=4'
 const lab=tools({
   select(){
     const settings=tuning(mode)
     if(mode==='custom')settings.ranges={inRange:$('#inRange').value,outRange:$('#outRange').value,order:$('#order').value}
     const edge=mode==='mir'?Number($('#quality').value):mode==='astro'?256:512
     const size=mode==='custom'&&spec?spec.input:{w:edge,h:edge}
-    return {kind:mode,file:files[mode],hash:spec?.hash,w:size.w,h:size.h,edge,scale:1,
+    return {kind:mode,file:files[mode],hash:mode==="custom"?spec?.hash:astroHashes.get(files[mode]),w:size.w,h:size.h,edge,scale:1,
       accelerator:$('#accelerator').value,tuning:settings,title:modes[mode]}
   },
   use(img,sample){seq++;drawInput(img,sample,true)},
@@ -274,6 +274,8 @@ $('#localModel').onchange=async e=>{
     if(mode==='custom')details=(await readCustom(file)).spec
     else if(mode==='astro') {
       if(file.size>20*1024*1024)throw Error('Vyber model z tabulky do 20 MiB.')
+      const digest=await crypto.subtle.digest("SHA-256",await file.arrayBuffer())
+      astroHashes.set(file,Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join(""))
     } else if((await readWeights(file)).name!==mode)throw Error('Soubor patří do jiné předvolby. Zkontroluj tabulku modelů.')
     if(ticket!==token)return
     if(details) {
