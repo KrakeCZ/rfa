@@ -22,7 +22,7 @@ Testy s virtuálním zdrojem ověřují zpracování obrazu a reakce rozhraní. 
 2. Rozbal **Co umí tento prohlížeč?** a zkontroluj rozsahy. Při výběru jiného objektivu se mohou změnit. Vyzkoušej obě orientace telefonu a zkontroluj, že vlevo i vpravo je stejný okamžik.
 3. Vyzkoušej zoom a dostupnou korekci EV. Zkontroluj, které změny kamera potvrdila. Pro předvídatelný test zkus nehybnou barevnou krabičku a papír při tlumeném osvětlení. Zvětšení výřezem pomůže prohlédnout detail, zesvětlení může také zvýraznit šum.
 4. U [Zero-DCE](https://krakecz.github.io/rfa/kamera/?mode=zero) nastav pevně 64 px. Při porovnávání telefonů zachovej stejné světlo, stejný režim barev, náhled a model. Po alespoň 30 snímcích ulož JSON. Pro vlastní model začni vždy stejnou kresbou.
-5. U [MIRNetu](https://krakecz.github.io/rfa/kamera/?mode=mir) porovnej 32, 48 a 64 px. U vlastního TFLite nebo MIRNetu zkus CPU a potom WebGPU. Ověř `engine` v JSON. Pokud skončily oba testy na CPU, nevypovídají o rozdílu mezi CPU a GPU.
+5. U [MIRNetu](https://krakecz.github.io/rfa/kamera/?mode=mir) porovnej 32, 48 a 64 px. Pro každý filtr můžeš zkusit CPU a potom WebGPU. Ověř `engine` v JSON. Pokud skončily oba testy na CPU, nevypovídají o rozdílu mezi CPU a GPU.
 6. Zmrazení, vypnutí i přepnutí do jiné karty má ukončit stopu kamery. Při návratu ověř, že se kamera nezapnula sama.
 
 Pokud výsledek sdílíš, uveď systém, prohlížeč, verzi a přední či zadní kameru. Export JSON si před sdílením prohlédni. Obsahuje nastavení a otisk modelu. Snímky ani samotný model nepotřebujeme.
@@ -80,6 +80,16 @@ python tests/browser.py chromium
 ```
 
 Proměnná prostředí `LOCAL_ZERO` může obsahovat absolutní cestu k [ověřenému souboru](KAMERA.md) mimo repozitář. V tom případě se přidá test předvolby Zero-DCE. Pro již nainstalovaný Chrome nebo Edge jsou argumenty `chrome` a `msedge`.
+
+### Volitelný test WebGPU
+
+[Porovnání výpočtů](../tests/webgpu.py) vyžaduje místní ověřený soubor Zero-DCE. Test na Chromium 141 s adaptérem SwiftShader na Linuxu porovnal každý kanál na čtyřech syntetických vstupech včetně změny orientace, lichých rozměrů a opětovné změny velikosti. Maximální odchylka na stupnici 0–255 byla 1 u Zero-DCE a 0 u Fast Retinexu. Pro test s dostupným systémovým adaptérem vynech poslední argument.
+
+```sh
+python tests/webgpu.py /cesta/zerodce_512.tflite --swiftshader
+```
+
+Při místním testu na virtuální kameře dokončily výpočet přes WebGPU všechny čtyři režimy. U fotografií prošly Zero-DCE, Fast Retinex, MIRNet i vlastní TFLite. Astro ONNX s modelem Denoise při tomto testu překročilo 90 sekund a výpočet dokončila záloha na CPU. Výkon telefonu ověř přímo v jeho prohlížeči podle [návodu](KAMERA.md#jak-ověřit-webgpu).
 
 ## Technické zdroje
 

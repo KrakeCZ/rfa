@@ -28,7 +28,7 @@ function split() {
 }
 divider.addEventListener('input',split)
 function working(busy) {
-  $('#run').hidden=busy||mode==='fast'||(mode!=='zero'&&!files[mode])
+  $('#run').hidden=busy||(mode==='fast'?!!output:mode!=='zero'&&!files[mode])
   $('#cancel').hidden=!busy
   $('#manual').hidden=busy||mode==='fast'
   $('#progress').hidden=!busy
@@ -52,8 +52,8 @@ function blend() {
   c.globalAlpha=1
 }
 function clear() {
-  stop()
   output=null
+  stop()
   $('#right').textContent='Bez úpravy'
   $('#savePhoto').hidden=true
   blend()
@@ -65,7 +65,7 @@ function finish(img,text,label=modes[mode]) {
   statusLine.textContent=text
   blend()
 }
-function fast() {
+function fast(fallback=false) {
   const data=context(source).getImageData(0,0,source.width,source.height)
   const p=data.data,settings=tuning(mode)
   const original=beforeModel(p,settings)
@@ -76,7 +76,7 @@ function fast() {
   afterModel(p,original,settings)
   const img=canvas(data.width,data.height)
   context(img).putImageData(data,0,0)
-  finish(img,'Barevná matice z AiChatu. Nejtmavší odstíny mohou zmizet.')
+  finish(img,(fallback?'Záloha CPU':'CPU')+' · Barevná matice z AiChatu. Nejtmavší odstíny mohou zmizet.')
 }
 function show(next,sample=false) {
   if(next!==mode)resetNormalization()
@@ -84,7 +84,7 @@ function show(next,sample=false) {
   clear()
   for(const [key,id] of Object.entries(buttons))$('#'+id).setAttribute('aria-pressed',mode===key)
   const lite=mode==='mir'||mode==='custom'
-  $('#backendBox').hidden=$('#manualBox').hidden=!lite
+  $('#manualBox').hidden=!lite
   $('#customRanges').hidden=$('#customHint').hidden=mode!=='custom'
   $('#mirSize').hidden=$('#mirHint').hidden=mode!=='mir'
   $('#astroHint').hidden=mode!=='astro'
@@ -96,7 +96,7 @@ function show(next,sample=false) {
   $('#localModel').accept=({zero:'.pth,.tflite',mir:'.zip,.tflite',custom:'.tflite',astro:'.onnx'})[mode]+',application/octet-stream'
   $('#run').textContent=mode==='zero'&&!files.zero?'Načíst model a spustit':'Spustit výpočet'
   const t=tuning(mode)
-  if(mode==='fast')return fast()
+  if(mode==='fast')return $('#accelerator').value==='webgpu'?run():fast()
   if(sample&&demo&&!t.manual&&t.color==='rgb'&&!t.contrast) {
     if(mode==='mir'&&mirReady)return finish($('#mirResult'),'Předpočítaná ukázka MIRNetu při 400 × 400 px. Vlastní výpočet spustíš po výběru souboru.')
     if(mode==='zero')return finish($('#enhanced'),'Předpočítaná ukázka na testovací kresbě. Posuň dělicí čáru.')
@@ -158,13 +158,13 @@ $('#photo').onchange=async e=>{
 $('#reset').onclick=startDemo
 function hashMode(){return Object.keys(buttons).find(k=>buttons[k]===location.hash.slice(1))}
 for(const [key,id] of Object.entries(buttons))$('#'+id).onclick=()=>{if(mode!==key)show(key,true)}
-$('#cancel').onclick=()=>{show(mode);notify('Výpočet zastaven.')}
+$('#cancel').onclick=()=>{clear();statusLine.textContent='Výpočet zastaven.'}
 function run(cpuRetry=false) {
   clear()
   working(true)
   const ticket=token
   const settings=tuning(mode)
-  const gpu=!cpuRetry&&(mode==='mir'||mode==='custom')&&$('#accelerator').value==='webgpu'
+  const gpu=!cpuRetry&&$('#accelerator').value==='webgpu'
   const isZero=mode==='zero'
   const astro=mode==='astro'
   const edge=mode==='mir'?Number($('#quality').value):astro?256:512
@@ -174,27 +174,27 @@ function run(cpuRetry=false) {
   let rgba,original
   function fail(text,retry=false) {
     if(ticket!==token)return
-    if(retry&&gpu)return run(true)
+    if(retry&&gpu)return mode==='fast'?fast(true):run(true)
     stop()
     statusLine.textContent=text
   }
   statusLine.textContent=cpuRetry?'WebGPU selhalo. Zkouším CPU…':'Načítám a ověřuji model…'
-  timer=setTimeout(()=>fail('Výpočet trvá příliš dlouho. Zkus menší model nebo rozlišení.'),180000)
+  timer=setTimeout(()=>fail('Výpočet trvá příliš dlouho. Zkus menší model nebo rozlišení.',true),gpu?90000:180000)
   let backend='',title=modes[mode]
   const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+backend+
     (cpuRetry||gpu&&!backend.includes('GPU')?' · záloha CPU':'')+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=new Worker(isZero?'./assets/zero-worker.js?v=photo2':astro?'./assets/rt/astro-worker.js?v=photo1':'./assets/rt/camera-worker.js?v=bench1')
+    pending=new Worker(isZero?'./assets/zero-worker.js?v=gpu1':astro?'./assets/rt/astro-worker.js?v=gpu1':'./assets/rt/camera-worker.js?v=gpu1')
     pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return
       try {
-        if(data.error)return fail(data.error,true)
+        if(data.error)return fail(data.error,data.retry!==false)
         if(data.progress) {
           $('#progress').value=data.progress
           statusLine.textContent='Počítám Zero-DCE…'
         } else if(data.result) {
-          backend='WASM SIMD'
+          backend=data.backend||'WASM SIMD'
           c.putImageData(new ImageData(data.result,512,512),0,0)
           const out=canvas(source.width,source.height)
           const crop=c.getImageData(x,y,out.width,out.height)
@@ -229,13 +229,13 @@ function run(cpuRetry=false) {
       c.fillRect(0,0,512,512)
       c.putImageData(input,x,y)
       rgba=c.getImageData(0,0,512,512).data
-      pending.postMessage({rgba,weights:files.zero},[rgba.buffer])
+      pending.postMessage({rgba,weights:files.zero,gpu},[rgba.buffer])
     } else {
       pending.postMessage({type:'init',kind:mode,edge,file:files[mode],options:{accelerator:gpu?'webgpu':'wasm',hash:spec?.hash}})
     }
-  } catch {fail('Výpočet se nepodařilo spustit. Zkus jiný model.')}
+  } catch {fail('Výpočet se nepodařilo spustit. Zkus jiný model.',true)}
 }
-$('#run').onclick=()=>run()
+$('#run').onclick=()=>mode==='fast'&&$('#accelerator').value==='wasm'?fast():run()
 $('#localModel').onchange=async e=>{
   const file=e.target.files[0]
   e.target.value=''
@@ -392,4 +392,4 @@ document.addEventListener('click',e=>{
   copy('Jsi můj průvodce kódem pro Android. Přečti '+gh+row.dataset.path+'#L'+row.dataset.lines.replace('-','-L')+
     ' a související soubory v https://github.com/KrakeCZ/rfa/blob/main/docs/SOUBORY.md . Vysvětli mi česky po krocích, co vstupuje dovnitř, co jde ven a co se stane při chybě. Uveď skutečná jména funkcí a řádky. Odděl pozorované chování od návrhů. Nakonec navrhni nejmenší test v izolaci. Pokud zdroje nemůžeš načíst, vyžádej si jejich obsah. Nic neměň.')
 })
-window.addEventListener('pagehide',()=>{if(!$('#cancel').hidden){stop();show(mode)}})
+window.addEventListener('pagehide',()=>{if(!$('#cancel').hidden){clear();statusLine.textContent='Výpočet zastaven.'}})

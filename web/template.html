@@ -89,8 +89,9 @@
      <div id="strengthSlot"></div>
      <label class="toggle">Automatický kontrast<input type="checkbox" role="switch" id="contrast"></label>
      <p>Zvýrazní rozdíly v jasu. V šeru může zvýraznit i šum.</p>
-     <label id="backendBox" hidden>Výpočet LiteRT<select id="accelerator"><option value="wasm">CPU · WebAssembly</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option></select></label>
+     <label id="backendBox">Výpočet<select id="accelerator"><option value="wasm">CPU · výchozí</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option></select></label>
 
+     <p>WebGPU je volitelné pro všech pět režimů. U Astro ONNX se při první volbě může stáhnout až 29 MB navíc. Způsob výpočtu se zobrazí u výsledku.</p>
     <div id="customRanges" hidden>
      <p>Rozsahy nastav podle trénování modelu.</p>
        <div class="ranges">

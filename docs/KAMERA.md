@@ -6,7 +6,9 @@
 
 ## Zkouška v šeru
 
-[Rychlý test v šeru](https://krakecz.github.io/rfa/kamera/?profile=lowlight) nastaví Zero-DCE 64 px, náhled 360 px, RGB, sílu 100 % a vypne automatický kontrast. Použije už vybraný ověřený model Zero-DCE nebo při spuštění stáhne původní váhy. Tlačítko **Přímý obraz** zobrazí video z prohlížeče bez digitálního výřezu stránky. Výpočet pokračuje na pozadí. Přes **Porovnat** se vrátíš k oběma verzím stejného snímku. Web žádný obraz do videohovoru neposílá.
+[Rychlý test v šeru](https://krakecz.github.io/rfa/kamera/?profile=lowlight) nastaví Zero-DCE 64 px, náhled 360 px, RGB, sílu 100 % a vypne automatický kontrast. Použije už vybraný ověřený model Zero-DCE nebo při spuštění stáhne původní váhy. **Vypnout šero** vrátí výpočet a náhled z 64 a 360 px na automatiku. Funguje i za chodu bez opětovného otevření kamery. Vlastní barvy, sílu a zvolený procesor zachová. Pokud jsi změnil nastavení nebo vybral 64 px ručně, tlačítko se jmenuje **Vypnout 64 px**. Jinou velikost náhledu než 360 px ponechá beze změny. Po vypnutí předvolby se z adresy odstraní parametr `profile=lowlight`. Automatika může podle výkonu opět zvolit 64 px. Konkrétní velikost nastavíš v **Rozlišení výpočtu**.
+
+Tlačítko **Přímý obraz** zobrazí video z prohlížeče bez digitálního výřezu stránky. Výpočet pokračuje na pozadí. Přes **Porovnat** se vrátíš k oběma verzím stejného snímku. Web žádný obraz do videohovoru neposílá.
 
 | Stav | Co znamená |
 | --- | --- |
@@ -78,7 +80,7 @@ Rozsahy expozice se zjišťují po spuštění videa. Při neúspěšné změně
 | Síla úpravy | Míchá původní a zpracovaný obraz ze stejného okamžiku. Při 0 % vidíš originál, výpočet pro měření dál běží. |
 | Automatický kontrast | V každém snímku odhadne 1. a 99. percentil jasu. Zisk je omezený na 3×. Téměř jednobarevnou scénu vynechává. Může zvýraznit šum nebo způsobit kolísání. |
 | Delší strana náhledu | Auto zachová nejvýše 640 px, u většího vlastního vstupu až jeho delší stranu. Volba 360 nebo 480 px sníží objem přenášených obrazových dat. Pevný rozměr vlastního grafu se nezmenší. |
-| Výpočet LiteRT | Výchozí CPU používá WebAssembly. WebGPU je experiment pro MIRNet a vlastní TFLite. Při nedostupnosti, chybě nebo vypršení limitu GPU se web pokusí o tentýž model na CPU. Pod volbou uvidíš skutečný způsob výpočtu. |
+| Výpočet | CPU je výchozí. WebGPU lze vyzkoušet ve všech čtyřech režimech kamery. Při nedostupnosti, chybě nebo vypršení limitu GPU se web pokusí o tentýž model na CPU. Pod volbou uvidíš skutečný způsob výpočtu. |
 
 Web vychází z RGB pixelů videa. Nepřistupuje k RAW datům senzoru ani přímo k rovinám YUV jako Android CameraX. Označení YUV popisuje oddělení jasu od barvy ve webové úpravě. Výsledek se může lišit od Androidu. U modelu trénovaného na RGB vždy porovnej i výchozí režim.
 
@@ -104,6 +106,18 @@ Posuvníky fungují během živého náhledu od dalšího vstupu. Zmrazená dvoj
 3. Klepni na **Otestovat model bez kamery**. Prohlížeč načte výpočetní knihovnu a pošle modelu [kresbu 512 × 384](../assets/pred.png). Po dokončení uvidíš **Test kresby** a vpravo skutečný výsledek. Tato zkouška o přístup ke kameře nežádá.
 4. Klepni na **Spustit kameru**. Po prvním zpracovaném snímku se objeví **Živě**. Pokud prohlížeč nabídne víc videovstupů, najdeš pod ovládáním seznam **Kamera**. Ve zvětšeném náhledu ho zobrazíš návratem do běžného pohledu. Vybraná kamera musí být dostupná prohlížeči. Přepnutí obnoví výpočet a začne nové měření.
 5. Zvol **Zmrazit** a ulož si dvojici PNG nebo v části s modelem vyber **Uložit výsledky měření (JSON)**. Export je k dispozici i během zpracování. Vypnutí, změna režimu nebo nový výpočet vymaže předchozí měření ze stránky. Tlačítko **Uvolnit model** odstraní výběr. Obnovením stránky se výběr také zruší.
+
+### Jak ověřit WebGPU
+
+V **Obraz a výkon → Výpočet** zvol **Vyzkoušet WebGPU**. U živé kamery se při změně výpočet i kamera znovu spustí. Samotná dostupnost rozhraní v diagnostice nestačí. Sleduj označení při zpracování a v uloženém JSON. `requestedBackend` vyjadřuje volbu, `engine` použitý výpočet. Volba `wasm` označuje výchozí větev CPU, která u Fast Retinexu používá JavaScript.
+
+| Režim | Cesta přes WebGPU | Záloha |
+| --- | --- | --- |
+| Zero-DCE | [WGSL](../assets/live/webgpu.js) zmenší vstup, spočítá všech sedm konvolucí a použije osm křivek na snímek náhledu | WASM SIMD |
+| Fast Retinex | Stejná barevná matice v jedné výpočetní úloze | JavaScript |
+| MIRNet a vlastní TFLite | LiteRT může část grafu ponechat na CPU. V takovém případě ukážeme GPU + CPU | LiteRT na CPU |
+
+WebGPU se zkouší ve výpočetním vlákně. Ovladač, prohlížeč, dostupná paměť a konkrétní operace mohou způsobit návrat na CPU. Rozhraní může používat i softwarový adaptér. Převody barev, kreslení a další kroky nadále mohou zatěžovat CPU. U malé sítě může přenos dat převážit nad úsporou času. Rozhoduj se podle opakovaného měření stejné velikosti. Web přímo nevolá Android NNAPI.
 
 ### Jak srovnat dva telefony
 

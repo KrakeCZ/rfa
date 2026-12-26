@@ -110,13 +110,19 @@ async function customEngine(file,options) {
     }
   }
 }
-async function init({kind,file,edge,options}) {
+async function gpu(weights) {
+  note('Připravuji WebGPU…')
+  const {gpuEngine}=await import('../live/webgpu.js?v=1')
+  runner=await gpuEngine(weights)
+  backend='WebGPU'
+}
+async function init({kind,file,edge,options={}}) {
   effects=await import('../live/effects.js?v=studio1')
   family=kind
   limit=edge
   if(kind==='fast') {
-    runner=matrix
-    backend='CPU · RGB'
+    if(options.accelerator==='webgpu')await gpu()
+    else {runner=matrix;backend='CPU · RGB'}
   } else if(kind==='custom') {
     runner=await customEngine(file,options)
   } else {
@@ -131,9 +137,10 @@ async function init({kind,file,edge,options}) {
     note('Ověřuji SHA-256 modelu…')
     const {name,bytes}=await api.readWeights(file)
     if(name!==kind) throw Error('Soubor neodpovídá zvolenému modelu.')
-    runner=kind==='zero'?await zeroEngine(bytes):await mirEngine(bytes,edge,api,options)
     // Keep the verified model in parent memory while switching modes.
     postMessage({type:'verified',kind,file})
+    if(kind==='zero'&&options.accelerator==='webgpu')await gpu(bytes)
+    else runner=kind==='zero'?await zeroEngine(bytes):await mirEngine(bytes,edge,api,options)
   }
   postMessage({type:'ready',backend})
 }

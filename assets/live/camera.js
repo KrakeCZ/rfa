@@ -132,8 +132,12 @@ function labelCamera() {
 function showPreset() {
   const ready=mode==='zero'&&choices.zero===64&&$('#previewSize').value==='360'&&
     $('#strength').value==='100'&&!$('#contrast').checked&&$('#color').value==='rgb'
+  const fixed=mode==='zero'&&choices.zero===64
   $('#quick').hidden=!!session||frozen||ready
-  $('#quickReady').hidden=!!session||frozen||!ready
+  $('#quickReady').hidden=!!session?.test||frozen||!fixed
+  $('#quickReady b').textContent=ready?'✓ Šero nastaveno':'Pevné rozlišení 64 px'
+  $('#quickOff').textContent=ready?'Vypnout šero':'Vypnout 64 px'
+  $('#quickInfo').textContent=ready?'Zero-DCE 64 px · náhled 360 px':'Zero-DCE · vlastní nastavení'
 }
 $('#studio').addEventListener('change',showPreset)
 $('#strengthSlot').addEventListener('adjust',showPreset)
@@ -145,7 +149,6 @@ function settings() {
   const custom=mode==='custom'
   $('#qualityBox').hidden=!cfg.sizes.length
   const lite=custom||mode==='mir'
-  $('#backendBox').hidden=!lite
   $('#normalization').hidden=mode==='fast'
   $('#manualBox').hidden=!lite
   $('#locked').hidden=lite
@@ -636,8 +639,7 @@ function start(test=false,cpuRetry=false,benchmark=false) {
   wipe()
   const s={test,benchmark,gaps:0,discarded:0,slowFrames:0,invalidThrough:0,direct:false,initStart:performance.now(),frameLimit:mode==='mir'||mode==='custom'?120000:30000,times:[],durations:[],count:0,sent:0,edge:choices[mode]||128,lastStats:0,changed:0}
   session=s
-  const lite=mode==='custom'||mode==='mir'
-  s.requested=lite?$('#accelerator').value:undefined
+  s.requested=$('#accelerator').value
   const accelerator=cpuRetry?'wasm':s.requested
   const fail=s.fail=text=>{
     if(s!==session)return
@@ -651,7 +653,7 @@ function start(test=false,cpuRetry=false,benchmark=false) {
   if(mode==='custom')$('#modelInfo').textContent='Připravuji vlastní model…'
   displayState('loading','Příprava','Spouštím '+config[mode].name+'…')
   try {
-    s.worker=new Worker('../assets/rt/camera-worker.js?v=bench1')
+    s.worker=new Worker('../assets/rt/camera-worker.js?v=gpu1')
     s.timeout=setTimeout(()=>fail('Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.'),90000)
     s.worker.onmessage=({data})=>{
       if(session!==s)return
@@ -667,7 +669,7 @@ function start(test=false,cpuRetry=false,benchmark=false) {
         clearTimeout(s.timeout)
         s.setupMs=performance.now()-s.initStart
         s.backend=data.backend
-        if(lite)$('#backendStatus').textContent=s.requested==='webgpu'&&!s.backend.includes('GPU')?
+        $('#backendStatus').textContent=s.requested==='webgpu'&&!s.backend.includes('GPU')?
           'WebGPU se pro tento model nepodařilo použít. Výpočet běží na CPU.':s.backend
         if(s.test) {
           s.watch=setTimeout(()=>{s.fail('Výpočet na kresbě trvá příliš dlouho. Zkus menší model.')},s.frameLimit)
@@ -696,6 +698,7 @@ select.onchange=()=>{
   choices[mode]=Number(select.value)
   if(session?.test)return stop('Rozlišení se změnilo. Spusť zkoušku znovu.')
   if(session&&mode==='zero'){
+    showPreset()
     session.edge=choices.zero||128
     session.changed=session.count
     session.avg=undefined
@@ -818,6 +821,21 @@ function quick() {
   $('#color').value='rgb'
   $('#color').onchange()
   change('zero')
+}
+$('#quickOff').onclick=()=>{
+  if(session?.test||frozen||mode!=='zero')return
+  if($('#previewSize').value==='360')$('#previewSize').value='0'
+  select.value='0'
+  select.onchange()
+  const url=new URL(location.href)
+  if(url.searchParams.get('profile')==='lowlight'){
+    url.searchParams.delete('profile')
+    history.replaceState(history.state,'',url)
+  }
+  if(!session) {
+    message.textContent='Zero-DCE · automatické rozlišení. Kameru zapneš tlačítkem výše.'
+    $('#quick').focus({preventScroll:true})
+  }
 }
 $('#quick').onclick=()=>{
   quick()

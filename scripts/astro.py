@@ -1,4 +1,4 @@
-"""Install the pinned ONNX Runtime Web WASM distribution. No model download."""
+"""Install the pinned ONNX Runtime Web WASM and WebGPU distributions. No model download."""
 import base64
 import hashlib
 import io
@@ -29,7 +29,9 @@ def install(dest):
     if hashlib.sha512(data).digest() != base64.b64decode(INTEGRITY):
         raise ValueError('Unexpected ONNX Runtime Web package')
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as package:
-        for name in ('ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm'):
+        for name in ('ort.wasm.min.mjs', 'ort-wasm-simd-threaded.mjs', 'ort-wasm-simd-threaded.wasm',
+                     'ort.webgpu.min.mjs', 'ort-wasm-simd-threaded.asyncify.mjs',
+                     'ort-wasm-simd-threaded.asyncify.wasm'):
             (dest/name).write_bytes(package.extractfile('package/dist/'+name).read())
     for name, digest in NOTICES.items():
         data = fetch(f'https://raw.githubusercontent.com/microsoft/onnxruntime/v{VERSION}/{name}')

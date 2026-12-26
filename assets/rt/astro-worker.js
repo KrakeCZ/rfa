@@ -8,9 +8,9 @@ const names=new Map([
  ['710af1d2c85cc28f893a30e2b7da4d8ce97a7645580f9ef7bae44be21ec06df7','Satellite Removal'],
  ['ef7a152f50e688f1b71faf99f73dc212089ff1dd6ad48cb59be67297f276a7ce','SuperRes']
 ])
-let session,ort,codec,effects,title
+let session,ort,codec,effects,title,usingGpu
 const shape=[1,3,256,256]
-async function setup(file) {
+async function setup(file,gpu) {
   if(!file||file.size>20*1024*1024)throw Error('Vyber ONNX z tabulky Cosmic Clarity do 20 MiB.')
   const bytes=await file.arrayBuffer()
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
@@ -22,27 +22,35 @@ async function setup(file) {
   postMessage({type:'note',message:'Ověřeno · '+title+' · spouštím ONNX Runtime…'})
   const api=await import('../live/custom.js?v=studio1')
   effects=await import('../live/effects.js?v=studio1')
-  ort=await import('../ort/ort.wasm.min.mjs')
+  if(gpu&&!navigator.gpu)throw Error('WebGPU není k dispozici.')
+  ort=gpu?await import('../ort/ort.webgpu.min.mjs'):await import('../ort/ort.wasm.min.mjs')
   ort.env.wasm.numThreads=1
   ort.env.wasm.wasmPaths=new URL('../ort/',self.location.href).href
-  session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm']})
+  session=await ort.InferenceSession.create(bytes,gpu?
+    {executionProviders:['webgpu'],preferredOutputLocation:'gpu-buffer'}:
+    {executionProviders:['wasm']})
+  usingGpu=gpu
   const image=api.imageSpec(shape,'float32')
   codec=api.codec({input:image,output:image},{inRange:'unit',outRange:'unit',order:'rgb'})
-  postMessage({type:'ready',backend:'ONNX · CPU',title})
+  postMessage({type:'ready',backend:gpu?'ONNX · WebGPU':'ONNX · CPU',title})
 }
 self.onmessage=async({data})=>{
   try {
-    if(data.type==='init')return await setup(data.file)
+    if(data.type==='init')return await setup(data.file,data.options?.accelerator==='webgpu')
     const {rgba,w,h,tuning}=data
     const start=performance.now()
     const source=effects.beforeModel(rgba,tuning)
     const input=new ort.Tensor('float32',codec.pack(rgba,w,h),shape)
-    const {output}=await session.run({input})
-    if(output.dims.join()!==shape.join())throw Error('Nečekaný rozměr ONNX.')
-    codec.unpack(rgba,w,h,output.data)
+    let output
+    try {
+      ;({output}=await session.run({input}))
+      if(output.dims.join()!==shape.join())throw Error('Nečekaný rozměr ONNX.')
+      if(usingGpu&&output.location!=='gpu-buffer')throw Error('Chybí výstup na GPU.')
+      codec.unpack(rgba,w,h,await output.getData())
+    } finally {output?.dispose();input.dispose()}
     effects.afterModel(rgba,source,tuning)
     postMessage({type:'frame',pixels:rgba,w,h,ms:performance.now()-start},[rgba.buffer])
   } catch(e) {
-    postMessage({type:'error',error:title?'ONNX se nespustil. Zkus aktuální prohlížeč s WASM SIMD nebo jiný model.':e.message})
+    postMessage({type:'error',retry:!!title,error:title?'ONNX se nespustil. Zkus aktuální prohlížeč s WASM SIMD nebo jiný model.':e.message})
   }
 }

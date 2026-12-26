@@ -1,21 +1,30 @@
 // The photo and camera paths share one trusted source and verification code.
 let runtime
-async function start(file) {
+async function start(file,gpu) {
   if (!self.crypto?.subtle || !self.WebAssembly) throw Error('Pro výpočet otevři stránku přes HTTPS v aktuálním prohlížeči.')
-  const wasm = await fetch('./zero.wasm')
-  if (!wasm.ok) throw Error('Chybí výpočetní modul. Zkus obnovit stránku.')
-  const {instance:{exports:z}} = await WebAssembly.instantiate(await wasm.arrayBuffer())
   const api=await import('./live/models.js?v=epoch99')
   const source=file instanceof Blob?file:file?new Blob([file]):await api.downloadZero()
   if(api.modelType(source.size)!=='zero') throw Error('Pro fotografii vyber Epoch99.pth.')
   const {bytes}=await api.readWeights(source)
+  if(gpu) {
+    const {gpuEngine}=await import('./live/webgpu.js?v=1')
+    return gpuEngine(bytes)
+  }
+  const wasm = await fetch('./zero.wasm')
+  if (!wasm.ok) throw Error('Chybí výpočetní modul. Zkus obnovit stránku.')
+  const {instance:{exports:z}} = await WebAssembly.instantiate(await wasm.arrayBuffer())
   new Uint8Array(z.memory.buffer,z.model_ptr(),bytes.byteLength).set(new Uint8Array(bytes))
   z.prepare()
   return z
 }
-self.onmessage = async ({data:{rgba,weights}}) => {
+self.onmessage = async ({data:{rgba,weights,gpu}}) => {
   try {
-    if (weights || !runtime) runtime = await start(weights)
+    if (weights || !runtime) runtime = await start(weights,gpu)
+    if(gpu) {
+      const startTime=performance.now()
+      const {pixels}=await runtime(rgba,512,512,512)
+      return postMessage({result:pixels,backend:'WebGPU',ms:performance.now()-startTime},[pixels.buffer])
+    }
     const z=runtime
     const input=new Uint8ClampedArray(z.memory.buffer,z.frame_ptr(),512*512*4)
     if (input.length!==rgba.length) throw Error('Neplatný rozměr obrazu.')

@@ -131,7 +131,10 @@ def exercise(browser, options, url, profile, zero=None):
     p.evaluate(VIDEO)
     p.set_input_files('#photo', str(ROOT/'assets/pred.png'))
     expect(p.locator('#picture')).to_have_text('Vlastní fotografie')
-    p.click('#mirnet')
+    for choice in ['fast','astro','custom','zero','mirnet']:
+        p.click('#'+choice)
+        assert p.locator('#accelerator option[value=webgpu]').count() == 1
+        assert not p.locator('#backendBox').evaluate('(e)=>e.hidden')
     expect(p.locator('#mirHint')).to_be_visible()
     expect(p.locator('#savePhoto')).to_be_hidden()
     p.click('#custom')
@@ -329,6 +332,11 @@ def exercise(browser, options, url, profile, zero=None):
         assert p.input_value('#quality') == '64'
         assert p.input_value('#previewSize') == '360'
         assert not p.evaluate('!!document.querySelector("video").srcObject')
+        p.click('#quickOff')
+        expect(p.locator('#quality')).to_have_value('0')
+        expect(p.locator('#previewSize')).to_have_value('0')
+        expect(p.locator('#quick')).to_be_visible()
+        p.click('#quick')
         p.select_option('#quality', '128')
         expect(p.locator('#quickReady')).to_be_hidden()
         p.click('#quick')
@@ -342,8 +350,32 @@ def exercise(browser, options, url, profile, zero=None):
         expect(p.locator('#start')).to_be_visible()
         assert p.input_value('#quality') == '64' and p.input_value('#previewSize') == '360'
         assert not p.evaluate('!!document.querySelector("video").srcObject')
+        expect(p.locator('#accelerator')).to_be_visible()
+        p.click('#quickOff')
+        assert 'profile=lowlight' not in p.url
+        p.reload()
+        expect(p.locator('#quality')).to_have_value('0')
+        p.click('#quick')
         p.evaluate(VIDEO)
         print(profile, 'preset and direct link passed', flush=True)
+        # Simulate unavailable compute support, even with navigator.gpu present.
+        p.route('**/webgpu.js*', lambda r: r.fulfill(
+            content_type='text/javascript',
+            body="export async function gpuEngine(){throw Error('GPU unavailable')}"))
+        p.click('#fast')
+        p.select_option('#accelerator', 'webgpu')
+        p.locator('#benchmark').evaluate('(d)=>d.open=true')
+        p.click('#benchStart')
+        expect(p.locator('#state')).to_have_text('Test výkonu', timeout=20000)
+        expect(p.locator('#backendStatus')).to_contain_text('CPU')
+        with p.expect_download() as save:
+            p.click('#report')
+        report = json.loads(save.value.path().read_text())
+        assert report['requestedBackend'] == 'webgpu' and report['engine']=='CPU · RGB'
+        assert not p.evaluate('window.calls')
+        p.select_option('#accelerator', 'wasm')
+        p.click('#quick')
+        print(profile, 'WebGPU failure and CPU retry passed', flush=True)
         if zero:
             p.click('#zero')
             p.set_input_files('#file', zero)
@@ -351,6 +383,10 @@ def exercise(browser, options, url, profile, zero=None):
             p.select_option('#quality', '64')
             p.click('#start')
             p.locator('#state[data-state=on]').wait_for()
+            p.click('#quickOff')
+            expect(p.locator('#quality')).to_have_value('0')
+            expect(p.locator('#previewSize')).to_have_value('0')
+            assert p.evaluate('window.calls===1 && window.videoTrack.readyState==="live"')
             p.click('#stopCam')
             print(profile, 'local Zero-DCE preview passed', flush=True)
         assert not errors, errors
