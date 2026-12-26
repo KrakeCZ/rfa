@@ -6,7 +6,7 @@ První dvojice snímků je předpočítaná. Kresba [target.svg](../assets/targe
 
 ## Vyzkoušej vlastní fotografii
 
-1. Na [stránce s fotkou](https://krakecz.github.io/rfa/#foto) klepni na **Vybrat fotku**. Zvol JPEG, PNG, WebP nebo AVIF do 25 MiB. Doporučujeme PNG, pokud je zdroj bezztrátový. Před sdílením vždy zkontroluj, zda se v obraze nenacházejí osobní údaje.
+1. Na [stránce s fotkou](https://krakecz.github.io/rfa/#foto) klepni na **Vybrat fotku**. Zvol JPEG, PNG, WebP nebo AVIF do 256 MiB. Doporučujeme PNG, pokud je zdroj bezztrátový. Před sdílením vždy zkontroluj, zda se v obraze nenacházejí osobní údaje.
 2. Vyber režim a případně [stáhni model od poskytovatele](https://krakecz.github.io/rfa/#modely). Vrať se k fotce, vyber soubor z úložiště a spusť výpočet. Zero-DCE po výběru místních vah začne hned. Fast Retinex nepotřebuje model.
 3. V **Upravit obraz a model** vyzkoušej RGB, odvozený jas YUV nebo černobílý režim. U MIRNetu začni na 128 px. Při 400 px se používá původní graf a spotřeba paměti stoupá. V položce **Výpočet** lze pro všech pět režimů zvolit WebGPU se zálohou na CPU. Zkontroluj označení výsledku. Předpočítaná ukázka na kresbě žádný model nespouští. Vlastní TFLite používá [stejné podmínky jako kamera](KAMERA.md#vlastní-tflite) včetně rozsahů, pořadí barev a ruční normalizace.
 4. Rychlá úprava začíná ze vstupního náhledu. Síla mění pouze poměr vstupu a výsledku. Zbytek voleb vyžaduje nový běh. Tlačítko **Uložit PNG** uloží celou upravenou stranu v rozměrech uvedených nad snímkem, bez dělicí čáry. Zachovej originál.
@@ -15,7 +15,7 @@ Jde o osmibitový náhled s delší stranou 512 px. Chybí podpora DICOM, měře
 
 ## Celá fotka a další model
 
-V [Dalším zpracování](https://krakecz.github.io/rfa/#labTools) vyber **Celá fotka**. Použije se stejný model a nastavení jako nahoře. Rychlý náhled můžeš přeskočit. Web uloží osmibitové PNG v rozměrech vstupu do 16 milionů pixelů a nejvýše 8192 px na straně. Na telefonu začni menší fotkou. Prohlížeč může mít nižší limit paměti nebo plátna. Průhlednost se sloučí s černým pozadím.
+V [Dalším zpracování](https://krakecz.github.io/rfa/#labTools) vyber **Celá fotka**. Použije se stejný model a nastavení jako nahoře. Rychlý náhled můžeš přeskočit. Web uloží osmibitové PNG v rozměrech vstupu do 64 milionů pixelů a nejvýše 16 384 px na straně. Na telefonu začni menší fotkou. Prohlížeč může mít nižší limit paměti nebo plátna. Průhlednost se sloučí s černým pozadím.
 
 [Plán dlaždic](../assets/lab/tiles.js) nechá sousední vstupy překrýt přibližně o čtvrtinu šířky a výšky. Kraj doplní opakováním posledního pixelu. Nejdřív prolne sloupce do řádku, potom řádky do výstupu. Kontrast se nastaví jednou pro celou fotku. Model s globálním zpracováním může i tak vytvořit rozdíly mezi oblastmi. [Worker](../assets/lab/session.js) načte model jednou na úlohu, počítá po jedné dlaždici a po chybě akcelerace zopakuje rozpracovanou dlaždici na CPU.
 
@@ -27,7 +27,16 @@ V [Dalším zpracování](https://krakecz.github.io/rfa/#labTools) vyber **Celá
 
 V [sekci zvětšení](https://krakecz.github.io/rfa/#more) otevři odkaz na [ONNX převod od Heliosoph](https://huggingface.co/Heliosoph/realesrgan-onnx/tree/488e5dda07333179f229a6205d92135eea4c25e9), stáhni soubor a vyber ho ze zařízení. [Původní projekt](https://github.com/xinntao/Real-ESRGAN) a převod mají vlastní podmínky. Web kontroluje SHA-256 souboru před spuštěním. Váhy se na Pages nekopírují.
 
-Model realesr-general-x4v3 zpracuje RGB dlaždice 128 × 128 v rozsahu 0 až 1 a vrací 512 × 512. Výsledek má 16krát více pixelů. Při limitu 16 Mpx je vstup omezen na 1 Mpx a 2048 px na straně. Velkou fotku můžeš zmenšit pomocí volby pro převzetí náhledu. Drobné struktury vzniklé dopočtem mohou být smyšlené. Pro kontrolu vždy uchovej originál.
+Model realesr-general-x4v3 zpracuje RGB dlaždice 128 × 128 v rozsahu 0 až 1 a vrací 512 × 512. Nativní režim 4× vytvoří 16krát více pixelů. Při volbě 2×, 8×, 16×, 24× a 32× prohlížeč po jednom průchodu sítí přepočítá velikost s vyhlazováním. Vyšší číslo nepřidává další pozorované detaily. Drobné struktury vzniklé dopočtem mohou být smyšlené. Pro kontrolu vždy uchovej originál.
+
+### Velké fotografie a přímý zápis
+
+V **Dalším zpracování** lze vybrat CPU, WebGPU nebo experimentální WebNN pro celou fotku, zvětšení i uložené video nezávisle na náhledu. Při chybě akcelerace se výpočet opakuje na CPU. Požadavek na WebNN nezaručuje využití NPU.
+
+- Vstup může mít až 210 Mpx a 32 768 px na delší straně. Prohlížeč musí rozbalit zdrojovou fotku. Už samotných 200 Mpx v RGBA zabere asi 800 MB a některé telefony takový vstup odmítnou. Zkontroluj rozměry vedle nadpisu.
+- Nad limitem PNG se automaticky použije [BigTIFF](https://libtiff.gitlab.io/libtiff/specification/bigtiff.html). Lze ho zvolit i ručně pro menší výsledek. Vyžaduje [přímý zápis](https://developer.mozilla.org/en-US/docs/Web/API/Window/showSaveFilePicker), například v desktopovém Chrome nebo Edge. Vypni automatický kontrast a zvol nový soubor .tif. Otevřeš ho například pomocí libtiff nebo Python tifffile. Řetězení a náhled výsledku jsou dostupné u PNG.
+- [Export](../assets/lab/large.js) zapisuje osmibitové RGB bez komprese po dlaždicích včetně okrajové výplně. Předem ověř volné místo podle zobrazené velikosti. U 200 Mpx při 4× počítej přibližně s 10 GB, při 24× s 350 GB. Zpracování může trvat hodiny. Nezavírej kartu.
+- BigTIFF a přepočítané velikosti Real-ESRGAN využívají střed každé překrývající se dlaždice. Okraje poskytují kontext pro model. U 128px vstupu je střed 96 × 96 px. Limit je 250 000 dlaždic, pro PNG s prolínáním 12 000. U některých modelů mohou být spoje viditelné.
 
 ### Video
 

@@ -14,7 +14,7 @@ const buttons={zero:'zero',mir:'mirnet',fast:'fast',custom:'custom',astro:'astro
 const files={}
 let demo=true,mirReady=false,pending=null,mode='zero',seq=0,notice,timer,spec,output,token=0
 setupTuning()
-import {tools} from './lab/tools.js?v=2'
+import {tools} from './lab/tools.js?v=3'
 const lab=tools({
   select(){
     const settings=tuning(mode)
@@ -159,17 +159,23 @@ $('#photo').onchange=async e=>{
   if (!f) return
   e.target.value=''
   const ticket=++seq
-  if (!/^image\/(jpeg|png|webp|avif)$/i.test(f.type)||f.size>25*1024*1024) return notify('Vyber JPEG, PNG, WebP nebo AVIF do 25 MB.')
-  const url=URL.createObjectURL(f)
+  if (!/^image\/(jpeg|png|webp|avif)$/i.test(f.type)||f.size>256*1024*1024) return notify('Vyber JPEG, PNG, WebP nebo AVIF do 256 MiB.')
+  let img,url
   try {
-    const img=new Image()
-    img.src=url
-    await img.decode()
-    if(ticket!==seq) return
+    // Large phone JPEGs can fail HTMLImageElement.decode even when
+    // ImageBitmap can decode them at the original resolution.
+    if(window.createImageBitmap)img=await createImageBitmap(f).catch(()=>null)
+    if(!img){
+      img=new Image()
+      img.src=url=URL.createObjectURL(f)
+      await img.decode()
+    }
+    if(ticket!==seq)return
     if(Math.max(img.width,img.height)>8*Math.min(img.width,img.height)) return notify('Vyber méně protáhlý obrázek.')
     drawInput(img,false)
-  } catch { notify('Tento obrázek nejde přečíst. Zkus formát JPEG.') }
-  finally {URL.revokeObjectURL(url)}
+    img=null // Ownership passed to the lab until a different input replaces it.
+  } catch { notify('Tento obrázek nejde přečíst. Zkus menší JPEG.') }
+  finally {img?.close?.();if(url)URL.revokeObjectURL(url)}
 }
 $('#reset').onclick=startDemo
 function hashMode(){return Object.keys(buttons).find(k=>buttons[k]===location.hash.slice(1))}

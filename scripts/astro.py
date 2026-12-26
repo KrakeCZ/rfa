@@ -14,14 +14,14 @@ NOTICES = {
 }
 
 def fetch(url):
-    for attempt in range(3):
+    for attempt in range(5):
         try:
             with urlopen(url, timeout=70) as response:
                 return response.read(48 * 1024 * 1024)
         except OSError:
-            if attempt == 2:
+            if attempt == 4:
                 raise
-            time.sleep(2**attempt)
+            time.sleep(2**attempt + 2)
 
 def install(dest):
     dest.mkdir(parents=True, exist_ok=True)

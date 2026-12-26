@@ -122,14 +122,20 @@
   <section id="labTools" aria-label="Zpracování souborů">
     <div class="labbar"><b>Další zpracování</b><span id="sourceSize"></span></div>
     <div id="labActions">
+     <label>Výpočet pro fotku, zvětšení a video
+       <select id="labBackend"><option value="">Podle náhledu</option><option value="wasm">CPU</option><option value="webgpu">WebGPU → CPU</option><option value="webnn">WebNN (experiment) → CPU</option></select>
+     </label>
+     <label id="diskOption"><input type="checkbox" id="toDisk"> Ukládat fotky rovnou jako BigTIFF</label>
      <div class="labbuttons">
        <button id="whole">Celá fotka</button>
        <button id="chain" hidden>Použít náhled jako vstup</button>
        <button id="undoInput" hidden>Vrátit originál</button>
      </div>
      <p id="method"></p>
-     <details id="more"><summary>Real-ESRGAN · zvětšit 4× <svg><use href="#plus"/></svg></summary>
-       <p>Vyber <a href="https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/488e5dda07333179f229a6205d92135eea4c25e9/realesr-general-x4v3.onnx?download=true" rel="noopener noreferrer" target="_blank">x4v3.onnx · 4,9 MB ↗</a>. <a href="https://huggingface.co/Heliosoph/realesrgan-onnx">Převod Heliosoph</a> z <a href="https://github.com/xinntao/Real-ESRGAN">Real-ESRGAN</a>. Použije RGB a sílu z nastavení. Vstup do 1 Mpx a 2048 px na straně. Model může domyslet detaily.</p>
+     <details id="more"><summary>Real-ESRGAN · 2× až 32× <svg><use href="#plus"/></svg></summary>
+       <p>Vyber <a href="https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/488e5dda07333179f229a6205d92135eea4c25e9/realesr-general-x4v3.onnx?download=true" rel="noopener noreferrer" target="_blank">x4v3.onnx · 4,9 MB ↗</a>. <a href="https://huggingface.co/Heliosoph/realesrgan-onnx">Převod Heliosoph</a> z <a href="https://github.com/xinntao/Real-ESRGAN">Real-ESRGAN</a>. Použije RGB a sílu z nastavení. Model počítá 4×. Ostatní velikosti vzniknou přepočtem. Model může domyslet detaily.</p>
+       <label>Výsledné zvětšení<select id="srScale"><option value="2">2×</option><option value="4" selected>4× · původní model</option><option value="8">8×</option><option value="16">16×</option><option value="24">24×</option><option value="32">32×</option></select></label>
+       <p id="srEstimate" aria-live="polite"></p>
        <div class="labbuttons"><label class="pick">Vybrat ONNX<input id="srFile" type="file" accept=".onnx,application/octet-stream"></label>
        <button id="upscale" disabled>Zvětšit 4×</button></div><small id="srName"></small>
      </details>

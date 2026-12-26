@@ -1,4 +1,5 @@
-import {canvas,ctx,tiled,checkSize} from './tiles.js?v=2'
+import {layout,render} from './large.js?v=1'
+import {canvas,ctx,tiled} from './tiles.js?v=3'
 import {session} from './session.js?v=1'
 
 const el=id=>document.getElementById(id)
@@ -32,12 +33,41 @@ export function tools({select,use,preview}) {
     if(progress===undefined)el('labMeter').removeAttribute('value')
     else el('labMeter').value=progress
   }
+  const canWrite=typeof window.showSaveFilePicker==='function'
+  el('diskOption').hidden=!canWrite
+  function settings(sr=false){
+    const c=select()
+    c.accelerator=el('labBackend').value||c.accelerator
+    if(sr){
+      const scale=Number(el('srScale').value)
+      Object.assign(c,{kind:'sr',w:128,h:128,edge:128,scale,
+        file:el('srFile').files[0],title:'Real-ESRGAN ×4'+(scale===4?'':' → ×'+scale),
+        tuning:{color:'rgb',strength:c.tuning.strength}})
+    }
+    return c
+  }
+  function plan(c){
+    const l=layout(...dims(input),c,canWrite&&el('toDisk').checked)
+    return l
+  }
+  function estimate(c){
+    try{
+      const l=plan(c)
+      const size=l.width+' × '+l.height+' px · '+(l.width*l.height/1e6).toLocaleString('cs-CZ')+' Mpx'
+      if(!l.disk)return size+' · PNG'+(l.width*l.height>16e6?' · vysoká spotřeba paměti':'')
+      return size+' · BigTIFF '+(l.bytes/1e9).toFixed(3)+' GB · '+l.count+' dlaždic. '+
+        (canWrite?'Ověř volné místo. Bez náhledu a řetězení.':'Chybí přímý zápis. Zkus Chrome nebo Edge na počítači, případně menší výstup.')
+    }catch(e){return e.message}
+  }
+  for(const id of ['labBackend','srScale','toDisk'])el(id).onchange=describe
   function describe(){
     if(!input)return
-    const config=select()
+    const config=settings()
     el('sourceSize').textContent=(step?'Krok '+step+' · ':'')+dims(input).join(' × ')+' px'
     el('method').textContent=config.title+' · '+({wasm:'CPU',webgpu:'WebGPU',webnn:'WebNN'})[config.accelerator]+
-      ' · dlaždice s překryvem 25 %. Celá fotka zachová rozměry do 16 Mpx a 8192 px na straně.'
+      ' · překrývající se dlaždice · '+estimate(config)
+    el('srEstimate').textContent=estimate(settings(true))
+    el('upscale').textContent='Zvětšit '+el('srScale').value+'×'
     el('undoInput').hidden=!step
   }
   function clear(){
@@ -84,7 +114,7 @@ export function tools({select,use,preview}) {
     report('Připravuji výpočet…')
     el('labJob').scrollIntoView({block:'nearest'})
     const status=(...args)=>{if(!signal.aborted)report(...args)}
-    let engine
+    let engine,stream
     try {
       if(task==='fits'){
         const files=[...el('fits').files]
@@ -92,6 +122,7 @@ export function tools({select,use,preview}) {
         signal.throwIfAborted()
         const img=canvas(data.w,data.h)
         ctx(img).putImageData(new ImageData(data.rgba,data.w,data.h),0,0)
+        original?.close?.()
         original=input=img
         sample=false
         step=0
@@ -100,9 +131,7 @@ export function tools({select,use,preview}) {
         status('Hotovo · počet expozic '+files.length+'. Náhled je nahoře připravený pro další model.')
         return
       }
-      const c=select()
-      if(task==='sr')Object.assign(c,{kind:'sr',w:128,h:128,edge:128,scale:4,
-        file:el('srFile').files[0],title:'Real-ESRGAN ×4',tuning:{color:'rgb',strength:c.tuning.strength}})
+      const c=settings(task==='sr')
       if(!['zero','fast'].includes(c.kind)&&!c.file)throw Error('Nejdřív vyber soubor pro '+c.title+'.')
       c.frameTuning={...c.tuning,contrast:task==='video'&&c.tuning.contrast}
       engine=session(c,signal,status)
@@ -117,10 +146,24 @@ export function tools({select,use,preview}) {
         deliver(data.blob,data.ext)
         status('Hotovo · '+data.info+' · '+c.title+' · '+engine.backend)
       } else {
-        const [w,h]=dims(input)
-        checkSize(w*c.scale,h*c.scale)
-        const img=await tiled(input,c,engine.process,(n,t)=>
-          status(c.title+' · dlaždice '+n+' / '+t+' · '+engine.backend,n/t))
+        const l=plan(c)
+        const progress=(n,t)=>status(c.title+' · dlaždice '+n+' / '+t+' · '+engine.backend,n/t)
+        if(l.disk){
+          if(!canWrite)throw Error(estimate(c))
+          if(c.tuning.contrast)throw Error('Pro BigTIFF vypni automatický kontrast v nastavení obrazu.')
+          const handle=await window.showSaveFilePicker({suggestedName:'AiChat-'+Date.now()+'.tif'})
+          signal.throwIfAborted()
+          stream=await handle.createWritable()
+          await render(input,c,engine.process,progress,signal,l,stream)
+          signal.throwIfAborted()
+          await stream.close()
+          stream=null
+          status('Hotovo · BigTIFF uložen · '+l.width+' × '+l.height+' px · '+c.title+' · '+engine.backend,1)
+          return
+        }
+        const img=c.kind==='sr'&&c.scale!==4
+          ?await render(input,c,engine.process,progress,signal,l)
+          :await tiled(input,c,engine.process,progress)
         signal.throwIfAborted()
         status('Ukládám PNG…')
         const blob=await new Promise(resolve=>img.toBlob(resolve,'image/png'))
@@ -129,9 +172,11 @@ export function tools({select,use,preview}) {
         status('Hotovo · '+dims(img).join(' × ')+' px · '+c.title+' · '+engine.backend)
       }
     }catch(e){
-      if(!signal.aborted)report(e.message||'Výpočet selhal.',undefined,true)
+      if(!signal.aborted&&e.name==='AbortError')report('Ukládání zrušeno.')
+      else if(!signal.aborted)report(e.message||'Výpočet selhal.',undefined,true)
     }finally{
       engine?.close()
+      if(stream)await stream.abort().catch(()=>{})
       if(!signal.aborted){controller=null;busy(false)}
     }
   }
@@ -158,6 +203,7 @@ export function tools({select,use,preview}) {
   return {describe,reset(img,demo){
     cancel()
     clear()
+    original?.close?.()
     original=input=img
     sample=demo
     step=0

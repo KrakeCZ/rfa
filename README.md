@@ -16,7 +16,7 @@ Testovací [kresba víčka](assets/target.svg) ukazuje změnu barev a kontrastu.
 
 Porovnej stejnou fotku v Zero-DCE, MIRNetu, Fast Retinexu a vlastním TFLite. Pro DPRNet 512 a Zero-DCE FP16 zvol Vlastní TFLite. V režimu Astro ONNX můžeš vyzkoušet šest ověřených obrazových sítí Cosmic Clarity. Web pracuje s náhledem do 512 px a po změně síly umožní jeho uložení do PNG. Pro měření a lékařské hodnocení zachovej původní data.
 
-**[Další zpracování](https://krakecz.github.io/rfa/#labTools)** umí celou fotku do 16 Mpx s překryvem dlaždic, řetězení modelů, Real-ESRGAN ×4, video s hlavní zvukovou stopou a průměrování zarovnaných FITS. V nastavení fotky a kamery můžeš kromě WebGPU zkusit experimentální WebNN. [Návod a limity](docs/WEB.md#celá-fotka-a-další-model)
+**[Další zpracování](https://krakecz.github.io/rfa/#labTools)** umí celou fotku do 210 Mpx s překryvem dlaždic (PNG do 64 Mpx, větší výstup přímo do BigTIFF), řetězení modelů, Real-ESRGAN ×4 s volbou výstupu 2× až 32×, video s hlavní zvukovou stopou a průměrování zarovnaných FITS. V nastavení fotky a kamery můžeš kromě WebGPU zkusit experimentální WebNN. [Návod a limity](docs/WEB.md#celá-fotka-a-další-model)
 
 ## Vyzkoušej svůj model bez instalace
 

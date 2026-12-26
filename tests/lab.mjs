@@ -33,3 +33,23 @@ for(const tile of [4,17,128,512,1024])for(const length of [1,tile,tile+1,1587,81
   for(let i=1;i<p.length;i++)assert.equal(p[i]-p[i-1],tile-Math.floor(tile/4))
 }
 console.log('FITS scaling, blanks, averaging, output, invalid files and tile coverage OK')
+
+import {layout,header} from '../assets/lab/large.js'
+checkSize(8000,8000)
+assert.throws(()=>checkSize(8000,8001))
+assert.throws(()=>checkSize(16385,1))
+for(const scale of [2,4,8,16,24,32]){
+  const l=layout(16320,12240,{w:128,h:128,scale})
+  assert.equal(l.disk,true)
+  assert.equal(l.width,16320*scale)
+  assert.equal(l.height,12240*scale)
+  const v=new DataView(header(l))
+  assert.equal(v.getUint16(2,true),43)
+  assert.equal(v.getBigUint64(256+8*(l.count-1),true)+BigInt(l.block),BigInt(l.bytes))
+  assert.equal(v.getBigUint64(256+8*l.count,true),BigInt(l.block))
+}
+const small=layout(65,13,{w:128,h:128,scale:2})
+assert.equal(small.disk,false)
+assert.equal(new DataView(header(small)).getBigUint64(24+9*20+12,true),BigInt(small.start))
+assert.throws(()=>layout(18000,12000,{w:128,h:128,scale:4}))
+console.log('BigTIFF offsets, 200 MP geometry, PNG limits and 2–32x size planning passed')

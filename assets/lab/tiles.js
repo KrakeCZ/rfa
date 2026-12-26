@@ -7,8 +7,8 @@ export function plan(length,tile) {
   return Array.from({length:count},(_,i)=>i*step)
 }
 export function checkSize(w,h) {
-  if(!Number.isInteger(w)||!Number.isInteger(h)||Math.min(w,h)<1||Math.max(w,h)>8192||w*h>16000000)
-    throw Error('Výstup překračuje 16 Mpx nebo 8192 px na straně. Použij menší snímek.')
+  if(!Number.isInteger(w)||!Number.isInteger(h)||Math.min(w,h)<1||Math.max(w,h)>16384||w*h>64000000)
+    throw Error('Výstup překračuje 64 Mpx nebo 16 384 px na straně. Použij menší snímek.')
 }
 // Mix byte values directly. Canvas alpha compositing rounds twice and can
 // leave faint grid lines even when both source pixels have identical RGB.
@@ -38,6 +38,7 @@ export async function tiled(img,config,process,progress) {
   const total=xs.length*ys.length
   if(total>12000)throw Error('Příliš mnoho dlaždic. Vyber větší vstup modelu nebo menší obraz.')
   const tile=ctx(canvas(w,h))
+  tile.imageSmoothingEnabled=false
   const row=ctx(canvas(W,h*scale)),out=ctx(canvas(W,H))
   let done=0
   for(const y of ys){
