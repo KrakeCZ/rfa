@@ -134,7 +134,8 @@ def exercise(browser, options, url, profile, zero=None):
     expect(p.locator('#picture')).to_have_text('Vlastní fotografie')
     expect(p.locator('#nativeSize')).to_have_attribute('aria-pressed','true')
     expect(p.locator('#labBackend')).to_have_value('')
-    assert p.locator('#foto select:has(option[value=webgpu])').count() == 1
+    assert p.locator('#foto select:has(option[value=webgpu])').count() == 2
+    expect(p.locator('#labBackend')).to_be_hidden()
     expect(p.locator('#accelerator')).to_be_visible()
     p.click('#quickSize')
     for choice in ['fast','astro','custom','zero','mirnet']:
