@@ -43,6 +43,14 @@ Hugging Face se otevře pouze přes ruční odkaz. Předvolba **Zero-DCE** použ
 
 [Ovládání](../assets/live/controls.js) používá `getCapabilities()`, `applyConstraints()` a `getSettings()`. Když chybí podporovaný rozsah, ovladač dané funkce se nezobrazí. Nastavení zdroje se týká obou polovin snímku. Úpravy obrazu a modelu platí pro pravou stranu.
 
+### Když se otevře jen přední kamera
+
+[Volba kamery](../assets/live/devices.js) začíná žádostí o konkrétní směr. Pokud jej ovladač nedokáže splnit, web postupně uvolní požadavky na rozměry, snímkovou frekvenci a směr. Po zamítnutí oprávnění další pokusy zastaví. Po získání přístupu ověří směr podle údajů stopy, případně odhadem z názvu. Při neshodě může zkusit až tři pojmenované objektivy požadovaného směru. Před přepnutím uvolní původní kameru. Identifikátory a názvy se neukládají do reportu.
+
+Spusť Fast Retinex v samostatném prohlížeči. Po povolení kamery použij **Obnovit seznam** a vyber konkrétní objektiv. Ruční výběr používá přesné ID zařízení. Pokud prohlížeč žádnou zadní kameru nenabídne, web ji nemůže vynutit. Porovnej dostupné volby ve druhém prohlížeči na témže telefonu. Zaznamenej model telefonu, systém, prohlížeč a počet viditelných kamer.
+
+Rozsahy expozice se zjišťují po spuštění videa. Při neúspěšné změně web jednou zkusí základní zápis místo rozšířených omezení a znovu přečte hodnoty. Po přerušení živého zpracování lze zkusit nový výpočet na CPU s náhledem 360 px. Tato volba sníží MIRNet na 32 px a Zero-DCE na 64 px. Vlastní pevný vstup TFLite zůstává stejný. Restart vyžaduje funkční kartu prohlížeče.
+
 ## Obraz a výkon
 
 | Volba | Chování |

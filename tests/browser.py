@@ -105,9 +105,10 @@ VIDEO = """() => {
       exposureTime:{min:1,max:100,step:1},exposureCompensation:{min:-2,max:2,step:.1},
       exposureMode:['continuous','manual']}:({})
     track.getConstraints=()=>({width:{ideal:1280}})
-    track.applyConstraints=async ({advanced,width})=>{
+    track.applyConstraints=async ({advanced,width,...basic})=>{
       if(width)throw Error('Do not mix capture and stream constraints')
-      const update=advanced[0]
+      const update=advanced?advanced[0]:basic
+      if(advanced&&update?.exposureTime===30)return
       if(update?.iso===200)return
       if(update?.iso===250)throw Error('Rejected')
       Object.assign(values,update)
@@ -126,6 +127,42 @@ def exercise(browser, options, url, profile, zero=None):
     p.set_default_timeout(20000)
     p.goto(url)
     expect(p.locator('html')).to_have_attribute('data-theme', 'dark')
+    p.evaluate(VIDEO)
+    p.set_input_files('#photo', str(ROOT/'assets/pred.png'))
+    expect(p.locator('#picture')).to_have_text('Vlastní fotografie')
+    p.click('#mirnet')
+    expect(p.locator('#mirHint')).to_be_visible()
+    expect(p.locator('#savePhoto')).to_be_hidden()
+    p.click('#custom')
+    p.set_input_files('#localModel', {'name': 'sqrt.tflite', 'mimeType': 'application/octet-stream',
+                                     'buffer': sqrt_graph()})
+    p.click('#run')
+    expect(p.locator('#status')).to_contain_text('Hotovo', timeout=20000)
+    same = 'document.querySelector("#before").toDataURL()===document.querySelector("#after").toDataURL()'
+    assert not p.evaluate(same)
+    p.click('#studio summary')
+    p.locator('#strength').press('Home')
+    assert p.evaluate(same)
+    p.locator('#strength').press('End')
+    assert not p.evaluate(same)
+    p.check('#contrast')
+    expect(p.locator('#savePhoto')).to_be_hidden()
+    p.select_option('#color', 'gray')
+    p.check('#manualNorm')
+    p.click('#run')
+    expect(p.locator('#status')).to_contain_text('Hotovo', timeout=20000)
+    with p.expect_download() as save:
+        p.click('#savePhoto')
+    assert save.value.path().read_bytes().startswith(bytes.fromhex('89504e470d0a1a0a'))
+    assert p.evaluate('window.calls') == 0
+    p.click('#astro')
+    p.set_input_files('#localModel', {'name': 'unknown.onnx', 'mimeType': 'application/octet-stream',
+                                     'buffer': b'unknown'})
+    p.click('#run')
+    expect(p.locator('#status')).to_contain_text('Neznámý otisk')
+    p.click('#modely summary')
+    assert p.evaluate('document.body.scrollWidth<=innerWidth')
+    print(profile, 'custom photo, strength, export, ONNX rejection and privacy passed', flush=True)
     p.click('#theme')
     p.goto(url+'kamera/')
     expect(p.locator('html')).to_have_attribute('data-theme', 'light')
@@ -226,6 +263,36 @@ def exercise(browser, options, url, profile, zero=None):
         assert report['settings']['color'] == 'gray'
         assert report['camera']['crop'] == 1.05
         assert report['preview'][0] == 360
+        # Simulate a driver returning the front lens despite a rear request.
+        p.evaluate("""() => {
+          const devices=navigator.mediaDevices, get=devices.getUserMedia
+          const list=[['f','Front Camera'],['r','Zadní kamera']]
+          devices.enumerateDevices=async()=>list.map(([deviceId,label])=>({deviceId,label,kind:'videoinput'}))
+          window.opens=[]
+          devices.getUserMedia=async constraints=>{
+            if(window.videoTrack.readyState!=='ended')throw Error('Camera was not released')
+            const deviceId=constraints.video.deviceId?.exact||'f'
+            window.opens.push(deviceId)
+            const stream=await get(constraints)
+            const track=stream.getVideoTracks()[0]
+            track.getSettings=()=>({deviceId})
+            return stream
+          }
+        }""")
+        p.click('#start')
+        p.locator('#state[data-state=on]').wait_for()
+        assert p.evaluate('window.opens') == ['f','r']
+        assert p.input_value('#cameraId') == 'r'
+        p.click('#refreshDevices')
+        p.select_option('#cameraId','f')
+        expect(p.locator('#device')).to_contain_text('Přední')
+        p.click('#turn')
+        expect(p.locator('#device')).to_contain_text('Zadní')
+        p.evaluate('window.videoTrack.onended()')
+        p.click('#retryLive')
+        p.locator('#state[data-state=on]').wait_for()
+        p.click('#stopCam')
+        print(profile, 'rear fallback, explicit lens and restart passed', flush=True)
         if zero:
             p.click('#zero')
             p.set_input_files('#file', zero)

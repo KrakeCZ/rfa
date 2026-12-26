@@ -1,0 +1,61 @@
+// The choice belongs to the active tab. Never store camera IDs or labels.
+export function direction(label='') {
+  if(/\b(back|rear|environment|zadni|ruckseite|trasera|arriere|posteriore)\b/i.test(label.normalize('NFD').replace(/[\u0300-\u036f]/g,'')))return 'environment'
+  if(/\b(front|frontale|user|selfie|predni|avant|delantera)\b/i.test(label.normalize('NFD').replace(/[\u0300-\u036f]/g,'')))return 'user'
+}
+export async function cameras(devices) {
+  try {
+    const list=await devices.enumerateDevices()
+    return list.filter(d=>d.kind==='videoinput'&&d.deviceId)
+  } catch {return []}
+}
+export async function connect(devices,wanted,id,current,show) {
+  const close=stream=>stream?.getTracks().forEach(t=>t.stop())
+  const byId=value=>({deviceId:{exact:value}})
+  const attempts=id?[byId(id)]:[
+    {facingMode:{exact:wanted},width:{ideal:1280},height:{ideal:720},frameRate:{ideal:24}},
+    {facingMode:{ideal:wanted}},true
+  ]
+  let last,switched=false
+  for(let i=0;i<attempts.length;i++) {
+    const video=attempts[i]
+    if(!current())return
+    let stream
+    try {
+      stream=await devices.getUserMedia({video,audio:false})
+      if(!current()){close(stream);return}
+      const track=stream.getVideoTracks()[0]
+      if(!track||track.readyState==='ended')throw new DOMException('No video','NotReadableError')
+      const list=await cameras(devices)
+      if(!current()){close(stream);return}
+      const info=track.getSettings?.()||{}
+      const selected=info.deviceId||list.find(d=>d.label&&d.label===track.label)?.deviceId||video.deviceId?.exact
+      show(list,selected)
+      const actual=['environment','user'].includes(info.facingMode)?info.facingMode:
+        direction(track.label)||direction(list.find(d=>d.deviceId===selected)?.label)
+      if(video.deviceId&&info.deviceId&&info.deviceId!==video.deviceId.exact)throw new DOMException('Device mismatch','OverconstrainedError')
+      if(!id&&!switched&&actual!==wanted) {
+        const choices=list.filter(d=>d.deviceId!==selected&&direction(d.label)===wanted)
+        if(choices.length) {
+          // Many phones cannot open two cameras concurrently. The final
+          // fallback is the working device, with its real direction displayed.
+          close(stream)
+          switched=true
+          attempts.splice(i+1,attempts.length,...choices.slice(0,3).map(d=>byId(d.deviceId)),selected?byId(selected):true)
+          continue
+        }
+        if(actual&&video.facingMode?.exact) {
+          close(stream)
+          continue
+        }
+      }
+      return {stream,track,actual,selected}
+    } catch(e) {
+      close(stream)
+      last=e
+      if(!['OverconstrainedError','NotReadableError','NotFoundError','AbortError','TypeError','ConstraintNotSatisfiedError'].includes(e.name))throw e
+      if(e.name==='NotReadableError'||e.name==='AbortError')await new Promise(r=>setTimeout(r,240))
+    }
+  }
+  throw last
+}

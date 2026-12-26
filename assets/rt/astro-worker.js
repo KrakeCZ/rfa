@@ -1,0 +1,48 @@
+// Only the six 256px RGB graphs verified against the author's release.
+// No external data or user-provided graph is executed before the hash check.
+const names=new Map([
+ ['d9c3ab0ee808cbbe576aa3ea4c806b1e3117e47d807603bf03c0bb2f849667a6','DarkStar'],
+ ['c9e743b2df74a7be82336650233f903abb6a47e3a8d478668893f8e912b28a46','Denoise'],
+ ['21691f14cfa59fea9bd0c6c912830cc70e25cd410f3fb07660c4aab2fd6817a0','Nonstellar R2'],
+ ['27729fb769300849a858a169db767bacfe5a884f20e1ffdd5db7c69e750b0f5a','Stellar'],
+ ['710af1d2c85cc28f893a30e2b7da4d8ce97a7645580f9ef7bae44be21ec06df7','Satellite Removal'],
+ ['ef7a152f50e688f1b71faf99f73dc212089ff1dd6ad48cb59be67297f276a7ce','SuperRes']
+])
+let session,ort,codec,effects,title
+const shape=[1,3,256,256]
+async function setup(file) {
+  if(!file||file.size>20*1024*1024)throw Error('Vyber ONNX z tabulky Cosmic Clarity do 20 MiB.')
+  const bytes=await file.arrayBuffer()
+  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+  const hash=Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')
+  if(hash==='57c42837ad47a4d19edc50f3c5a2012c8c583ecccf29d3df5c4ecf8e88237c20')
+    throw Error('Detektor stopy vrací jen skóre. Vyber obrazový model z tabulky.')
+  title=names.get(hash)
+  if(!title)throw Error('Neznámý otisk ONNX. Použij některý ze šesti uvedených obrazových modelů.')
+  postMessage({type:'note',message:'Ověřeno · '+title+' · spouštím ONNX Runtime…'})
+  const api=await import('../live/custom.js?v=studio1')
+  effects=await import('../live/effects.js?v=studio1')
+  ort=await import('../ort/ort.wasm.min.mjs')
+  ort.env.wasm.numThreads=1
+  ort.env.wasm.wasmPaths=new URL('../ort/',self.location.href).href
+  session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm']})
+  const image=api.imageSpec(shape,'float32')
+  codec=api.codec({input:image,output:image},{inRange:'unit',outRange:'unit',order:'rgb'})
+  postMessage({type:'ready',backend:'ONNX · CPU',title})
+}
+self.onmessage=async({data})=>{
+  try {
+    if(data.type==='init')return await setup(data.file)
+    const {rgba,w,h,tuning}=data
+    const start=performance.now()
+    const source=effects.beforeModel(rgba,tuning)
+    const input=new ort.Tensor('float32',codec.pack(rgba,w,h),shape)
+    const {output}=await session.run({input})
+    if(output.dims.join()!==shape.join())throw Error('Nečekaný rozměr ONNX.')
+    codec.unpack(rgba,w,h,output.data)
+    effects.afterModel(rgba,source,tuning)
+    postMessage({type:'frame',pixels:rgba,w,h,ms:performance.now()-start},[rgba.buffer])
+  } catch(e) {
+    postMessage({type:'error',error:title?'ONNX se nespustil. Zkus aktuální prohlížeč s WASM SIMD nebo jiný model.':e.message})
+  }
+}

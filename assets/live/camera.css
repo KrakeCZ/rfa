@@ -239,3 +239,8 @@ footer.wrap{padding:8px 0 32px;flex-wrap:wrap;font-size:14px;gap:12px}
 #benchStart{background:#19393f;color:#83f5dd;border:1px solid #34716c;min-height:46px;padding:8px 14px;width:100%;border-radius:10px}
 #studio #benchHint,#metrics #timing{font-size:13px;color:var(--soft);margin:7px 0}
 #metrics #timing{font-variant-numeric:tabular-nums}
+#devices{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}
+#cameraId{max-width:100%;width:100%}
+#refreshDevices,#retryLive{font-size:14px;color:#b1d5ff;justify-self:start;grid-column:1/-1}
+#cameraListInfo{grid-column:1/-1}
+#cameraListInfo:empty,#lab.expanded #devices{display:none}

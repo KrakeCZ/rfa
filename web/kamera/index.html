@@ -29,7 +29,7 @@
 </svg>
 <header><div class="wrap">
  <a class="brand" href="../"><img src="../assets/mark.svg" width="34" height="34" alt=""> AiChat <span>/</span><small>Noční režim</small></a>
- <div class="tools"><a class="back" href="../"><svg><use href="#back"/></svg> Průvodce</a>
+ <div class="tools"><a class="back" href="../"><svg><use href="#back"/></svg> Fotografie</a>
    <button id="theme" type="button" aria-label="Přepnout vzhled" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g><path class="moon" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
    </button>
@@ -78,8 +78,11 @@
    <div id="devices" hidden>
     <label for="cameraId">Kamera</label>
     <select id="cameraId"></select>
+    <button id="refreshDevices">Obnovit seznam</button>
+    <span id="cameraListInfo"></span>
    </div>
    <div id="frozen" hidden><button id="save"><svg><use href="#download"/></svg> Uložit dvojici PNG</button><button id="clear">Smazat snímek</button></div>
+   <button id="retryLive" hidden>Spustit znovu · CPU a náhled 360 px</button>
    <p role="status" id="message">Testovací kresba. Kameru zapneš tlačítkem výše.</p>
   </section>
   <section id="settings" aria-label="Nastavení náhledu">
@@ -211,6 +214,7 @@
    <p>Změny pod <b>Obraz a výkon</b> se projeví na dalším zpracovaném snímku. Statická ukázka zůstává stejná. Pro zachování barev vyzkoušej YUV a sniž sílu úpravy. Pro porovnání modelů začni v RGB bez automatického kontrastu.</p>
   </details>
   <details><summary>Když je náhled pomalý nebo se kamera nespustí</summary>
+   <p>Vidíš jen přední kameru? Otevři stránku přímo v prohlížeči. Zvol Fast Retinex, spusť kameru a klepni na <b>Obnovit seznam</b>. Vyber konkrétní objektiv. Web má přístup jen ke kamerám, které nabídne systém.</p>
    <p>Pro srovnání telefonů použij <b>Porovnat výkon bez kamery</b>. Vyber stejné rozlišení výpočtu a stejný model. Během měření jej můžeš zastavit tlačítkem <b>Vypnout</b>.</p>
    <p>Číslo vlevo pod obrazem udává skutečně dokončené snímky za sekundu. Vedle vidíš dobu výpočtu jednoho snímku a rozlišení, ve kterém pracuje síť. Menší rozměr snižuje zátěž, může však změnit barvy a jemné detaily.</p>
    <p>U MIRNetu zkus na pomalejším zařízení 32 nebo 48 px. WebGPU je volitelné. Při chybě se zkusí CPU. Pokud výsledek přichází příliš pomalu, zvol Zero-DCE nebo Fast Retinex. Zavři ostatní aplikace používající kameru a ověř oprávnění webu v prohlížeči. V prohlížeči uvnitř sociální sítě kamera nemusí fungovat.</p>

@@ -10,6 +10,12 @@ Prohlédni si, jak se na stejné kresbě liší **Zero-DCE 512**, **MIRNet** a b
 
 Testovací [kresba víčka](assets/target.svg) ukazuje změnu barev a kontrastu. Jasnější skvrna sama nepotvrzuje vlastní svit předmětu. Z obrazu nelze určit radioaktivitu ani dávku. K pokusu stačí obyčejné oranžové víčko, bílý papír a dvě různá osvětlení.
 
+## Fotografie a astro modely
+
+**[Vybrat fotku](https://krakecz.github.io/rfa/)** · [Tabulka modelů ke stažení](https://krakecz.github.io/rfa/#modely) · [Návod, testy a omezení](docs/WEB.md)
+
+Porovnej stejnou fotku v Zero-DCE, MIRNetu, Fast Retinexu a vlastním TFLite. Pro DPRNet 512 a Zero-DCE FP16 zvol Vlastní TFLite. V režimu Astro ONNX můžeš vyzkoušet šest ověřených obrazových sítí Cosmic Clarity. Web pracuje s náhledem do 512 px a po změně síly umožní jeho uložení do PNG. Pro měření a lékařské hodnocení zachovej původní data.
+
 ## Vyzkoušej svůj model bez instalace
 
 **[Otevřít vlastní TFLite](https://krakecz.github.io/rfa/kamera/?mode=custom)** · [Rozměry, barvy a návod k porovnání telefonů](docs/KAMERA.md#vlastni-tflite)
@@ -56,4 +62,4 @@ V části **Obraz a výkon** vyzkoušej RGB, úpravu jasu Y se zachováním bare
 
 **MIRNet DR** · [Původní projekt MIRNet](https://github.com/swz30/MIRNet#other-implementations) odkazuje v části *Other Implementations* na převod Sayaka Paula. Pro [kameru](docs/KAMERA.md) zvol jeho [vydání TFLite v0.1.0](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0) a načti soubor ze svého zařízení. Jde o samostatnou implementaci. [Testovací obrázek](https://krakecz.github.io/rfa/#mirnet) už je zpracovaný. [Výpočet lze zopakovat](tests/mirnet.py).
 
-**Původ a licence** · RFA neposkytuje váhy. U předvoleb Zero-DCE a MIRNet se ověřuje [velikost a SHA-256](assets/live/models.js). [Sestavení webu](scripts/build.py) odmítne běžné modelové soubory a archivy. Větší soubory WebAssembly na Pages patří k [výpočetní knihovně LiteRT.js](vendor/LiteRT-LICENSE.txt). Licence zdrojů AiChatu se na externí modely nevztahuje. Před integrací ověř podmínky konkrétních vah a implementace. [Fast Retinex](docs/ANDROID.md) funguje bez modelu.
+**Původ a licence** · RFA neposkytuje váhy. U předvoleb Zero-DCE a MIRNet se ověřuje [velikost a SHA-256](assets/live/models.js). [Sestavení webu](scripts/build.py) odmítne běžné modelové soubory a archivy. Větší soubory WebAssembly na Pages patří ke knihovnám [LiteRT.js](vendor/LiteRT-LICENSE.txt) a [ONNX Runtime Web](scripts/astro.py). Licence zdrojů AiChatu se na externí modely nevztahuje. Před integrací ověř podmínky konkrétních vah a implementace. [Fast Retinex](docs/ANDROID.md) funguje bez modelu.

@@ -6,7 +6,7 @@ async function start(file) {
   if (!wasm.ok) throw Error('Chybí výpočetní modul. Zkus obnovit stránku.')
   const {instance:{exports:z}} = await WebAssembly.instantiate(await wasm.arrayBuffer())
   const api=await import('./live/models.js?v=epoch99')
-  const source=file?new Blob([file]):await api.downloadZero()
+  const source=file instanceof Blob?file:file?new Blob([file]):await api.downloadZero()
   if(api.modelType(source.size)!=='zero') throw Error('Pro fotografii vyber Epoch99.pth.')
   const {bytes}=await api.readWeights(source)
   new Uint8Array(z.memory.buffer,z.model_ptr(),bytes.byteLength).set(new Uint8Array(bytes))

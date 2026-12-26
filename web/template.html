@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="assets/style.css">
   <link rel="stylesheet" href="assets/theme.css">
   <script src="assets/theme.js"></script>
-  <script defer src="assets/app.js"></script>
+  <script type="module" src="assets/app.js"></script>
 </head>
 <body id="nahoru">
 <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
@@ -40,38 +40,107 @@
  <div class="intro">
   <p class="eyebrow"><i></i> Interaktivní ukázka</p>
   <h1>Noční režim<br> <span>v AiChatu</span></h1>
-  <p class="lead">Co se skrývá ve stínech? Posuň dělicí čáru a porovnej na stejném obrázku Zero-DCE, MIRNet a barevný filtr Fast Retinex.</p>
+  <p class="lead">Co se skrývá ve stínech? Vyber fotku a porovnej originál s úpravou. Posuvníkem si prohlédneš stejné místo před výpočtem i po něm.</p>
   <div class="buttons">
     <a class="btn dark" href="kamera/"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11q0 1-1 1H3q-1 0-1-1V8q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg> Živá kamera</a>
     <label class="btn photo pick"><svg><use href="#upload"/></svg> Vybrat fotku<input type="file" id="photo" accept="image/jpeg,image/png,image/webp,image/avif"></label>
 
   </div>
   <p class="privacy"><svg><use href="#shield"/></svg> Fotka zůstává ve tvém zařízení.</p>
-  <p><a class="underline" href="kamera/?mode=custom">Vyzkoušet vlastní TFLite na kresbě nebo kameře ↗</a></p>
+  <p><a class="underline" href="#modely">Modely ke stažení</a> · <a class="underline" href="#custom">Vlastní TFLite</a></p>
   <button id="reset" class="underline" hidden>Vrátit testovací obrázek</button>
  </div>
- <div class="lab">
+ <div class="lab" id="foto">
   <noscript>Bez JavaScriptu je k dispozici <a href="https://github.com/KrakeCZ/rfa#readme">dvojice obrázků a celý průvodce na GitHubu</a>.</noscript>
   <img src="assets/pred.png" alt="" id="raw" hidden><img src="assets/po.png" alt="" id="enhanced" hidden><img src="assets/mirnet.png" alt="" id="mirResult" hidden>
   <div class="labbar"><strong id="picture">Testovací obraz</strong><span id="dims">512 × 384 px</span></div>
   <div id="comparison">
     <canvas id="before" width="512" height="384" aria-label="Původní obrázek"></canvas>
     <canvas id="after" width="512" height="384" aria-label="Výstup vybrané úpravy"></canvas>
-    <span class="tag left">Originál</span><span class="tag" id="right">Zero-DCE</span>
+    <span class="tag left">Vstup</span><span class="tag" id="right">Zero-DCE</span>
     <div class="rule"><span><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5m8-10 5 5-5 5"/></svg></span></div>
     <input id="split" type="range" min="0" max="100" value="47" aria-label="Podíl původního obrázku" aria-describedby="status">
   </div>
-  <div class="selector" role="group" aria-label="Druh úpravy"><button id="zero" aria-pressed="true">Zero-DCE 512</button><button id="mirnet" aria-pressed="false" aria-describedby="mirHint">MIRNet</button><button id="fast" aria-pressed="false">Fast Retinex</button></div>
+  <div class="selector" role="group" aria-label="Druh úpravy"><button id="zero" aria-pressed="true">Zero-DCE 512</button><button id="mirnet" aria-pressed="false" aria-describedby="mirHint">MIRNet</button><button id="fast" aria-pressed="false">Fast Retinex</button>
+   <button id="custom" aria-pressed="false">Vlastní TFLite</button><button id="astro" aria-pressed="false">Astro ONNX</button></div>
   <p id="status" role="status">Načítám testovací obrázek…</p>
-  <p id="mirHint" hidden>V této ukázce je MIRNet jen pro testovací kresbu. <a href="kamera/">Vyzkoušet na živé kameře</a></p>
   <div id="model">
-   <div class="labbuttons"><button id="run">Načíst model a spustit</button><button id="cancel" hidden>Zastavit</button><progress hidden id="progress" max="100" aria-label="Výpočet"></progress>
-    <label class="pick" id="manual">Vybrat model<input id="localModel" type="file" accept=".pth,.tflite,application/octet-stream"></label></div>
-   <small>Po spuštění se stáhne <a href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth">Epoch99.pth · 320 kB</a> přímo z GitHubu autorů. <a href="https://github.com/Li-Chongyi/Zero-DCE#license">Autoři Zero-DCE uvádějí nekomerční akademické využití.</a> <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md">Jak to funguje</a><br><a class="hfLink" href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true" target="_blank" rel="noopener noreferrer">Stáhnout zerodce_512.tflite · 336 kB ↗</a> <br>Převod od <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert" target="_blank" rel="noopener noreferrer">mlboydaisuke na Hugging Face</a>. Ulož soubor a zvol <b>Vybrat model</b>.</small>
+   <div class="labbuttons">
+    <button id="run">Načíst model a spustit</button><button id="cancel" hidden>Zastavit</button>
+    <label class="pick" id="manual"><span id="pickName">Vybrat model</span><input id="localModel" type="file" aria-label="Vybrat model" accept=".pth,.tflite,application/octet-stream"></label>
+    <button id="savePhoto" hidden>Uložit PNG</button><progress hidden id="progress" max="100" aria-label="Výpočet"></progress>
+   </div>
+   <div id="modelFile" hidden><span id="chosen"></span><button id="forget">Uvolnit model</button></div>
+   <small id="mirHint" hidden>Vyber <b>mirnet_dr.tflite</b> nebo celý <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip">fixed_shape.zip · 139 MB</a> od Sayaka Paula. Při prvním výpočtu se načte i LiteRT.</small>
+   <small id="customHint" hidden>Vyber důvěryhodný soubor .tflite do 128 MiB. Jeden obraz dovnitř a jeden stejné velikosti ven. <a href="#modely">Zdroje modelů</a></small>
+   <small id="astroHint" hidden>Experiment pro fotografie. Vyber jeden ze <a href="#modely">šesti modelů Cosmic Clarity</a>. Vstup i výstup mají 256 × 256 px. Výpočet na CPU může chvíli trvat.</small>
+   <label id="mirSize" hidden>Rozlišení MIRNetu
+    <select id="quality"><option value="64">64 × 64 · rychlý test</option><option value="96">96 × 96</option><option value="128" selected>128 × 128 · náhled</option><option value="400">400 × 400 · náročné</option></select>
+   </label>
+   <small id="photoLimit" hidden>PNG uloží upravený náhled do 512 px. Model může detaily přidat i potlačit. RTG a PET/CT patří k posouzení odborníkovi s původními daty.</small>
+   <details id="studio"><summary>Upravit obraz a model <svg><use href="#plus"/></svg></summary>
+     <label for="color">Zpracování barev</label>
+     <select id="color">
+      <option value="rgb">RGB · všechny kanály</option>
+      <option value="yuv">YUV z RGB · upravit jas</option>
+      <option value="gray">Y · černobíle</option>
+     </select>
+     <p id="colorHint" hidden>Jas Y počítáme z RGB obrazu prohlížeče. Přímá data senzoru tu nejsou k dispozici.</p>
+     <div id="strengthSlot"></div>
+     <label class="toggle">Automatický kontrast<input type="checkbox" role="switch" id="contrast"></label>
+     <p>Zvýrazní rozdíly v jasu. V šeru může zvýraznit i šum.</p>
+     <label id="backendBox" hidden>Výpočet LiteRT<select id="accelerator"><option value="wasm">CPU · WebAssembly</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option></select></label>
+
+    <div id="customRanges" hidden>
+     <p>Rozsahy nastav podle trénování modelu.</p>
+       <div class="ranges">
+        <label>Vstup<select id="inRange"><option value="unit">0 až 1</option><option value="signed">−1 až 1</option><option value="byte">0 až 255</option></select></label>
+        <label>Výstup<select id="outRange"><option value="unit">0 až 1</option><option value="signed">−1 až 1</option><option value="byte">0 až 255</option></select></label>
+        <label id="orderLabel">Kanály<select id="order"><option value="rgb">RGB</option><option value="bgr">BGR</option></select></label>
+       </div>
+
+    </div>
+     <div id="manualBox" hidden>
+      <label class="toggle">Ruční nastavení<input type="checkbox" role="switch" id="manualNorm"></label>
+      <p>Po zapnutí nahradí rozsahy vstupu a výstupu. Nastav podle trénování modelu.</p>
+      <div id="manualSliders" hidden>
+       <p>Vstup = pixel ÷ měřítko − posun</p>
+       <div id="inputSliders"></div>
+       <p>Výstup = hodnota × měřítko + posun</p>
+       <div id="outputSliders"></div>
+       <button id="resetNorm">Obnovit 255 / 0</button>
+      </div>
+     </div>
+    <button id="restore" class="underline">Obnovit nastavení obrazu</button>
+    <p>Síla se mění ihned. Po změně barev, rozsahu nebo výpočtu spusť model znovu.</p>
+   </details>
+   <small id="zeroInfo">Po spuštění se stáhne <a href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth">Epoch99.pth · 320 kB</a> přímo z GitHubu autorů. <a href="https://github.com/Li-Chongyi/Zero-DCE#license">Autoři Zero-DCE uvádějí nekomerční akademické využití.</a> <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md">Jak to funguje</a><br><a class="hfLink" href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true" target="_blank" rel="noopener noreferrer">Stáhnout zerodce_512.tflite · 336 kB ↗</a> <br>Převod od <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert" target="_blank" rel="noopener noreferrer">mlboydaisuke na Hugging Face</a>. Ulož soubor a zvol <b>Vybrat model</b>.</small>
   </div>
  </div>
 </section>
 <div class="wrap"><aside class="note"><b>Co znamená světlejší místo?</b><p>Zesvětlení může zvýraznit odraz, šum i barvu povrchu. Samo o sobě neprokazuje, že předmět svítí. Z obrázku nelze určit radioaktivitu ani dávku. Na zkoušku stačí obyčejné oranžové víčko pod bílým a modrým světlem.</p></aside></div>
+<details class="wrap catalog" id="modely">
+ <summary>Modely ke stažení přímo od autorů a převodníků <svg><use href="#plus"/></svg></summary>
+ <p>Stáhni soubor, vrať se k <a href="#foto">fotce</a> a zvol uvedený režim. Soubory zůstávají u tebe. V kameře můžeš použít TFLite, Zero-DCE a MIRNet. ONNX funguje jen pro fotografie.</p>
+ <table><thead><tr><th>Úprava</th><th>Režim</th><th>Stáhnout</th></tr></thead><tbody>
+<tr><th scope="row">Zero-DCE · originál</th><td>Zero-DCE</td><td><a href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth" target="_blank" rel="noopener noreferrer">Epoch99.pth ↗</a></td></tr>
+<tr><th scope="row">Zero-DCE · FP32</th><td>Zero-DCE nebo vlastní</td><td><a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true" target="_blank" rel="noopener noreferrer">zerodce_512.tflite ↗</a></td></tr>
+<tr><th scope="row">Zero-DCE · FP16</th><td>Vlastní TFLite</td><td><a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512_fp16.tflite?download=true" target="_blank" rel="noopener noreferrer">zerodce_512_fp16.tflite ↗</a></td></tr>
+<tr><th scope="row">DPRNet · Raspberry Pi</th><td>Vlastní TFLite</td><td><a href="https://raw.githubusercontent.com/raspberrypi/AI_enhance/38214483ac4f3bd56db2e6785ff314953d977bb2/DPRNet_512.tflite" target="_blank" rel="noopener noreferrer">DPRNet_512.tflite ↗</a></td></tr>
+<tr><th scope="row">MIRNet DR</th><td>MIRNet</td><td><a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip" target="_blank" rel="noopener noreferrer">fixed_shape.zip ↗</a></td></tr>
+<tr><th scope="row">Odšumění</th><td>Astro ONNX</td><td><a href="https://github.com/setiastro/cosmicclarity/releases/download/Linux/deep_denoise_cnn_AI3_6.onnx" target="_blank" rel="noopener noreferrer">deep_denoise_cnn_AI3_6.onnx ↗</a></td></tr>
+<tr><th scope="row">Doostření hvězd</th><td>Astro ONNX</td><td><a href="https://github.com/setiastro/cosmicclarity/releases/download/Linux/deep_sharp_stellar_cnn_AI3_5s.onnx" target="_blank" rel="noopener noreferrer">deep_sharp_stellar_cnn_AI3_5s.onnx ↗</a></td></tr>
+<tr><th scope="row">Doostření pozadí R2</th><td>Astro ONNX</td><td><a href="https://github.com/setiastro/cosmicclarity/releases/download/Linux/deep_nonstellar_sharp_cnn_radius_2AI3_5s.onnx" target="_blank" rel="noopener noreferrer">deep_nonstellar_sharp_cnn_radius_2AI3_5s.onnx ↗</a></td></tr>
+<tr><th scope="row">DarkStar</th><td>Astro ONNX</td><td><a href="https://github.com/setiastro/cosmicclarity/releases/download/Linux/darkstar_v2.1c.onnx" target="_blank" rel="noopener noreferrer">darkstar_v2.1c.onnx ↗</a></td></tr>
+<tr><th scope="row">Odstranění stop</th><td>Astro ONNX</td><td><a href="https://github.com/setiastro/cosmicclarity/releases/download/Linux/satelliteremovalAI3.5.onnx" target="_blank" rel="noopener noreferrer">satelliteremovalAI3.5.onnx ↗</a></td></tr>
+<tr><th scope="row">SuperRes · výstup 256 px</th><td>Astro ONNX</td><td><a href="https://github.com/setiastro/cosmicclarity/releases/download/Linux/superres_2x.onnx" target="_blank" rel="noopener noreferrer">superres_2x.onnx ↗</a></td></tr>
+<tr><th scope="row">Detekce stop</th><td>Jen skóre · web nespustí</td><td><a href="https://github.com/setiastro/cosmicclarity/releases/download/Linux/satellite_trail_detector_mobilenetv2.5.onnx" target="_blank" rel="noopener noreferrer">satellite_trail_detector_mobilenetv2.5.onnx ↗</a></td></tr>
+ </tbody></table>
+ <p>Ověř si podmínky u zdroje. Autoři <a href="https://github.com/Li-Chongyi/Zero-DCE">Zero-DCE</a> uvádějí nekomerční využití. Převody poskytují <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert">mlboydaisuke</a> a <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0">Sayak Paul</a>.</p>
+ <p>U <a href="https://github.com/raspberrypi/AI_enhance">DPRNetu</a> zkus PNG a rozsah 0 až 1. Web ukazuje přímý výstup sítě. Aplikace Raspberry Pi přidává další korekce jasu.</p>
+ <p>Astro modely pocházejí z vydání <a href="https://github.com/setiastro/cosmicclarity/releases/tag/Linux">Seti Astro · Cosmic Clarity</a>. Zkoušíme samotné sítě na zmenšeném RGB náhledu. Celý postup autora včetně přípravy dat a skládání dlaždic tu neběží. Pro měření a kontrolu hvězd používej originál.</p>
+ <a href="#foto">Zpět k fotografii ↑</a>
+</details>
 <section class="wrap section" id="android">
  <div class="heading"><p class="eyebrow"><i></i> 01 / Android</p>
   <h2>Jak začít v telefonu</h2>
@@ -87,11 +156,11 @@
   <details id="retinex"><summary>Vyzkoušej Fast Retinex <svg><use href="#plus"/></svg></summary>
     <p>Zapni <b>Enable Night Mode Engine</b> a vyber <b>Fast Retinex (CPU Math)</b>. Pro první pokus vypni režim YUV, automatický kontrast a ruční normalizaci. Vypni a znovu zapni filtr nad stejným záběrem.</p><p>Filtr mění kontrast a sytost pomocí barevné matice. Velmi tmavé odstíny může oříznout na černou.</p>
   </details>
-  <details id="modely"><summary>Importuj Zero-DCE nebo MIRNet <svg><use href="#plus"/></svg></summary>
+  <details id="import-android"><summary>Importuj Zero-DCE nebo MIRNet <svg><use href="#plus"/></svg></summary>
    <p>V nočním režimu zvol <b>TFLite Edge (Zero-DCE/MobileIE)</b> → <b>Importovat .tflite</b>. Zkontroluj výběr modelu. Pro první test ponech <b>Academic Night Vision Engine (YUV)</b> a <b>Dynamic Auto-Contrast</b> vypnuté.</p>
    <p><b>Zero-DCE 512</b> používá u tohoto exportu RGB float32 od 0 do 1. Při ručním zadání použij pro vstup i výstup Scale 255 a Offset 0.</p>
    <p>Web načítá <a href="https://github.com/Li-Chongyi/Zero-DCE#license">původní Zero-DCE</a> ve formátu .pth. Pro import v Androidu stáhni <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true">zerodce_512.tflite</a>. Převod zveřejnil <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert" target="_blank" rel="noopener noreferrer">mlboydaisuke na Hugging Face</a>. Dodrž podmínky autorů originálu i převodu.</p>
-   <p><b>MIRNet</b> je samostatný model pro zkoušku v Androidu. Z vydání autora převodu Sayaka Paula použij <b>fixed_shape.zip</b> a rozbal soubor <b>mirnet_dr.tflite</b>. U tohoto ověřeného souboru mají vstup i výstup tvar 1 × 400 × 400 × 3 a typ float32. Při ručním nastavení zvol pro obě strany Scale 255 a Offset 0. V této ukázce je výsledek na kresbě předpočítaný. Pro zpracování vlastního záběru použij <a href="kamera/">živou kameru</a>.</p>
+   <p><b>MIRNet</b> je samostatný model pro zkoušku v Androidu. Z vydání autora převodu Sayaka Paula použij <b>fixed_shape.zip</b> a rozbal soubor <b>mirnet_dr.tflite</b>. U tohoto ověřeného souboru mají vstup i výstup tvar 1 × 400 × 400 × 3 a typ float32. Při ručním nastavení zvol pro obě strany Scale 255 a Offset 0. V této ukázce je výsledek na kresbě předpočítaný. Pro vlastní snímek vyber fotku nahoře nebo spusť <a href="kamera/">živou kameru</a>.</p>
    <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0">Vydání MIRNet pro TFLite ↗</a><p class="mir-note"><b>Proč se barvy slévají?</b> U této kresby se při převodu pro displej ořízlo přibližně 16,7 % hodnot barevných kanálů. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md#mirnet">Detail testu MIRNet</a></p>
   </details>
   <details id="okno"><summary>Zobraz plovoucí okno AI Result Hub <svg><use href="#plus"/></svg></summary>

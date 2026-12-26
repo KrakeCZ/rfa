@@ -1,4 +1,5 @@
-import {attachCamera,setupTuning,tuning,resetNormalization} from './controls.js?v=studio1'
+import {connect,cameras} from './devices.js?v=rear2'
+import {attachCamera,setupTuning,tuning,resetNormalization} from './controls.js?v=photo3'
 import {readWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=studio1'
 
 const $=q=>document.querySelector(q)
@@ -85,19 +86,21 @@ const initial=new URLSearchParams(location.search).get('mode')
 let mode=Object.hasOwn(config,initial)?initial:'zero',facing='environment',session=null,frozen=false,verification=0,expanded=false
 let sample=0
 const deviceList=$('#cameraId')
-let deviceId=''
-async function availableCameras(s,current) {
-  if(!navigator.mediaDevices.enumerateDevices)return
-  try {
-    const list=await navigator.mediaDevices.enumerateDevices()
-    if(session!==s)return
-    const cameras=list.filter(d=>d.kind==='videoinput'&&d.deviceId)
-    if(cameras.length<2)return
-    deviceList.replaceChildren(new Option('Automaticky',''),...cameras.map((d,i)=>new Option(d.label||'Kamera '+(i+1),d.deviceId)))
-    deviceList.value=cameras.some(d=>d.deviceId===current)?current:''
-    $('#devices').hidden=false
-  } catch { /* The front/back toggle still works without device labels. */ }
+let deviceId='',retryLive=false
+function listCameras(list,current) {
+  deviceList.replaceChildren(new Option('Automaticky',''),...list.map((d,i)=>new Option(d.label||'Kamera '+(i+1),d.deviceId)))
+  deviceList.value=list.some(d=>d.deviceId===current)?current:''
+  $('#devices').hidden=false
+  $('#cameraListInfo').textContent=list.length<2?'Prohlížeč nabízí méně než dvě kamery. Po udělení oprávnění zkus obnovit seznam.':''
 }
+async function refreshList() {
+  const s=session
+  if(!s?.stream)return
+  const list=await cameras(navigator.mediaDevices)
+  if(session===s)listCameras(list,s.selected)
+}
+$('#refreshDevices').onclick=refreshList
+navigator.mediaDevices?.addEventListener?.('devicechange',refreshList)
 function split() {
   const pos=$('#divider').value
   view.style.setProperty('--pos',pos+'%')
@@ -108,6 +111,7 @@ function split() {
 $('#divider').oninput=split
 split()
 function displayState(value,label,text) {
+  $('#retryLive').hidden=value!=='error'||!retryLive
   state.dataset.state=value
   state.textContent=label
   message.textContent=text
@@ -245,6 +249,7 @@ function release() {
   video.srcObject=null
 }
 function stop(text='Kamera je vypnutá. Na obrázku je testovací kresba.',error=false) {
+  retryLive=!!(error&&session&&!session.test&&session.stream)
   verification++
   release()
   frozen=false
@@ -399,7 +404,7 @@ function draw(s,data) {
     $('#hold').disabled=false
     $('#device').textContent=s.cameraName+' · '+s.backend
     if(mode==='custom')$('#modelInfo').textContent='Model právě zpracovává obraz z kamery.'
-    displayState('on','Živě','Obě části jsou ze stejného okamžiku. Přetažením čáry je porovnáš.')
+    displayState('on','Živě',s.warning+'Obě části jsou ze stejného okamžiku. Přetažením čáry je porovnáš.')
   }
   s.times.push(now)
   if(s.times.length>12)s.times.shift()
@@ -447,21 +452,19 @@ async function camera(s) {
   if(session!==s)return
   displayState('loading','Připojuji','Čekám na povolení kamery…')
   try {
-    const constraint=deviceId?{deviceId:{exact:deviceId}}:{facingMode:{ideal:facing}}
-    const stream=await navigator.mediaDevices.getUserMedia({video:{
-      ...constraint,width:{ideal:1280},height:{ideal:720},frameRate:{ideal:24,max:30}
-    },audio:false})
+    const wanted=facing
+    const opened=await connect(navigator.mediaDevices,wanted,deviceId,()=>session===s&&!document.hidden,listCameras)
+    if(!opened)return
+    const {stream,track,actual,selected}=opened
     if(session!==s||document.hidden){safeStop(stream);return}
     s.stream=stream
-    const track=stream.getVideoTracks()[0]
-    const info=track.getSettings?.()||{}
-    s.camera=attachCamera(track)
-    const actual=info.facingMode
-    if(actual==='user'||actual==='environment') facing=actual
+    s.selected=selected
+    s.warning=!deviceId&&actual&&actual!==wanted?'Požadovaná kamera není dostupná. Zkus vybrat objektiv ze seznamu. ':
+      !actual?'Směr kamery se nepodařilo ověřit. ':''
+    if(actual)facing=actual
     labelCamera()
     s.cameraName=labels[actual]||'Kamera'
     s.front=actual==='user'||(!deviceId&&!actual&&facing==='user')
-    availableCameras(s,info.deviceId||deviceId)
     track.onended=()=>{if(session===s)stop('Spojení s kamerou se přerušilo. Zkus ji znovu zapnout.',true)}
     displayState('loading','Připojuji','Čekám na obraz z kamery…')
     video.muted=true
@@ -470,6 +473,8 @@ async function camera(s) {
     await video.play()
     clearTimeout(s.watch)
     if(session!==s)return
+    // Several drivers expose exposure controls only once video is flowing.
+    s.camera=attachCamera(track)
     $('#device').textContent=s.cameraName+' · '+s.backend
     displayState('loading','Zpracování','Počítám první snímek…')
     s.watch=setTimeout(()=>{s.fail('První snímek trvá příliš dlouho. Zkus menší model nebo rozlišení.')},s.frameLimit)
@@ -546,7 +551,7 @@ function start(test=false,cpuRetry=false,benchmark=false) {
         try {draw(s,data)} catch {stop('Zobrazení selhalo. Zkus jinou velikost náhledu.',true)}
       }
     }
-    s.worker.onerror=()=>{fail('Spuštění enginu selhalo. Obnov stránku a zkus znovu.')}
+    s.worker.onerror=()=>{fail('Výpočet se přerušil. Zkus jej spustit znovu s menším náhledem.')}
     s.worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{accelerator,hash:customSpec?.hash}})
   } catch {stop('Prohlížeč nespustil výpočet. Zkus aktuální Chrome nebo Safari.',true)}
 }
@@ -617,6 +622,14 @@ $('#benchStart').onclick=()=>{
   if(!expanded)$('#lab').scrollIntoView({block:'nearest'})
 }
 $('#start').onclick=()=>start()
+$('#retryLive').onclick=()=>{
+  if(!retryLive||session)return
+  $('#previewSize').value='360'
+  $('#accelerator').value='wasm'
+  if(mode==='mir')choices.mir=32
+  if(mode==='zero')choices.zero=64
+  start()
+}
 $('#accelerator').onchange=()=>{
   if(session?.benchmark)stop('Výpočet se změnil. Spusť zkoušku znovu.')
   else if(session)start(session.test)

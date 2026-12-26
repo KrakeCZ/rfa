@@ -1,76 +1,107 @@
+import {setupTuning,tuning,resetNormalization} from './live/controls.js?v=photo3'
+import {beforeModel,afterModel} from './live/effects.js?v=studio1'
+import {readCustom} from './live/custom.js?v=studio1'
+import {readWeights} from './live/models.js?v=studio1'
 const $=q=>document.querySelector(q)
 const $$=q=>[...document.querySelectorAll(q)]
 const normal=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
 const gh='https://github.com/KrakeCZ/rfa/blob/main/'
-const source=$('#before'), result=$('#after'), divider=$('#split'), statusLine=$('#status')
-const context = canvas=>canvas.getContext('2d',{willReadFrequently:true})
-const frame=document.createElement('canvas')
-frame.width=frame.height=512
-let demo=true, mirReady=false, pending=null, netImage=null, mode='zero', loaded=false, seq=0, notice
+const source=$('#before'),result=$('#after'),divider=$('#split'),statusLine=$('#status')
+const context=canvas=>canvas.getContext('2d',{willReadFrequently:true})
+const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h})
+const modes={zero:'Zero-DCE',mir:'MIRNet',fast:'Fast Retinex',custom:'TFLite',astro:'Astro ONNX'}
+const buttons={zero:'zero',mir:'mirnet',fast:'fast',custom:'custom',astro:'astro'}
+const files={}
+let demo=true,mirReady=false,pending=null,mode='zero',seq=0,notice,timer,spec,output,token=0
+setupTuning()
 function notify(message) {
   $('#toast').textContent=message
   $('#toast').hidden=false
   clearTimeout(notice)
-  notice=setTimeout(()=>$('#toast').hidden=true,2400)
+  notice=setTimeout(()=>$('#toast').hidden=true,3200)
 }
 function split() {
   $('#comparison').style.setProperty('--pos',divider.value+'%')
   divider.setAttribute('aria-valuetext',divider.value+' % původní snímek')
+  $('.tag.left').hidden=divider.value<21
+  $('#right').hidden=divider.value>69
 }
 divider.addEventListener('input',split)
-split()
+function working(busy) {
+  $('#run').hidden=busy||mode==='fast'||(mode!=='zero'&&!files[mode])
+  $('#cancel').hidden=!busy
+  $('#manual').hidden=busy||mode==='fast'
+  $('#progress').hidden=!busy
+  $('#progress').removeAttribute('value')
+  $('#savePhoto').hidden=busy||!output
+  $('#forget').disabled=busy
+}
 function stop() {
+  token++
+  clearTimeout(timer)
   pending?.terminate()
   pending=null
-  loaded=false
-  $('#run').textContent='Načíst model a spustit'
   working(false)
 }
-function working(busy) {
-  $('#run').hidden=busy
-  $('#cancel').hidden=!busy
-  $('#localModel').disabled=busy
-  $('#manual').hidden=busy
-  $('#progress').hidden=!busy
-  $('#progress').value=0
-}
-function paint(img) {
+function blend() {
   const c=context(result)
-  c.clearRect(0,0,result.width,result.height)
-  c.drawImage(img,0,0,result.width,result.height)
+  c.drawImage(source,0,0)
+  if(!output)return
+  c.globalAlpha=Number($('#strength').value)/100
+  c.drawImage(output,0,0,result.width,result.height)
+  c.globalAlpha=1
+}
+function clear() {
+  stop()
+  output=null
+  $('#right').textContent='Bez úpravy'
+  $('#savePhoto').hidden=true
+  blend()
+}
+function finish(img,text,label=modes[mode]) {
+  output=img
+  stop()
+  $('#right').textContent=label
+  statusLine.textContent=text
+  blend()
 }
 function fast() {
-  // Android ColorMatrix, contrast then saturation. Clamp only after composition.
   const data=context(source).getImageData(0,0,source.width,source.height)
-  const p=data.data
+  const p=data.data,settings=tuning(mode)
+  const original=beforeModel(p,settings)
   for(let i=0;i<p.length;i+=4) {
     const y=.213*p[i]+.715*p[i+1]+.072*p[i+2]
-    for(let k=i;k<i+3;k++) p[k]=1.5*(y+1.3*(p[k]-y))-23.75
+    for(let k=i;k<i+3;k++)p[k]=1.5*(y+1.3*(p[k]-y))-23.75
   }
-  context(result).putImageData(data,0,0)
+  afterModel(p,original,settings)
+  const img=canvas(data.width,data.height)
+  context(img).putImageData(data,0,0)
+  finish(img,'Barevná matice z AiChatu. Nejtmavší odstíny mohou zmizet.')
 }
-function show(next) {
-  mode=next==='mir' && (!demo || !mirReady) ? 'zero' : next
-  $('#mirnet').disabled=!demo || !mirReady
-  $('#mirnet').setAttribute('aria-pressed',mode==='mir')
-  $('#mirHint').hidden=mode!=='mir' && demo
-  $('#zero').setAttribute('aria-pressed',mode==='zero')
-  $('#fast').setAttribute('aria-pressed',mode==='fast')
-  $('#model').hidden=mode!=='zero'
-  $('#right').textContent=mode==='fast'?'Fast Retinex':netImage?'Zero-DCE':'Bez úpravy'
-  if (mode==='mir') {
-    $('#right').textContent='MIRNet'
-    paint($('#mirResult'))
-    statusLine.textContent='Předpočítaný výsledek z LiteRT. MIRNet zpracoval vstup 400 × 400 px.'
-  } else if (mode==='fast') {
-    fast()
-    statusLine.textContent='Přepočet podle matice z AiChatu. Nejtmavší odstíny mohou zmizet.'
-  } else {
-    paint(netImage || source)
-    statusLine.textContent=!netImage ? 'Vpravo je zatím původní snímek. Spusť výpočet níže.' :
-      netImage.ms!=null ? 'Hotovo za '+(netImage.ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:2})+' s na tomto zařízení.' :
-      'Předpočítaná ukázka na testovací kresbě. Posuň dělicí čáru.'
+function show(next,sample=false) {
+  if(next!==mode)resetNormalization()
+  mode=next
+  clear()
+  for(const [key,id] of Object.entries(buttons))$('#'+id).setAttribute('aria-pressed',mode===key)
+  const lite=mode==='mir'||mode==='custom'
+  $('#backendBox').hidden=$('#manualBox').hidden=!lite
+  $('#customRanges').hidden=$('#customHint').hidden=mode!=='custom'
+  $('#mirSize').hidden=$('#mirHint').hidden=mode!=='mir'
+  $('#astroHint').hidden=mode!=='astro'
+  $('#zeroInfo').hidden=mode!=='zero'||!!files.zero
+  $('#modelFile').hidden=!files[mode]
+  $('#chosen').textContent=files[mode]?.name||''
+  if(mode==='custom'&&spec)$('#chosen').textContent+=' · '+spec.input.w+' × '+spec.input.h+' · '+spec.input.dtype+' · '+spec.input.layout
+  $('#pickName').textContent=files[mode]?'Změnit model':mode==='custom'?'Vybrat .tflite':mode==='astro'?'Vybrat .onnx':mode==='mir'?'Vybrat MIRNet':'Vybrat model'
+  $('#localModel').accept=({zero:'.pth,.tflite',mir:'.zip,.tflite',custom:'.tflite',astro:'.onnx'})[mode]+',application/octet-stream'
+  $('#run').textContent=mode==='zero'&&!files.zero?'Načíst model a spustit':'Spustit výpočet'
+  const t=tuning(mode)
+  if(mode==='fast')return fast()
+  if(sample&&demo&&!t.manual&&t.color==='rgb'&&!t.contrast) {
+    if(mode==='mir'&&mirReady)return finish($('#mirResult'),'Předpočítaná ukázka MIRNetu při 400 × 400 px. Vlastní výpočet spustíš po výběru souboru.')
+    if(mode==='zero')return finish($('#enhanced'),'Předpočítaná ukázka na testovací kresbě. Posuň dělicí čáru.')
   }
+  statusLine.textContent=files[mode]||mode==='zero'?'Vpravo je zatím původní snímek. Spusť výpočet.':'Vyber model z úložiště a spusť výpočet.'
 }
 function drawInput(img,sample) {
   if (!$('#cancel').hidden) stop()
@@ -84,24 +115,26 @@ function drawInput(img,sample) {
   t.fillStyle='#000'
   t.fillRect(0,0,source.width,source.height)
   t.drawImage(img,0,0,source.width,source.height)
+  source.dataset.ready="1"
   demo=sample
-  netImage=demo?$('#enhanced'):null
   $('#reset').hidden=demo
   $('#picture').textContent=demo?'Testovací obraz': 'Vlastní fotografie'
   $('#dims').textContent=source.width+' × '+source.height+' px'
   divider.value='47'
   split()
-  show(mode)
+  $('#photoLimit').hidden=demo
+  show(mode,true)
 }
 async function startDemo() {
   const ticket=++seq
+  const initial=!source.dataset.ready
   try {
     await Promise.all([$('#raw').decode(),$('#enhanced').decode(),
       $('#mirResult').decode().then(()=>{mirReady=true}).catch(()=>{mirReady=false})])
-    if (location.hash==='#mirnet' && seq===ticket) mode='mir'
+    if(seq===ticket&&initial)mode=hashMode()||mode
     if (seq===ticket) {
       drawInput($('#raw'),true)
-      if (mode==='mir') $('#comparison').scrollIntoView({block:'center'})
+      if (hashMode()) $('#comparison').scrollIntoView({block:'center'})
     }
   } catch { statusLine.textContent='Ukázka se nenačetla. Obnov stránku nebo vyber vlastní fotku.' }
 }
@@ -123,53 +156,158 @@ $('#photo').onchange=async e=>{
   finally {URL.revokeObjectURL(url)}
 }
 $('#reset').onclick=startDemo
-$('#zero').onclick=()=>{if(mode!=='zero')show('zero')}
-$('#mirnet').onclick=()=>{if(!$('#cancel').hidden)stop();show('mir')}
-$('#fast').onclick=()=>{if(!$('#cancel').hidden)stop();show('fast')}
-$('#cancel').onclick=()=>{stop();show(mode);notify('Výpočet zastaven.')}
-function run(weights=null) {
-  if(!$('#cancel').hidden) return
+function hashMode(){return Object.keys(buttons).find(k=>buttons[k]===location.hash.slice(1))}
+for(const [key,id] of Object.entries(buttons))$('#'+id).onclick=()=>{if(mode!==key)show(key,true)}
+$('#cancel').onclick=()=>{show(mode);notify('Výpočet zastaven.')}
+function run(cpuRetry=false) {
+  clear()
   working(true)
-  statusLine.textContent=loaded&&!weights ? 'Počítám nový snímek…' : 'Načítám a ověřuji model…'
-  const c=context(frame)
-  c.fillStyle='#000'
-  c.fillRect(0,0,512,512)
+  const ticket=token
+  const settings=tuning(mode)
+  const gpu=!cpuRetry&&(mode==='mir'||mode==='custom')&&$('#accelerator').value==='webgpu'
+  const isZero=mode==='zero'
+  const astro=mode==='astro'
+  const edge=mode==='mir'?Number($('#quality').value):astro?256:512
+  const frame=canvas(512,512)
   const x=(512-source.width)>>1,y=(512-source.height)>>1
-  c.drawImage(source,x,y)
-  const rgba=c.getImageData(0,0,512,512).data
-  function fail(message) {stop();statusLine.textContent=message}
+  const c=context(frame)
+  let rgba,original
+  function fail(text,retry=false) {
+    if(ticket!==token)return
+    if(retry&&gpu)return run(true)
+    stop()
+    statusLine.textContent=text
+  }
+  statusLine.textContent=cpuRetry?'WebGPU selhalo. Zkouším CPU…':'Načítám a ověřuji model…'
+  timer=setTimeout(()=>fail('Výpočet trvá příliš dlouho. Zkus menší model nebo rozlišení.'),180000)
+  let backend='',title=modes[mode]
+  const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+backend+
+    (cpuRetry||gpu&&!backend.includes('GPU')?' · záloha CPU':'')+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending??=new Worker('./assets/zero-worker.js?v=epoch99')
+    pending=new Worker(isZero?'./assets/zero-worker.js?v=photo2':astro?'./assets/rt/astro-worker.js?v=photo1':'./assets/rt/camera-worker.js?v=bench1')
+    pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
-      if (data.error) return fail(data.error)
-      if (data.progress) {
-        $('#progress').value=data.progress
-        statusLine.textContent='Počítám Zero-DCE…'
-        return
-      }
-      loaded=true
-      working(false)
-      $('#run').textContent='Spustit znovu'
-      c.putImageData(new ImageData(data.result,512,512),0,0)
-      netImage=document.createElement('canvas')
-      netImage.width=source.width
-      netImage.height=source.height
-      context(netImage).drawImage(frame,-x,-y)
-      netImage.ms=data.ms
-      show('zero')
+      if(ticket!==token)return
+      try {
+        if(data.error)return fail(data.error,true)
+        if(data.progress) {
+          $('#progress').value=data.progress
+          statusLine.textContent='Počítám Zero-DCE…'
+        } else if(data.result) {
+          backend='WASM SIMD'
+          c.putImageData(new ImageData(data.result,512,512),0,0)
+          const out=canvas(source.width,source.height)
+          const crop=c.getImageData(x,y,out.width,out.height)
+          afterModel(crop.data,original,settings)
+          context(out).putImageData(crop,0,0)
+          done(out,data.ms)
+        } else if(data.type==='note')statusLine.textContent=data.message
+        else if(data.type==='ready') {
+          backend=data.backend
+          title=data.title||title
+          statusLine.textContent='Počítám · '+title+' · '+backend
+          const {w,h}=mode==='custom'?spec.input:{w:edge,h:edge}
+          const scale=Math.min(w/source.width,h/source.height)
+          const img=canvas(Math.max(1,Math.round(source.width*scale)),Math.max(1,Math.round(source.height*scale)))
+          const ctx=context(img)
+          ctx.imageSmoothingQuality='high'
+          ctx.drawImage(source,0,0,img.width,img.height)
+          rgba=ctx.getImageData(0,0,img.width,img.height).data
+          if(mode==='custom')settings.ranges={inRange:$('#inRange').value,outRange:$('#outRange').value,order:$('#order').value}
+          pending.postMessage({type:'frame',rgba,w:img.width,h:img.height,number:1,edge,tuning:settings},[rgba.buffer])
+        } else if(data.type==='frame') {
+          const img=canvas(data.w,data.h)
+          context(img).putImageData(new ImageData(data.pixels,data.w,data.h),0,0)
+          done(img,data.ms)
+        }
+      } catch {fail('Výstup se nepodařilo zobrazit. Zkus menší model.',true)}
     }
-    pending.onerror=()=>fail('Výpočet nelze spustit. Zkus moderní prohlížeč s WebAssembly SIMD.')
-    pending.postMessage({rgba,weights},weights?[rgba.buffer,weights]:[rgba.buffer])
-  } catch {fail('Výpočet vyžaduje webový prohlížeč s podporou Web Workers.')}
+    if(isZero) {
+      const input=context(source).getImageData(0,0,source.width,source.height)
+      original=beforeModel(input.data,settings)
+      c.fillStyle='#000'
+      c.fillRect(0,0,512,512)
+      c.putImageData(input,x,y)
+      rgba=c.getImageData(0,0,512,512).data
+      pending.postMessage({rgba,weights:files.zero},[rgba.buffer])
+    } else {
+      pending.postMessage({type:'init',kind:mode,edge,file:files[mode],options:{accelerator:gpu?'webgpu':'wasm',hash:spec?.hash}})
+    }
+  } catch {fail('Výpočet se nepodařilo spustit. Zkus jiný model.')}
 }
 $('#run').onclick=()=>run()
 $('#localModel').onchange=async e=>{
-  const f=e.target.files[0]
+  const file=e.target.files[0]
   e.target.value=''
-  if(!f) return
-  if(f.size!==320017 && f.size!==336156) return notify('Vyber Epoch99.pth nebo podporovaný místní export Zero-DCE FP32.')
-  try {const bytes=await f.arrayBuffer();if(mode==='zero')run(bytes)}
-  catch { notify('Soubor nelze otevřít.') }
+  if(!file)return
+  delete files[mode]
+  if(mode==='custom')spec=null
+  show(mode)
+  const ticket=token
+  working(true)
+  statusLine.textContent='Čtu soubor…'
+  try {
+    let details
+    if(mode==='custom')details=(await readCustom(file)).spec
+    else if(mode==='astro') {
+      if(file.size>20*1024*1024)throw Error('Vyber model z tabulky do 20 MiB.')
+    } else if((await readWeights(file)).name!==mode)throw Error('Soubor patří do jiné předvolby. Zkontroluj tabulku modelů.')
+    if(ticket!==token)return
+    if(details) {
+      spec=details
+      $('#inRange').value=spec.input.range
+      $('#outRange').value=spec.output.range
+      $('#order').value='rgb'
+    }
+    files[mode]=file
+    resetNormalization()
+    show(mode)
+    if(mode==='zero')run()
+  } catch(err) {
+    if(ticket!==token)return
+    show(mode)
+    statusLine.textContent=err.message+(mode==='zero'?' Jiné převody otevři přes Vlastní TFLite.':'')
+  }
+}
+$('#forget').onclick=()=>{
+  delete files[mode]
+  if(mode==='custom')spec=null
+  resetNormalization()
+  show(mode)
+}
+$('#studio').addEventListener('adjust',e=>{
+  if(e.target.id==='strengthSlot')blend()
+  else if($('#manualNorm').checked)show(mode)
+})
+$('#studio').addEventListener('change',e=>{
+  if(e.target.type!=='range')show(mode)
+})
+$('#quality').onchange=()=>show(mode)
+$('#resetNorm').addEventListener('click',()=>show(mode))
+$('#restore').onclick=()=>{
+  resetNormalization()
+  $('#color').value='rgb'
+  $('#color').onchange()
+  $('#contrast').checked=false
+  const strength=$('#strength')
+  strength.value=100
+  strength.dispatchEvent(new Event('input'))
+  $('#inRange').value=spec?.input.range||'unit'
+  $('#outRange').value=spec?.output.range||'unit'
+  $('#order').value='rgb'
+  show(mode)
+}
+$('#savePhoto').onclick=()=>{
+  if(!output)return
+  const name='AiChat-'+mode+'-'+Date.now()+'.png'
+  result.toBlob(blob=>{
+    if(!blob)return notify('Uložení se nezdařilo.')
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(blob)
+    link.download=name
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  },'image/png')
 }
 startDemo()
 const entries=$$('.entry')
@@ -218,9 +356,9 @@ for(const row of entries) {
 function jump() {
   const el=document.getElementById(location.hash.slice(1))
   if (!el) return
-  if (el.id==='mirnet' && demo && mirReady) {
+  if (hashMode()) {
     if (!$('#cancel').hidden) stop()
-    show('mir')
+    show(hashMode(),true)
     $('#comparison').scrollIntoView({block:'center'})
   }
   if(el.tagName==='DETAILS') {

@@ -155,5 +155,7 @@ assert Path('assets/live/preview.wasm').read_bytes()[:4]==b'\x00asm'
 if '--without-mirnet' not in sys.argv:
     from runtime import install
     install(OUT/'assets/rt')
+    from astro import install as install_astro
+    install_astro(OUT/'assets/ort')
 check_public_files(OUT.rglob('*'))
 print('Built _site with 19 file previews and six prompts. Internal links verified.')

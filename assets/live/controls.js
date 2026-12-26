@@ -35,7 +35,7 @@ function slider(slot,id,title,{min,max,step},initial,onchange,unit='',live=true)
     output.textContent=num(input.value)+unit
     input.setAttribute('aria-valuetext',output.textContent)
   }
-  const commit=()=>onchange(Number(input.value))
+  const commit=()=>{onchange(Number(input.value));if(live)slot.dispatchEvent(new CustomEvent("adjust",{bubbles:true}))}
   input.oninput=()=>{render();if(live)commit()}
   if(!live)input.onchange=commit
   const buttons=[]
@@ -95,7 +95,7 @@ export function attachCamera(track) {
   const notice=$('cameraNotice'),mode=$('exposureMode')
   const sliders={},ranges={},desired={}
   const modes=(Array.isArray(caps.exposureMode)?caps.exposureMode:[]).filter(m=>['continuous','manual','single-shot'].includes(m))
-  const adjustable=modes.includes('manual')&&modes.some(m=>m!=='manual')
+  const adjustable=modes.includes('manual')&&(modes.length>1||original.exposureMode!=='manual')
   const options={continuous:'Automaticky',manual:'Ručně','single-shot':'Jednorázově'}
   mode.replaceChildren(...modes.map(m=>new Option(options[m],m)))
   $('exposureLabel').hidden=!adjustable
@@ -137,6 +137,12 @@ export function attachCamera(track) {
     if(next.exposureMode&&next.exposureMode!=='manual')delete next.exposureTime
     const requested=reset?{}:{...next}
     if(!reset&&change.exposureTime!=null&&modes.includes('manual'))requested.exposureMode='manual'
+    if(requested.exposureMode==='manual') {
+      delete requested.exposureCompensation
+      // Some drivers require a concrete time in the same update as manual mode.
+      if(sliders.exposureTime&&requested.exposureTime==null&&Number.isFinite(actual.exposureTime))
+        requested.exposureTime=actual.exposureTime
+    }
     if(reset) {
       for(const key of Object.keys(sliders))if(Number.isFinite(original[key]))requested[key]=original[key]
       if(adjustable&&modes.includes(original.exposureMode))requested.exposureMode=original.exposureMode
@@ -146,15 +152,23 @@ export function attachCamera(track) {
     busy=true
     notice.textContent='Ověřuji změnu…'
     show()
-    let rejected=false
-    try {
-      // Advanced sets are optional in browsers. A resolved promise alone is insufficient.
-      await track.applyConstraints({advanced:Object.keys(requested).length?[requested]:[]})
-      await new Promise(resolve=>setTimeout(resolve,130))
-    } catch {rejected=true}
-    if(!alive)return
-    actual=read()
-    const missed=Object.keys(requested).filter(k=>!closeEnough(actual[k],requested[k],ranges[k]))
+    // A fulfilled advanced constraint may have been silently ignored.
+    // Retry once with basic image constraints, then verify every field.
+    let rejected=false,missed=[]
+    const keys=Object.keys(requested)
+    for(const constraints of [{advanced:keys.length?[requested]:[]},requested]) {
+      try {
+        await track.applyConstraints(constraints)
+        rejected=false
+        await new Promise(resolve=>setTimeout(resolve,180))
+      } catch {
+        if(constraints.advanced)rejected=true
+      }
+      if(!alive)return
+      actual=read()
+      missed=keys.filter(k=>!closeEnough(actual[k],requested[k],ranges[k]))
+      if(!missed.length||!keys.length)break
+    }
     if(!rejected) {
       for(const key of Object.keys(desired))delete desired[key]
       for(const [key,value] of Object.entries(next))if(!missed.includes(key))desired[key]=value
@@ -210,7 +224,7 @@ export function setupTuning() {
     $('inRange').disabled=$('outRange').disabled=active
   }
   $('color').onchange=()=>{$('colorHint').hidden=$('color').value==='rgb'}
-  diagnostics()
+  if($('features'))diagnostics()
 }
 export function resetNormalization() {
   $('manualNorm').checked=false

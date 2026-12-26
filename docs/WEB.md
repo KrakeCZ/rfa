@@ -4,6 +4,21 @@ Tato stránka popisuje statické fotografie. Pro živý obraz otevři [kameru](h
 
 První dvojice snímků je předpočítaná. Kresba [target.svg](../assets/target.svg) je testovací obraz. Její verzi [pred.png](../assets/pred.png) ve velikosti 512 × 384 jsme vycentrovali do čtverce 512 × 512 s černým okolím, zpracovali sítí a uložili stejný výřez jako [po.png](../assets/po.png). Přetažením čáry porovnáváš jeden vstup s jeho výsledkem. Tlačítkem výpočtu můžeš pokus opakovat.
 
+## Vyzkoušej vlastní fotografii
+
+1. Na [stránce s fotkou](https://krakecz.github.io/rfa/#foto) klepni na **Vybrat fotku**. Zvol JPEG, PNG, WebP nebo AVIF do 25 MiB. Doporučujeme PNG, pokud je zdroj bezztrátový. Před sdílením vždy zkontroluj, zda se v obraze nenacházejí osobní údaje.
+2. Vyber režim a případně [stáhni model od poskytovatele](https://krakecz.github.io/rfa/#modely). Vrať se k fotce, vyber soubor z úložiště a spusť výpočet. Zero-DCE po výběru místních vah začne hned. Fast Retinex nepotřebuje model.
+3. V **Upravit obraz a model** vyzkoušej RGB, odvozený jas YUV nebo černobílý režim. U MIRNetu začni na 128 px. Při 400 px se používá původní graf a spotřeba paměti stoupá. LiteRT umožňuje zkusit WebGPU se zálohou na CPU. Vlastní TFLite používá [stejné podmínky jako kamera](KAMERA.md#vlastní-tflite) včetně rozsahů, pořadí barev a ruční normalizace.
+4. Výpočet vždy začíná ze vstupního náhledu. Síla mění pouze poměr vstupu a výsledku. Zbytek voleb vyžaduje nový běh. Tlačítko **Uložit PNG** uloží celou upravenou stranu v rozměrech uvedených nad snímkem, bez dělicí čáry. Zachovej originál.
+
+Jde o osmibitový náhled s delší stranou 512 px. Chybí podpora DICOM, FITS, měření fyzikálních hodnot i diagnostická validace. Zesvětlení může zesílit šum, potlačit detail nebo vytvořit věrohodný artefakt. U RTG či PET/CT posuzuje originální data radiolog. Srovnání s AI úpravou samo o sobě nepotvrzuje nález.
+
+## Astro ONNX
+
+V [režimu pro fotky](https://krakecz.github.io/rfa/#astro) přijímá [worker](../assets/rt/astro-worker.js) jen šest obrazových souborů z [Cosmic Clarity](https://github.com/setiastro/cosmicclarity/releases/tag/Linux) se známým SHA-256. Volbu **Astro ONNX** lze zkusit i na testovací kresbě. Prohlížeč načte běhové prostředí až po ověření souboru a spuštění. [Sestavení](../scripts/astro.py) ověřuje balík ONNX Runtime Web 1.31.1 přes SHA-512 a přidá licenci i upozornění třetích stran. CPU používá jedno vlákno WebAssembly.
+
+Vstup a výstup jsou RGB float32 v rozsahu 0 až 1 s tvarem [1,3,256,256]. Obrázek doplníme černým okrajem a po výpočtu ho opět odstraníme. Prohlížeč ukazuje samotný výstup sítě. Od postupu autora se může lišit příprava dat, práce s jasem i skládání dlaždic. Soubor superres_2x vrací 256 × 256, samotný graf rozměry nezdvojnásobí. Detektor stop vrací jedno skóre pro každý vstup a web jej jako obraz odmítne. Pro astrometrii či fotometrii zachovej původní data.
+
 ## Co se děje s vlastní fotkou
 
 1. [app.js](../assets/app.js) otevře vybraný soubor pomocí místní adresy blob, zmenší nebo zvětší delší stranu na 512 a zachová poměr stran. Průhledné oblasti skládá na černou. Nevytváří trvalou kopii. Výstup je náhled s omezeným rozlišením.
@@ -22,7 +37,7 @@ Rozložení vah v souboru je pevně dané pro ověřený formát. Při změně e
 
 ## Reprodukce testů
 
-V kořeni repozitáře spusť s Pythonem 3.11 nebo vyšším a Node.js 22 nebo vyšším následující příkazy. Sestavení pro kameru stáhne ověřené balíčky LiteRT.js. Pro sestavení samotné ukázky bez závislostí přidej k prvnímu příkazu přepínač `--without-mirnet`.
+V kořeni repozitáře spusť s Pythonem 3.11 nebo vyšším a Node.js 22 nebo vyšším následující příkazy. Sestavení stáhne ověřené balíčky LiteRT.js a ONNX Runtime Web. Pro základní verzi bez LiteRT a ONNX přidej k prvnímu příkazu přepínač `--without-mirnet`.
 
 ```sh
 python3 scripts/build.py
@@ -62,7 +77,7 @@ Tyto testy ověřují shodu dvou výpočtů za daných podmínek. Nevypovídají
 
 ## MIRNet
 
-Pro záložku [MIRNet](https://krakecz.github.io/rfa/#mirnet) jsme zpracovali tutéž kresbu pomocí `fixed_shape/mirnet_dr.tflite` z [vydání v0.1.0](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0) v LiteRT 2.5.0 na CPU. Prohlížeč zobrazí hotový výsledek, takže k porovnání nepotřebuje archiv se třemi modely. U vlastní fotografie je tato volba vypnutá.
+Pro záložku [MIRNet](https://krakecz.github.io/rfa/#mirnet) jsme zpracovali tutéž kresbu pomocí `fixed_shape/mirnet_dr.tflite` z [vydání v0.1.0](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0) v LiteRT 2.5.0 na CPU. Prohlížeč zobrazí hotový výsledek, takže k porovnání nepotřebuje archiv se třemi modely. U vlastní fotografie můžeš spustit skutečný výpočet. Vyber soubor a rozlišení. Ověřený model se zpracuje stejně jako v kameře.
 
 [Ověřovací skript](../tests/mirnet.py) zachová poměr stran. Vybere nejbližší pixely do velikosti 400 × 300, nahoře a dole doplní černý pruh o výšce 50 px, vydělí RGB hodnoty 255 a předá síti jeden obrázek. Výsledek po odstranění pruhů násobí 255, zaokrouhlí a ořízne. Web pro zobrazení přizpůsobí výřez velikosti původní kresby.
 
