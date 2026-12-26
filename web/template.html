@@ -66,16 +66,17 @@
   <div class="selector" role="group" aria-label="Druh úpravy"><button id="zero" aria-pressed="true">Zero-DCE 512</button><button id="mirnet" aria-pressed="false" aria-describedby="mirHint">MIRNet</button><button id="fast" aria-pressed="false">Fast Retinex</button>
    <button id="custom" aria-pressed="false">Vlastní TFLite</button><button id="astro" aria-pressed="false">Astro ONNX</button></div>
   <div id="photoControls">
+   <strong>Kde zpracovat obraz</strong>
    <div id="backendBox">
-    <label for="accelerator">Výpočet</label>
+    <label for="accelerator">Rychlý náhled</label>
     <select id="accelerator" aria-describedby="backendInfo">
      <option value="auto">Automaticky</option><option value="wasm">CPU</option>
      <option value="webgpu">WebGPU</option><option value="webnn">WebNN · experiment</option>
     </select>
    </div>
-   <div id="exportBox"><label for="labBackend">Export</label>
-     <select id="labBackend">
-       <option value="">Podle hlavní volby</option><option value="auto">Automaticky podle modelu</option>
+   <div id="exportBox"><label for="labBackend">Celá fotka a video</label>
+     <select id="labBackend" aria-describedby="backendInfo">
+       <option value="">Stejně jako náhled</option><option value="auto">Automaticky</option>
        <option value="wasm">CPU</option><option value="webgpu">WebGPU</option><option value="webnn">WebNN · experiment</option>
      </select>
    </div>
@@ -174,7 +175,7 @@
        <p>Vyber <a href="https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/488e5dda07333179f229a6205d92135eea4c25e9/realesr-general-x4v3.onnx?download=true" rel="noopener noreferrer" target="_blank">x4v3.onnx · 4,9 MB ↗</a>. <a href="https://huggingface.co/Heliosoph/realesrgan-onnx">Převod Heliosoph</a> z <a href="https://github.com/xinntao/Real-ESRGAN">Real-ESRGAN</a>. Má vlastní nastavení obrazu v RGB. Model počítá 4×. Ostatní velikosti vzniknou přepočtem. Model může domyslet detaily.</p>
        <label>Výpočet pro Real-ESRGAN
          <select id="srBackend">
-           <option value="">Podle exportu</option><option value="auto">Automaticky podle měření</option>
+           <option value="">Stejně jako celá fotka</option><option value="auto">Automaticky podle měření</option>
            <option value="wasm">CPU</option><option value="webgpu">WebGPU</option><option value="webnn">WebNN · experiment</option>
          </select>
        </label>
@@ -196,7 +197,7 @@
        <div class="labbuttons"><label class="pick">Vybrat video<input id="clip" type="file" accept="video/*,.webm,.mov,.mp4"></label><button id="convert" disabled>Zpracovat video</button></div><small id="clipName"></small>
      </details>
      <details id="offline"><summary>Offline balíček · V1 <svg><use href="#plus"/></svg></summary>
-       <p>Uloží web, kameru a výpočetní knihovny pro použití bez připojení. Počítej s přibližně 100 MB. Modely ulož zvlášť do místní knihovny. Fotky ani videa se neukládají.</p>
+       <p>Uloží web, kameru a výpočetní knihovny pro použití bez připojení. Počítej s přibližně 113 MB. Modely ulož zvlášť do místní knihovny. Fotky ani videa se neukládají.</p>
        <div class="labbuttons"><button id="prepareOffline">Připravit nebo aktualizovat</button><button id="removeOffline" hidden>Odstranit balíček</button></div>
        <p id="offlineState" role="status"></p>
        <small>Po stažení vyzkoušej novou kartu bez připojení. Web můžeš přidat na plochu. Po vydání nové verze balíček aktualizuj.</small>
@@ -304,6 +305,7 @@
 </main>
 <footer><div class="wrap"><a class="wordmark" href="#nahoru"><img src="assets/mark.svg" width="30" height="30" alt="">AiChat <span>/</span> <small>Noční režim</small></a>
  <div><a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md">Ověření výpočtu</a><a href="https://github.com/KrakeCZ/rfa/blob/main/repo/LICENSE">Licence zdrojů</a><a href="https://github.com/KrakeCZ/rfa/actions">GitHub Actions ↗</a></div>
+<a href="#offline">Web <!-- UI --> · aktualizace offline</a>
 </div></footer>
 <dialog id="copyDialog"><form method="dialog"><label for="manualText">Označený text zkopíruj ručně.</label><textarea rows="7" readonly id="manualText"></textarea><button class="btn dark">Zavřít</button></form></dialog>
 <div id="toast" role="status" hidden></div>

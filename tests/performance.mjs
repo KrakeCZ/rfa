@@ -38,6 +38,24 @@ const normal=session({...config,accelerator:'webgpu'},ctrl.signal,()=>{})
 await normal.process(pattern(4,4),4,4)
 assert.match(normal.backend,/záloha CPU/)
 normal.close()
+// Partial delegation can actually mean zero accelerated operations.
+globalThis.Worker=class {
+  postMessage(){this.onmessage({data:{backend:'LiteRT · WebNN požadováno / CPU',confirmed:false}})}
+  terminate(){}
+}
+const uncertain=session({...config,accelerator:'webnn',strict:true},ctrl.signal,()=>{})
+await assert.rejects(uncertain.process(pattern(4,4),4,4),/Nelze ověřit/)
+let cpuAttempts=0
+globalThis.Worker=class {
+  postMessage(msg){
+    if(msg.type==='init')cpuAttempts++
+    this.onmessage({data:msg.type==='init'?{backend:'LiteRT · CPU'}:{error:'CPU failure'}})
+  }
+  terminate(){}
+}
+const failed=session({...config,accelerator:'webnn'},ctrl.signal,()=>{})
+await assert.rejects(failed.process(pattern(4,4),4,4),/CPU failure/)
+assert.equal(cpuAttempts,1)
 const doc=Object.assign(new EventTarget(),{visibilityState:'visible'})
 let grant,released=0
 const stop=keepAwake(ctrl.signal,()=>{},doc,{request:()=>new Promise(r=>grant=r)})
@@ -72,6 +90,6 @@ for(const i of [1,2,3]){
 }
 assert.deepEqual(attempts,[['webgpu',1],['webgpu',2],['wasm',2],['wasm',3]])
 assert.equal(request.accelerator,'webgpu')
-assert.match(job.backend,/záloha CPU místo WebGPU/)
+assert.match(job.backend,/záloha CPU místo WebGPU.*přerušil/)
 job.close()
 console.log('Mid-job fallback, tile order and backend label OK')

@@ -1,6 +1,6 @@
 # Jak vyzkoušet kameru na telefonu a počítači
 
-[Otevřít kameru](https://krakecz.github.io/rfa/kamera/) · [Otevřít vlastní TFLite](https://krakecz.github.io/rfa/kamera/?mode=custom) · [Návod a parametry](KAMERA.md) · [Výsledky v GitHub Actions](https://github.com/KrakeCZ/rfa/actions/workflows/compatibility.yml)
+[Otevřít kameru](https://krakecz.github.io/rfa/kamera/) · [Otevřít vlastní TFLite](https://krakecz.github.io/rfa/kamera/?mode=custom) · [Návod a parametry](KAMERA.md) · [Výsledky v GitHub Actions](https://github.com/KrakeCZ/rfa/actions/workflows/pages.yml)
 
 ## Co bylo ověřeno
 

@@ -92,7 +92,15 @@ def render_prompts():
           <pre>{escape(body)}</pre>
           <button class="btn dark" data-copy="prompt">{icon('copy')} Zkopírovat prompt</button></details>"""
 
-output = read('web/template.html').replace('<!-- FILES -->','\n'.join(render_files()))
+# A reproducible UI identifier shared between the lab and camera. The
+# offline manifest also covers the generated HTML, so it has its own ID.
+ui_hash=hashlib.sha256()
+for root in ('assets','web','scripts'):
+    for path in sorted(Path(root).rglob('*')):
+        if path.is_file() and path.suffix in {'.py','.html','.js','.css','.wasm'}:
+            ui_hash.update(path.as_posix().encode()+b'\0'+hashlib.sha256(path.read_bytes()).digest())
+ui=ui_hash.hexdigest()[:10]
+output = read('web/template.html').replace('<!-- UI -->',ui).replace('<!-- FILES -->','\n'.join(render_files()))
 output = output.replace('<!-- PROMPTS -->','\n'.join(render_prompts()))
 assert output.count('class="entry"') == 19 and output.count('data-copy="prompt"') == 6
 for path in ('assets/style.css','assets/app.js','assets/theme.css','assets/theme.js'):
@@ -137,7 +145,7 @@ for name in ('assets','repo'):
 (OUT/'index.html').write_text(output,encoding='utf-8')
 (OUT/'START.html').write_text(output,encoding='utf-8')
 shutil.copyfile('GIT_BLOBS.txt', OUT/'GIT_BLOBS.txt')
-camera=read('web/kamera/index.html')
+camera=read('web/kamera/index.html').replace('<!-- UI -->',ui)
 for path in ('assets/live/camera.js','assets/live/camera.css','assets/theme.css','assets/theme.js'):
     version=hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]
     camera=camera.replace('"../'+path+'"',f'"../{path}?v={version}"')

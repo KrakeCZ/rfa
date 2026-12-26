@@ -1,4 +1,4 @@
-import {canvas,ctx} from './tiles.js?v=4'
+import {canvas,ctx} from './tiles.js?v=5'
 
 // The neural network always emits 4x. A custom pixel budget only changes
 // the final sampling grid. Round down on each axis so PNG never exceeds it.

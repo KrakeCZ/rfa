@@ -1,5 +1,5 @@
 import './lab/offline.js?v=1'
-import {backendLabel} from './lab/session.js?v=5'
+import {backendLabel,fallbackReason,matches} from './lab/session.js?v=6'
 import {setupTuning,tuning,tone} from './live/controls.js?v=lab6'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
 import {readCustom} from './live/custom.js?v=studio1'
@@ -28,7 +28,7 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=9'
+import {tools} from './lab/tools.js?v=10'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -128,7 +128,7 @@ function finish(img,text,label=modes[mode]) {
   statusLine.textContent=text
   blend()
 }
-function fast(requested='wasm') {
+function fast(requested='wasm',reason) {
   const data=context(source).getImageData(0,0,source.width,source.height)
   const p=data.data,settings=tuning(mode)
   delete settings.tone
@@ -140,7 +140,7 @@ function fast(requested='wasm') {
   afterModel(p,original,settings)
   const img=canvas(data.width,data.height)
   context(img).putImageData(data,0,0)
-  finish(img,backendLabel(requested,'CPU')+' · Barevná matice z AiChatu. Nejtmavší odstíny mohou zmizet.')
+  finish(img,backendLabel(requested,'CPU',reason)+' · Barevná matice z AiChatu. Nejtmavší odstíny mohou zmizet.')
 }
 function setQuality(full){
   fullSize=full
@@ -260,15 +260,16 @@ $('#reset').onclick=startDemo
 function hashMode(){return Object.keys(buttons).find(k=>buttons[k]===location.hash.slice(1))}
 for(const [key,id] of Object.entries(buttons))$('#'+id).onclick=()=>{if(mode!==key)show(key,true)}
 $('#cancel').onclick=()=>{clear();statusLine.textContent='Výpočet zastaven.'}
-function run(retryFrom=null) {
+function run(retryFrom=null,reason) {
   if(fullSize||lab.busy)return
   clear()
   working(true)
   const ticket=token
   const settings=tuning(mode)
   delete settings.tone
-  const accelerator=retryFrom?'wasm':lab.settings().accelerator
-  const gpu=accelerator!=='wasm'
+  const plan=lab.settings()
+  const accelerator=retryFrom?'wasm':plan.accelerator
+  let gpu=accelerator!=='wasm'
   const isZero=mode==='zero'&&accelerator!=='webnn'
   const astro=mode==='astro'
   const edge=mode==='mir'?Number($('#quality').value):astro?256:512
@@ -278,7 +279,11 @@ function run(retryFrom=null) {
   let rgba,original
   function fail(text,retry=false) {
     if(ticket!==token)return
-    if(retry&&gpu)return mode==='fast'?fast(accelerator):run(accelerator)
+    if(retry&&gpu){
+      plan.onFallback?.()
+      const why=fallbackReason(text,!!backend)
+      return mode==='fast'?fast(accelerator,why):run(accelerator,why)
+    }
     stop()
     statusLine.textContent=text
   }
@@ -286,9 +291,9 @@ function run(retryFrom=null) {
   timer=setTimeout(()=>fail('Výpočet trvá příliš dlouho. Zkus menší model nebo rozlišení.',true),gpu?90000:180000)
   let backend='',title=modes[mode]
   const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+
-    backendLabel(retryFrom||accelerator,backend)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
+    backendLabel(retryFrom||accelerator,backend,reason)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=lab6':'./assets/rt/camera-worker.js?v=lab7')
+    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=lab7':'./assets/rt/camera-worker.js?v=lab8')
     pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return
@@ -297,7 +302,7 @@ function run(retryFrom=null) {
         if(data.error)return fail(data.error,data.retry!==false)
         if(data.progress) {
           $('#progress').value=data.progress
-          statusLine.textContent='Počítám Zero-DCE…'
+          statusLine.textContent='Počítám Zero-DCE · '+backendLabel(retryFrom||accelerator,'CPU',reason)
         } else if(data.result) {
           backend=data.backend||'WASM SIMD'
           c.putImageData(new ImageData(data.result,512,512),0,0)
@@ -309,8 +314,12 @@ function run(retryFrom=null) {
         } else if(data.type==='note')statusLine.textContent=data.message
         else if(data.type==='ready') {
           backend=data.backend
+          if(!matches(accelerator,backend)){
+            gpu=false
+            plan.onFallback?.()
+          }
           title=data.title||title
-          statusLine.textContent='Počítám · '+title+' · '+backend
+          statusLine.textContent='Počítám · '+title+' · '+backendLabel(retryFrom||accelerator,backend,reason)
           const {w,h}=mode==='custom'?spec.input:{w:edge,h:edge}
           const scale=Math.min(1,w/source.width,h/source.height)
           const img=canvas(Math.max(1,Math.round(source.width*scale)),Math.max(1,Math.round(source.height*scale)))

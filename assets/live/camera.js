@@ -45,7 +45,7 @@ function measure(s) {
     source:s.test?'pred.png':'camera',engine:s.backend,
     model:s.model,inputShape:input?.shape,inputType:input?.dtype,
     outputShape:output?.shape,outputType:output?.dtype,
-    settings:s.tuning,requestedBackend:s.requested,
+    settings:s.tuning,requestedBackend:s.requested,fallbackReason:s.reason,
     camera:dimensions?{...dimensions,facing:dimensions.facingMode}:null,
     preview:s.preview,frames:s.count,
     ...(s.test?{}:{browserFrameMs:round(s.frameMs),inputLevels:s.levels,
@@ -67,6 +67,7 @@ $('#report').onclick=()=>{
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
   download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
 }
+import {backendLabel,fallbackReason,matches} from '../lab/session.js?v=6'
 import {preference,modelBackends} from './preferences.js?v=1'
 import {resolution,mirSizes} from './resolution.js?v=2'
 const mirResolution=resolution(select,'camera',64,()=>mode==='mir')
@@ -558,7 +559,7 @@ function draw(s,data) {
   s.lastResult={model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
     frameMs:now-s.frameAt,levels:s.levels,gaps:s.gaps,slowFrames:s.slowFrames,
     setupMs:s.setupMs,firstMs:s.firstMs,benchmark:s.benchmark,
-    backend:s.backend,requested:s.requested,test:s.test,durations:s.durations.slice(),preview:[w,h]}
+    backend:s.backend,requested:s.requested,reason:s.reason,test:s.test,durations:s.durations.slice(),preview:[w,h]}
   if(!s.test)monitor(s)
   if(session!==s)return
   if(s.times.length<3||now-s.lastStats>350) {
@@ -654,7 +655,7 @@ async function testDrawing(s) {
     sendFrame(s)
   } catch {if(s===session)stop('Testovací kresbu se nepodařilo načíst.',true)}
 }
-function start(test=false,cpuRetry=false,benchmark=false) {
+function start(test=false,cpuRetry=false,benchmark=false,reason) {
   if((mode==='mir'||mode==='custom')&&!files[mode]) {$('#file').click();return}
   if(!isSecureContext || (!test&&!navigator.mediaDevices?.getUserMedia))
     return stop('Kamera vyžaduje HTTPS a samostatný prohlížeč. Otevři odkaz v Chrome nebo Safari.',true)
@@ -666,10 +667,11 @@ function start(test=false,cpuRetry=false,benchmark=false) {
   const s={test,benchmark,gaps:0,discarded:0,slowFrames:0,invalidThrough:0,direct:false,initStart:performance.now(),frameLimit:mode==='mir'||mode==='custom'?120000:30000,times:[],durations:[],count:0,sent:0,edge:choices[mode]||128,lastStats:0,changed:0}
   session=s
   s.requested=$('#accelerator').value
-  const accelerator=cpuRetry?'wasm':s.requested
+  s.reason=reason
+  let accelerator=cpuRetry?'wasm':s.requested
   const fail=s.fail=text=>{
     if(s!==session)return
-    if(accelerator!=='wasm')start(test,true,benchmark)
+    if(accelerator!=='wasm')start(test,true,benchmark,fallbackReason(text,!!s.backend))
     else stop(text,true)
   }
   ui(true)
@@ -679,7 +681,7 @@ function start(test=false,cpuRetry=false,benchmark=false) {
   if(mode==='custom')$('#modelInfo').textContent='Připravuji vlastní model…'
   displayState('loading','Příprava','Spouštím '+config[mode].name+'…')
   try {
-    s.worker=new Worker('../assets/rt/camera-worker.js?v=lab7')
+    s.worker=new Worker('../assets/rt/camera-worker.js?v=lab8')
     s.timeout=setTimeout(()=>fail('Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.'),90000)
     s.worker.onmessage=({data})=>{
       if(session!==s)return
@@ -695,8 +697,11 @@ function start(test=false,cpuRetry=false,benchmark=false) {
         clearTimeout(s.timeout)
         s.setupMs=performance.now()-s.initStart
         s.backend=data.backend
-        $('#backendStatus').textContent=s.requested!=='wasm'&&!/GPU|WebNN/.test(s.backend)?
-          (s.requested==='webnn'?'WebNN':'WebGPU')+' se pro tento model nepodařilo použít. Výpočet běží na CPU.':s.backend
+        if(!matches(accelerator,s.backend)){
+          accelerator='wasm'
+          s.reason='Modul zvolil CPU.'
+        }
+        $('#backendStatus').textContent=backendLabel(s.requested,s.backend,s.reason)
         if(s.test) {
           s.watch=setTimeout(()=>{s.fail('Výpočet na kresbě trvá příliš dlouho. Zkus menší model.')},s.frameLimit)
           testDrawing(s)

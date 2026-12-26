@@ -130,6 +130,7 @@ def exercise(browser, options, url, profile, zero=None):
     p.goto(url)
     expect(p.locator('html')).to_have_attribute('data-theme', 'dark')
     p.evaluate(VIDEO)
+    p.wait_for_selector('#before[data-ready]')
     p.set_input_files('#photo', str(ROOT/'assets/pred.png'))
     expect(p.locator('#picture')).to_have_text('Vlastní fotografie')
     expect(p.locator('#nativeSize')).to_have_attribute('aria-pressed','true')
@@ -455,6 +456,7 @@ def exercise(browser, options, url, profile, zero=None):
             p.click('#report')
         report = json.loads(save.value.path().read_text(encoding='utf-8'))
         assert report['requestedBackend'] == 'webgpu' and report['engine']=='CPU · RGB'
+        assert report['fallbackReason']=='Akceleraci se nepodařilo spustit.'
         assert not p.evaluate('window.calls')
         p.select_option('#accelerator', 'wasm')
         p.click('#quick')

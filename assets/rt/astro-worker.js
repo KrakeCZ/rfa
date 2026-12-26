@@ -28,7 +28,7 @@ async function setup(file,accelerator,sr) {
   const api=await import('../live/custom.js?v=studio1')
   effects=await import('../live/effects.js?v=studio2')
   if(gpu&&!navigator.gpu)throw Error('WebGPU není k dispozici.')
-  if(nn&&!navigator.ml?.createContext)throw Error('WebNN není dostupné.')
+  if(nn&&(!navigator.ml?.createContext||typeof self.MLGraphBuilder!=='function'))throw Error('WebNN není dostupné.')
   ort=nn?await import('../ort/ort.all.min.mjs'):gpu?await import('../ort/ort.webgpu.min.mjs'):await import('../ort/ort.wasm.min.mjs')
   ort.env.wasm.numThreads=1
   ort.env.wasm.wasmPaths=new URL('../ort/',self.location.href).href
@@ -43,7 +43,7 @@ async function setup(file,accelerator,sr) {
     const out=api.imageSpec([1,3,512,512],'float32')
     outCodec=api.codec({input:out,output:out},{inRange:'unit',outRange:'unit',order:'rgb'})
   }
-  postMessage({type:'ready',backend:nn?'ONNX · WebNN požadováno / CPU':gpu?'ONNX · WebGPU':'ONNX · CPU',title})
+  postMessage({type:'ready',confirmed:!nn,backend:nn?'ONNX · WebNN požadováno / CPU':gpu?'ONNX · WebGPU':'ONNX · CPU',title})
 }
 self.onmessage=async({data})=>{
   try {
@@ -66,6 +66,6 @@ self.onmessage=async({data})=>{
     effects.afterModel(rgba,source,tuning)
     postMessage({type:'frame',pixels:rgba,w,h,ms:performance.now()-start},[rgba.buffer])
   } catch(e) {
-    postMessage({type:'error',retry:!!title,error:title?'ONNX se nespustil. Zkus aktuální prohlížeč s WASM SIMD nebo jiný model.':e.message})
+    postMessage({type:'error',retry:!!title,error:title&&!/^Web(NN|GPU) není/.test(e.message)?'ONNX se nespustil. Zkus aktuální prohlížeč s WASM SIMD nebo jiný model.':e.message})
   }
 }

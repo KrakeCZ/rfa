@@ -82,7 +82,7 @@ Pod filtrem je jedna roleta rozlišení pro Zero-DCE a MIRNet DR. Vlastní TFLit
 | Síla úpravy | Míchá původní a zpracovaný obraz ze stejného okamžiku. Při 0 % vidíš originál, výpočet pro měření dál běží. |
 | Automatický kontrast | V každém snímku odhadne 1. a 99. percentil jasu. Zisk je omezený na 3×. Téměř jednobarevnou scénu vynechává. Může zvýraznit šum nebo způsobit kolísání. |
 | Delší strana náhledu | Auto zachová nejvýše 640 px, u většího vlastního vstupu až jeho delší stranu. Volba 360 nebo 480 px sníží objem přenášených obrazových dat. Pevný rozměr vlastního grafu se nezmenší. |
-| Výpočet | CPU je výchozí. WebGPU a WebNN lze vyzkoušet ve všech čtyřech režimech kamery. Při nedostupnosti, chybě nebo vypršení limitu GPU se web pokusí o tentýž model na CPU. Pod volbou uvidíš skutečný způsob výpočtu. |
+| Výpočet živého náhledu | CPU je výchozí. WebGPU a WebNN lze vyzkoušet ve všech čtyřech režimech kamery. Při nedostupnosti, chybě nebo vypršení limitu GPU se web pokusí o tentýž model na CPU. Pod volbou uvidíš skutečný způsob výpočtu. |
 
 Web vychází z RGB pixelů videa. Nepřistupuje k RAW datům senzoru ani přímo k rovinám YUV jako Android CameraX. Označení YUV popisuje oddělení jasu od barvy ve webové úpravě. Výsledek se může lišit od Androidu. U modelu trénovaného na RGB vždy porovnej i výchozí režim.
 
@@ -111,17 +111,17 @@ Posuvníky fungují během živého náhledu od dalšího vstupu. Zmrazená dvoj
 
 ### Jak ověřit WebNN
 
-V **Úprava obrazu → Výpočet** zvol WebNN, vyber pevnou velikost a proveď zkoušku na kresbě. V protokolu porovnej požadovaný a skutečný způsob výpočtu. U MIRNetu může LiteRT využít jen částečnou akceleraci. Při chybě se zkusí CPU. [Podporované grafy a limity](WEB.md#webnn-a-výběr-zařízení)
+V **Úprava obrazu → Výpočet živého náhledu** zvol WebNN, vyber pevnou velikost a proveď zkoušku na kresbě. V protokolu porovnej požadovaný a skutečný způsob výpočtu. U MIRNetu může LiteRT využít jen částečnou akceleraci. Při chybě se zkusí CPU. [Podporované grafy a limity](WEB.md#webnn-a-výběr-zařízení)
 
 ### Jak ověřit WebGPU
 
-V **Úprava obrazu → Výpočet** zvol **Vyzkoušet WebGPU**. U živé kamery se při změně výpočet i kamera znovu spustí. Samotná dostupnost rozhraní v diagnostice nestačí. Sleduj označení při zpracování a v uloženém JSON. `requestedBackend` vyjadřuje volbu, `engine` použitý výpočet. Volba `wasm` označuje výchozí větev CPU, která u Fast Retinexu používá JavaScript.
+V **Úprava obrazu → Výpočet živého náhledu** zvol **Vyzkoušet WebGPU**. U živé kamery se při změně výpočet i kamera znovu spustí. Samotná dostupnost rozhraní v diagnostice nestačí. Sleduj označení při zpracování a v uloženém JSON. `requestedBackend` vyjadřuje volbu, `engine` výsledek hlášený modulem a `fallbackReason` případný důvod přechodu na CPU. Volba `wasm` označuje výchozí větev CPU, která u Fast Retinexu používá JavaScript.
 
 | Režim | Cesta přes WebGPU | Záloha |
 | --- | --- | --- |
 | Zero-DCE | [WGSL](../assets/live/webgpu.js) zmenší vstup, spočítá všech sedm konvolucí a použije osm křivek na snímek náhledu | WASM SIMD |
 | Fast Retinex | Stejná barevná matice v jedné výpočetní úloze | JavaScript |
-| MIRNet a vlastní TFLite | LiteRT může část grafu ponechat na CPU. V takovém případě ukážeme GPU + CPU | LiteRT na CPU |
+| MIRNet a vlastní TFLite | LiteRT může ponechat část nebo celý graf na CPU. Neurčitou akceleraci označíme jako nepotvrzenou | LiteRT na CPU |
 
 WebGPU se zkouší ve výpočetním vlákně. Ovladač, prohlížeč, dostupná paměť a konkrétní operace mohou způsobit návrat na CPU. Rozhraní může používat i softwarový adaptér. Převody barev, kreslení a další kroky nadále mohou zatěžovat CPU. U malé sítě může přenos dat převážit nad úsporou času. Rozhoduj se podle opakovaného měření stejné velikosti. Web přímo nevolá Android NNAPI.
 
@@ -187,7 +187,7 @@ node tests/camera.mjs
 python3 -m http.server 8080 --directory _site
 ```
 
-Otevři http://localhost:8080/kamera/ na stejném zařízení. Pro jiný telefon použij zveřejněnou adresu HTTPS. [Sestavení](../scripts/runtime.py) načte z npm dva balíčky `@litertjs/core` a `@litertjs/wasm-utils` verze 2.6.0 a ověří jejich SHA-512. Do webu kopíruje pevný seznam souborů a [licenci](../vendor/LiteRT-LICENSE.txt). Změní pouze cestu importu na lokální. Při spuštění MIRNetu nebo vlastního TFLite prohlížeč načte jednu variantu knihovny o velikosti zhruba 11 MB před kompresí. Pro lokální vývoj bez síťového stažení použij `python3 scripts/build.py --without-mirnet`. Režimy Zero-DCE a Fast Retinex zůstanou dostupné.
+Otevři http://localhost:8080/kamera/ na stejném zařízení. Pro jiný telefon použij zveřejněnou adresu HTTPS. [Sestavení](../scripts/runtime.py) načte z npm dva balíčky `@litertjs/core` a `@litertjs/wasm-utils` verze 2.6.0 a ověří jejich SHA-512. Do webu kopíruje pevný seznam souborů a [licenci](../vendor/LiteRT-LICENSE.txt). Změní pouze cestu importu na lokální. Při spuštění MIRNetu nebo vlastního TFLite prohlížeč načte jednu variantu knihovny o velikosti zhruba 11–13 MB před kompresí. Pro lokální vývoj bez síťového stažení použij `python3 scripts/build.py --without-mirnet`. Režimy Zero-DCE a Fast Retinex zůstanou dostupné.
 
 Rozšířený test používá lokální váhy, které nejsou součástí tohoto repozitáře.
 

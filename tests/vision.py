@@ -70,7 +70,21 @@ def vision(browser, url, video=False):
     p.click('#forgetBest')
     expect(p.locator('#bestInfo')).to_contain_text('bez uloženého')
     expect(p.locator('#backendInfo')).to_contain_text('Bez měření · CPU')
+    # A broken measured accelerator must not be retried on every job.
+    p.route('**/webgpu.js*',lambda r:r.fulfill(content_type='text/javascript',
+            body="export async function gpuEngine(){throw Error('unavailable')}"))
+    p.evaluate('''async () => {
+      const {profile,remember}=await import('./assets/lab/performance.js')
+      const {tuning}=await import('./assets/live/controls.js?v=lab6')
+      remember(profile({kind:'fast',w:512,h:512,tuning:tuning('fast')}),'webgpu')
+    }''')
     p.click('#nativeSize')
+    expect(p.locator('#backendInfo')).to_contain_text('Podle měření · WebGPU')
+    p.click('#whole')
+    expect(p.locator('#labStatus')).to_contain_text('Hotovo',timeout=20000)
+    expect(p.locator('#labStatus')).to_contain_text('záloha CPU místo WebGPU')
+    expect(p.locator('#backendInfo')).to_contain_text('Bez měření · CPU')
+    expect(p.locator('#accelerator')).to_have_value('auto')
     p.evaluate("()=>{document.querySelector('#whole').click();document.querySelector('#halt').click()}")
     expect(p.locator('#labStatus')).to_contain_text('zastaveno')
     p.click('#sky summary')

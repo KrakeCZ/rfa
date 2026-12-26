@@ -1,10 +1,18 @@
 import {afterModel} from '../live/effects.js?v=studio2'
 export const canvas=(width,height)=>Object.assign(document.createElement('canvas'),{width,height})
 export const ctx=c=>c.getContext('2d',{willReadFrequently:true})
+function count(length,tile) {
+  return 1+Math.ceil(Math.max(0,length-tile)/(tile-Math.max(1,Math.floor(tile/4))))
+}
+export function tileCount(iw,ih,w,h){
+  const total=count(iw,w)*count(ih,h)
+  if(!Number.isSafeInteger(total)||total>12000)
+    throw Error('Příliš mnoho dlaždic. Vyber větší vstup modelu nebo menší obraz.')
+  return total
+}
 export function plan(length,tile) {
   const step=tile-Math.max(1,Math.floor(tile/4))
-  const count=1+Math.ceil(Math.max(0,length-tile)/step)
-  return Array.from({length:count},(_,i)=>i*step)
+  return Array.from({length:count(length,tile)},(_,i)=>i*step)
 }
 export function checkSize(w,h) {
   if(!Number.isInteger(w)||!Number.isInteger(h)||Math.min(w,h)<1||Math.max(w,h)>16384||w*h>64000000)
@@ -34,9 +42,8 @@ export async function tiled(img,config,process,progress) {
   const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height
   const W=iw*scale,H=ih*scale
   checkSize(W,H)
+  const total=tileCount(iw,ih,w,h)
   const xs=plan(iw,w),ys=plan(ih,h)
-  const total=xs.length*ys.length
-  if(total>12000)throw Error('Příliš mnoho dlaždic. Vyber větší vstup modelu nebo menší obraz.')
   const tile=ctx(canvas(w,h))
   tile.imageSmoothingEnabled=false
   const row=ctx(canvas(W,h*scale)),out=ctx(canvas(W,H))

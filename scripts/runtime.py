@@ -39,7 +39,7 @@ def install(dest):
                 assert content.count(b'"@litertjs/wasm-utils"')==1
                 content=content.replace(b'"@litertjs/wasm-utils"',b'"./utils.js"')
                 content=b'// Modified for local hosting. Only the wasm-utils import path changed.\n'+content
-                for flavor in ('','compat_'):
+                for flavor in ('','compat_','jspi_'):
                     for ext in ('js','wasm'):
                         file='litert_wasm_'+flavor+'internal.'+ext
                         (dest/file).write_bytes(pack.extractfile('package/wasm/'+file).read())

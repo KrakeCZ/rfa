@@ -1,6 +1,6 @@
 # AiChat Vision Lab V1 · Noční režim
 
-[Měření výkonu, diagnostika a další etapy](docs/VISION-V1.md)
+[Měření výkonu, diagnostika a další etapy](docs/VISION-V1.md) · [Audit nasazení a omezení](docs/PRODUKCE.md)
 
 **[Spustit živou kameru](https://krakecz.github.io/rfa/kamera/)** · [Návod ke kameře](docs/KAMERA.md) · **[Otevřít interaktivní ukázku](https://krakecz.github.io/rfa/)** · [Návod pro Android](docs/ANDROID.md) · [Mapa 19 souborů](docs/SOUBORY.md) · [Integrace](docs/INTEGRACE.md) · [6 promptů pro AI](docs/PROMPTY.md)
 
@@ -22,7 +22,7 @@ V režimu vybraného modelu otevři **Místní knihovna modelů** a ulož si kop
 
 **[Vybrat fotku](https://krakecz.github.io/rfa/)** · [Tabulka modelů ke stažení](https://krakecz.github.io/rfa/#modely) · [Návod, testy a omezení](docs/WEB.md)
 
-Porovnej stejnou fotku v Zero-DCE, MIRNetu, Fast Retinexu a vlastním TFLite. Pro DPRNet 512 a Zero-DCE FP16 zvol Vlastní TFLite. V režimu Astro ONNX můžeš vyzkoušet šest ověřených obrazových sítí Cosmic Clarity. Vlastní fotografie začíná v režimu **Originální kvalita** s rozměry vstupu. **Rychlý náhled** má delší stranu do 512 px. Přepínač **Výpočet** pod modely řídí náhled, fotografii, zvětšení i video. Pro samostatnou volbu při exportu použij roletu **Export**. Pro měření a lékařské hodnocení zachovej původní data.
+Porovnej stejnou fotku v Zero-DCE, MIRNetu, Fast Retinexu a vlastním TFLite. Pro DPRNet 512 a Zero-DCE FP16 zvol Vlastní TFLite. V režimu Astro ONNX můžeš vyzkoušet šest ověřených obrazových sítí Cosmic Clarity. Vlastní fotografie začíná v režimu **Originální kvalita** s rozměry vstupu. **Rychlý náhled** má delší stranu do 512 px. V části **Kde zpracovat obraz** zvol výpočet zvlášť pro rychlý náhled a pro celou fotku s videem. Zvětšení má vlastní volbu u Real-ESRGAN. Pro měření a lékařské hodnocení zachovej původní data.
 
 **[AiChat Vision Lab V1](https://krakecz.github.io/rfa/#labTools)** umí celou fotku do 210 Mpx s překryvem dlaždic (PNG do 64 Mpx, větší výstup přímo do BigTIFF), řetězení modelů, Real-ESRGAN ×4 s volbou výstupu 2× až 8×, 16×, 24×, 32× nebo podle Mpx, video s hlavní zvukovou stopou a průměrování zarovnaných FITS. V nastavení fotky a kamery můžeš kromě WebGPU zkusit experimentální WebNN. [Návod a limity](docs/WEB.md#celá-fotka-a-další-model)
 
@@ -46,7 +46,7 @@ Web se otevírá ve tmavém režimu. Slunce v záhlaví přepne obě stránky na
 
 V části **Obraz** vyzkoušej RGB, úpravu jasu Y se zachováním barev nebo černobílý náhled. Jas počítáme z RGB obrazu prohlížeče. U MIRNetu zkus pro rychlost 32 px. Vlastní TFLite i MIRNet nabízejí ruční nastavení rozsahu. [WebGPU se zálohou na CPU](docs/KAMERA.md#jak-ověřit-webgpu) můžeš vyzkoušet u všech režimů kamery a fotografií včetně Astro ONNX. Výsledky si můžeš porovnat v JSON pro všechny čtyři režimy.
 
-**[Porovnat výkon bez kamery](https://krakecz.github.io/rfa/kamera/#benchmark)** · **[Kompatibilita, měření a postup pro telefony](docs/KOMPATIBILITA.md)** · [Automatické testy prohlížečů](https://github.com/KrakeCZ/rfa/actions/workflows/compatibility.yml)
+**[Porovnat výkon bez kamery](https://krakecz.github.io/rfa/kamera/#benchmark)** · **[Kompatibilita, měření a postup pro telefony](docs/KOMPATIBILITA.md)** · [Automatické testy prohlížečů](https://github.com/KrakeCZ/rfa/actions/workflows/pages.yml)
 
 ## Kde začít
 

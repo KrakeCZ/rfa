@@ -177,6 +177,16 @@ def storage(browser, url, graph, offline):
         p.click('#offline summary')
         p.click('#prepareOffline')
         expect(p.locator('#offlineState')).to_contain_text('Uložená verze', timeout=90000)
+        assert p.evaluate('''async () => {
+          const root=new URL('./', location.href).href
+          const index=await caches.open('rfa-v1:'+root)
+          const {cache}=await (await index.match(new URL('offline.json',root))).json()
+          const files=await caches.open(cache)
+          for(const ext of ['js','wasm']){
+            if(!await files.match(new URL('assets/rt/litert_wasm_jspi_internal.'+ext,root)))return false
+          }
+          return true
+        }''')
         # Failed update must not displace a complete installation.
         p.evaluate("""() => {
           const fetchOriginal=window.fetch

@@ -1,6 +1,6 @@
 import {strict as assert} from 'node:assert'
 import {readFits,combine} from '../assets/lab/fits.js'
-import {checkSize,plan} from '../assets/lab/tiles.js'
+import {checkSize,plan,tileCount} from '../assets/lab/tiles.js'
 
 function exposure(a,b,width=2) {
   const keys={SIMPLE:'T',BITPIX:16,NAXIS:2,NAXIS1:width,NAXIS2:1,BSCALE:'2.0D+00',BZERO:10,BLANK:-32768}
@@ -12,6 +12,8 @@ function exposure(a,b,width=2) {
   data.setInt16(2,b)
   return new Blob([bytes])
 }
+assert.equal(tileCount(3000,4000,128,128),plan(3000,128).length*plan(4000,128).length)
+assert.throws(()=>tileCount(3000,4000,32,32),/Příliš mnoho/)
 const a=exposure(4,-32768),b=exposure(8,7)
 const stack=await combine([a,b],()=>{})
 assert.equal(stack.fits.byteLength,5760)

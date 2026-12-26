@@ -1,6 +1,6 @@
 // Classic worker for the LiteRT Emscripten loader. Images stay in this worker
 // and its parent. All runtime code is served from the Pages origin.
-let runner, backend, limit, family, effects
+let runner, backend, limit, family, effects, confirmed=true
 const note=message=>postMessage({type:'note',message})
 const clamp=v=>Math.max(0,Math.min(255,Math.round(v)))
 async function zeroEngine(weights) {
@@ -27,14 +27,24 @@ function matrix(pixels,w,h) {
 }
 async function compile(bytes,options) {
   const rt=await import('./index.js')
-  await rt.loadLiteRt(new URL('./',self.location.href).href)
+  // LiteRT 2.6 needs the JSPI build for WebNN and partitioned WebGPU.
+  // The loader silently picks compat instead if relaxed SIMD is absent.
+  const jspi=options.accelerator!=='wasm'&&await rt.supportsFeature('jspi')&&await rt.supportsFeature('relaxedSimd')
+  if(options.accelerator==='webnn'&&!jspi)
+    throw Error('WebNN v LiteRT vyžaduje JSPI a relaxed SIMD.')
+  await rt.loadLiteRt(new URL('./',self.location.href).href,{jspi})
   const gpu=options.accelerator==='webgpu'&&rt.getWebGpuDevice()
   const model=await rt.loadAndCompile(new Uint8Array(bytes),options.accelerator==='webnn'?
     {accelerator:'webnn',webNNOptions:{devicePreference:'npu'}}:{accelerator:gpu?'webgpu':'wasm'})
-  // LiteRT may return a CPU graph for an unsupported GPU graph.
-  const active=gpu&&model.options?.accelerator==='webgpu'
-  backend=active?(model.isFullyAccelerated?'LiteRT · WebGPU':'LiteRT · GPU + CPU'):'LiteRT · CPU'
-  if(model.options?.accelerator==='webnn')backend=model.isFullyAccelerated?'LiteRT · WebNN':'LiteRT · WebNN / CPU'
+  // A partial graph can have *zero* accelerated ops. Do not rank it
+  // as a confirmed device in the automatic selector.
+  const active=model.options?.accelerator
+  backend='LiteRT · CPU'
+  if(active==='webnn'||(gpu&&active==='webgpu')){
+    confirmed=model.isFullyAccelerated
+    backend='LiteRT · '+(active==='webnn'?'WebNN':'WebGPU')
+    if(!confirmed)backend+=' požadováno / CPU · akcelerace nepotvrzena'
+  }
   return {rt,model}
 }
 async function mirEngine(weights,n,api,options) {
@@ -87,7 +97,8 @@ async function customEngine(file,options) {
   let model,rt
   try {
     ;({rt,model}=await compile(bytes,options))
-  } catch {
+  } catch(e) {
+    if(e.message?.startsWith('WebNN'))throw e
     throw Error('Vlastní model se nepodařilo sestavit. Zkontroluj podporu operací, velikost modelu a volnou paměť.')
   }
   api.matchRuntime(model,spec)
@@ -125,7 +136,7 @@ async function gpu(weights) {
 }
 async function init({kind,file,edge,options={}}) {
   effects=await import('../live/effects.js?v=studio2')
-  if(options.accelerator==='webnn'&&!navigator.ml?.createContext)throw Error('WebNN není dostupné.')
+  if(options.accelerator==='webnn'&&(!navigator.ml?.createContext||typeof self.MLGraphBuilder!=='function'))throw Error('WebNN není dostupné ve výpočetním vlákně.')
   family=kind
   limit=edge
   if(kind==='fast') {
@@ -152,7 +163,7 @@ async function init({kind,file,edge,options={}}) {
     else if(kind==='zero'&&options.accelerator==='webnn')await nn(bytes)
     else runner=kind==='zero'?await zeroEngine(bytes):await mirEngine(bytes,edge,api,options)
   }
-  postMessage({type:'ready',backend})
+  postMessage({type:'ready',backend,confirmed})
 }
 self.onmessage=async({data})=>{
   try {

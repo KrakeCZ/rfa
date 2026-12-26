@@ -16,7 +16,7 @@
 
 ### Offline balíček V1
 
-V [laboratoři](https://krakecz.github.io/rfa/#labTools) zvol **Offline balíček · V1 → Připravit nebo aktualizovat** a nech kartu otevřenou, dokud neuvidíš číslo verze. Přenos má zhruba 100 MB. Pro aktualizaci je potřeba místo i na druhou kopii. Vybrané modely ulož zvlášť. V režimu letadlo otevři stejnou adresu v novém panelu a spusť Fast Retinex nebo uložený model. Před cestou ověř i spuštění z plochy, protože prohlížeč může oddělit data instalované aplikace. **Odstranit balíček** ponechá modely v knihovně.
+V [laboratoři](https://krakecz.github.io/rfa/#labTools) zvol **Offline balíček · V1 → Připravit nebo aktualizovat** a nech kartu otevřenou, dokud neuvidíš číslo verze. Přenos má zhruba 113 MB. Pro aktualizaci je potřeba místo i na druhou kopii. Vybrané modely ulož zvlášť. V režimu letadlo otevři stejnou adresu v novém panelu a spusť Fast Retinex nebo uložený model. Před cestou ověř i spuštění z plochy, protože prohlížeč může oddělit data instalované aplikace. **Odstranit balíček** ponechá modely v knihovně.
 
 [Sestavení](../scripts/build.py) připraví seznam cest a otisků. [Instalátor](../assets/lab/offline.js) přepne na novou verzi po kontrole všech souborů. [Service worker](../web/offline-worker.js) zkusí nejdřív síť a při výpadku použije lokální kopii. Po vydání nové verze aktualizuj balíček ručně. Součástí jsou statické ukázky, web i výpočetní knihovny. Fotky, videa ani váhy se do něj nepřidávají. Offline služba neobnovuje rozpracovaný výpočet.
 
@@ -26,7 +26,7 @@ Přenosnou kopii webu vygeneruješ příkazem `python scripts/build.py --offline
 
 1. Vyber režim a případně model. Pro první pokus bez vah zvol Fast Retinex. U Zero-DCE se bez místního souboru stáhnou váhy od autora. Vlastní fotografii nepotřebuješ.
 2. V části **Výkon a diagnostika** zvol **Najít nejlepší výkon**. Pro Real-ESRGAN zvol po výběru ONNX **Změřit výkon zvětšení**. Nech kartu viditelnou.
-3. **Výpočet** řídí náhled a výchozí způsob exportu. **Export** můžeš nastavit zvlášť pro celou fotografii a video. Real-ESRGAN přebírá volbu exportu, dokud v jeho sekci nezvolíš vlastní backend. **Automaticky** použije vítěze pro aktuální model. Pro zvětšení použije vlastní měření Real-ESRGAN. Bez záznamu se použije CPU. Ruční výběr má přednost. Kamera má vlastní nastavení a měření.
+3. **Rychlý náhled** řídí zmenšený obraz. **Celá fotka a video** umožňuje vlastní volbu nebo převzetí nastavení náhledu. Real-ESRGAN přebírá volbu exportu, dokud v jeho sekci nezvolíš vlastní backend. **Automaticky** použije vítěze pro aktuální model. Pro zvětšení použije vlastní měření Real-ESRGAN. Bez záznamu se použije CPU. Ruční výběr má přednost. Kamera má vlastní nastavení a měření.
 4. Výsledek lze stáhnout jako JSON. Před sdílením jej zkontroluj. Obsahuje nastavení testu, časy, rozměry, údaje o dostupných rozhraních a u vlastního modelu jeho otisk. Neobsahuje fotografii, cestu k souboru ani váhy.
 5. Pro porovnání dvou zařízení opakuj test třikrát se stejnou verzí modelu, prohlížečem a nastavením. Uveď napájení a teplotní podmínky. Po změně ovladačů změř výkon znovu.
 
@@ -34,9 +34,9 @@ Přenosnou kopii webu vygeneruješ příkazem `python scripts/build.py --offline
 
 [Benchmark](../assets/lab/performance.js) zpracuje deterministický obrazec na CPU, WebGPU a WebNN postupně. Jeden zahřívací průchod zahrnuje inicializaci a do mediánu se nepočítá. Pět časů měří cestu od odeslání vstupu do návratu pixelů včetně kopií. Dlaždice za sekundu jsou 1000 děleno mediánem v ms. Reálné video navíc zahrnuje dekódování, změnu rozměrů, kódování i zvuk. Vstup videa se může velikostí lišit. Měření nepředpovídá dlouhodobý výkon při zahřívání.
 
-Pro automatickou volbu musí vyjít správné rozměry a nejvyšší průměrná absolutní odchylka RGB od CPU musí být nejvýše 2 z 255. Nejpomalejší průchod smí trvat nejvýše větší z hodnot 3× medián a medián + 20 ms. Jde o první provozní prahy. Nezaručují shodu na všech obrazech. Chyba CPU znemožní srovnání. Samostatná CPU záloha se v testu zakazuje. Smíšený běh LiteRT je označen, ONNX s nepotvrzeným WebNN se automaticky nevybere. Zobrazené rozhraní neprokazuje využití konkrétního čipu.
+Pro automatickou volbu musí vyjít správné rozměry a nejvyšší průměrná absolutní odchylka RGB od CPU musí být nejvýše 2 z 255. Nejpomalejší průchod smí trvat nejvýše větší z hodnot 3× medián a medián + 20 ms. Jde o první provozní prahy. Nezaručují shodu na všech obrazech. Chyba CPU znemožní srovnání. Samostatná CPU záloha se v testu zakazuje. Neúplnou akceleraci LiteRT a nepotvrzený WebNN v ONNX automatika vyřadí. Zobrazené rozhraní neprokazuje využití konkrétního čipu.
 
-Volba zůstává v místním úložišti prohlížeče. Klíč rozlišuje model, velikost, barvy, normalizaci, údaje prohlížeče a dostupnost rozhraní. Pro vlastní TFLite a Astro se používá SHA-256, u pevně ověřovaných modelů předvolba. Po 30 dnech se záznam ignoruje. Lze jej odstranit tlačítkem **Zapomenout volbu**. Při chybě akcelerace během běžné úlohy se aktuální dlaždice opakuje na CPU.
+Volba zůstává v místním úložišti prohlížeče. Klíč rozlišuje model, velikost, barvy, normalizaci, údaje prohlížeče a dostupnost rozhraní. Pro vlastní TFLite a Astro se používá SHA-256, u pevně ověřovaných modelů předvolba. Po 30 dnech se záznam ignoruje. Po změně běhového prostředí LiteRT je potřeba nové měření. Pokud automaticky zvolená akcelerace selže, její doporučení se zruší. Ruční výběr se zachová. Lze jej odstranit tlačítkem **Zapomenout volbu**. Při chybě akcelerace během běžné úlohy se aktuální dlaždice opakuje na CPU.
 
 Odhad zbývajícího času vychází z dosavadního postupu po první aktualizaci. Finální zápis a kódování mohou trvat déle. Volitelný [Screen Wake Lock](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API) se při návratu k viditelné kartě vyžádá znovu. Prohlížeč jej může odmítnout nebo uvolnit. Zastavení a zavření stránky práci ruší.
 

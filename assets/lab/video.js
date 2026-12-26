@@ -1,4 +1,4 @@
-import {canvas,ctx} from './tiles.js?v=2'
+import {canvas,ctx} from './tiles.js?v=5'
 
 export async function video(file,config,process,signal,status) {
   if(!file||file.size>256*1024*1024)throw Error('Vyber video do 256 MiB.')

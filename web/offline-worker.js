@@ -12,7 +12,7 @@ self.addEventListener('fetch',event=>{
   url.search=url.hash=''
   if(url.pathname.endsWith('/'))url.pathname+='index.html'
   event.respondWith((async()=>{
-    try{return await fetch(request)}
+    try{return await fetch(request,request.mode==='navigate'?{cache:'no-cache'}:{})}
     catch(e){
       const index=await caches.open(prefix)
       const info=await index.match(pointer)
