@@ -30,14 +30,18 @@ async function transaction(mode,work){
     })
   }finally{db.close()}
 }
-export const stored=hash=>transaction('readonly',files=>files.get(hash))
+export async function stored(hash){
+  const value=await transaction('readonly',files=>files.get(hash))
+  // Also read File records from earlier installations.
+  return value?.bytes instanceof ArrayBuffer?new File([value.bytes],value.name):value
+}
 const list=()=>transaction('readonly',(_,index)=>index.getAll())
 const remove=hash=>transaction('readwrite',(files,index)=>{
   files.delete(hash)
   index.delete(hash)
 })
-async function fingerprint(file){
-  const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
+async function fingerprint(bytes){
+  const digest=await crypto.subtle.digest('SHA-256',bytes)
   return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
 }
 async function save(kind,file){
@@ -47,14 +51,16 @@ async function save(kind,file){
   }
   if(!file)throw Error('Nejdřív vyber model.')
   if(file.size>(['astro','sr'].includes(kind)?20:140)*1024*1024)throw Error('Soubor je příliš velký.')
-  const hash=await fingerprint(file)
+  const bytes=await file.arrayBuffer()
+  const hash=await fingerprint(bytes)
   if(kind==='astro'||kind==='sr'){
     checkONNX(hash,kind==='sr')
   }
   const name=file.name||(file.size===320017?'Epoch99.pth':'zerodce_512.tflite')
   const item={kind,name,hash,size:file.size}
   await transaction('readwrite',(files,index)=>{
-    files.put(file instanceof File?file:new File([file],name),hash)
+    // Ephemeral WebKit stores can reject File and Blob records.
+    files.put({bytes,name},hash)
     index.put(item,hash)
   })
   return item
@@ -124,14 +130,14 @@ export function library(box,context,load){
         if(context().kind===kind)state.textContent='Kopie smazána. Načtený model zůstává do uvolnění v paměti.'
       }else{
         const blob=await stored(hash)
-        if(!blob||await fingerprint(blob)!==hash)throw Error('Kopie chybí nebo je poškozená. Vyber soubor znovu.')
+        if(!blob||await fingerprint(await blob.arrayBuffer())!==hash)throw Error('Kopie chybí nebo je poškozená. Vyber soubor znovu.')
         if(kind!==context().kind||file!==context().file)return
         const local=blob instanceof File?blob:new File([blob],(await list()).find(x=>x.hash===hash).name)
         await load(local)
         state.textContent=context().file===local?'Načteno z místní knihovny.':'Načtení nedokončeno.'
       }
     }catch(e){
-      state.textContent=e?.name==='QuotaExceededError'?'Nedostatek místa. Smaž nepotřebné kopie.':e?.message||'Místní úložiště není dostupné.'
+      state.textContent=e?.name==='QuotaExceededError'?'Nedostatek místa. Smaž nepotřebné kopie.':e?.message||e?.name||'Místní úložiště není dostupné.'
     }finally{
       working=false
       refresh(selected)
