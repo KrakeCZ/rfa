@@ -1,0 +1,67 @@
+"""Synthetic Bayer DNG, RGBE and a real ZIP download. No trained weights."""
+import struct
+import zipfile
+from playwright.sync_api import expect
+
+
+def dng():
+    def pack(fmt, *args):
+        return struct.pack('<'+fmt, *args)
+    entries = [
+        (256,4,[128]), (257,4,[96]), (258,3,[16]), (259,3,[1]), (262,3,[32803]),
+        (273,4,[1024]), (277,3,[1]), (278,4,[96]), (279,4,[128*96*2]),
+        (33421,3,[2,2]), (33422,1,[0,1,1,2]), (50706,1,[1,4,0,0]),
+        (50707,1,[1,1,0,0]), (50708,2,b'Test camera\0'), (50714,3,[64]),
+        (50717,4,[4095]), (50721,10,[v for i in range(9) for v in (int(i%4==0),1)]),
+        (50728,5,[1,1]*3), (50778,3,[21])]
+    buf = bytearray(b'II'+pack('HIH',42,8,len(entries)))
+    extra = bytearray()
+    for tag,kind,values in entries:
+        data = pack({1:'B',2:'B',3:'H',4:'I',5:'I',10:'i'}[kind]*len(values), *values)
+        buf.extend(pack('HHI',tag,kind,len(values)//(2 if kind in (5,10) else 1)))
+        if len(data)>4:
+            buf.extend(pack('I',14+12*len(entries)+len(extra)))
+            extra.extend(data)
+        else:
+            buf.extend(data.ljust(4,b'\0'))
+    return bytes((buf+bytes(4)+extra).ljust(1024,b'\0'))+pack('128H',*[100+24*i for i in range(128)])*96
+
+
+def batch_test(browser,url,graph):
+    p=browser.new_page(viewport={'width':360,'height':800})
+    p.goto(url)
+    p.wait_for_selector('#before[data-ready]')
+    def file(name,buf):
+        return dict(name=name,mimeType='application/octet-stream',buffer=buf)
+    p.click('#custom')
+    p.set_input_files('#localModel',file('sqrt.tflite',graph))
+    expect(p.locator('#chosen')).to_contain_text('sqrt')
+    p.click('#develop summary')
+    raw=file('vzorek.dng',dng())
+    p.set_input_files('#negative',raw)
+    p.click('#developOne')
+    expect(p.locator('#labStatus')).to_contain_text('Vyvoláno',timeout=20000)
+    p.click('#whole')
+    expect(p.locator('#labStatus')).to_contain_text('Hotovo',timeout=30000)
+    expect(p.locator('#labDownload')).to_contain_text('128 × 96')
+    p.click('#batch summary')
+    hdr=file('vzorek.hdr', b'#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 64 +X 96\n'+
+             bytes([2,2,0,96,224,64,224,96,224,128,224,129])*64)
+    p.set_input_files('#photos',[raw,file('bad.hdr',b'invalid'),hdr,hdr])
+    p.click('#runBatch')
+    expect(p.locator('#labStatus')).to_contain_text('Hotovo · 3 / 4',timeout=45000)
+    expect(p.locator('#batchList')).to_contain_text('přeskočeno')
+    with p.expect_download() as save:
+        p.click('#labDownload')
+    with zipfile.ZipFile(save.value.path()) as z:
+        assert z.testzip() is None
+        assert z.namelist()==['001-vzorek.png','003-vzorek.png','004-vzorek.png']
+        assert [struct.unpack('>II',z.read(n)[16:24]) for n in z.namelist()]==[(128,96),(96,64),(96,64)]
+    p.click('#offline summary')
+    with p.expect_download() as save:
+        p.click('#portable')
+    with zipfile.ZipFile(save.value.path()) as z:
+        assert z.testzip() is None and 'assets/raw/libraw.wasm' in z.namelist()
+        assert not any(n.endswith(('.tflite','.onnx','.pth','.zip','.dng')) for n in z.namelist())
+    p.close()
+    print('DNG, HDR, TFLite, mixed batch and portable ZIP passed',flush=True)

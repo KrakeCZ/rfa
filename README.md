@@ -1,6 +1,6 @@
 # AiChat Vision Lab V1 · Noční režim
 
-[Měření výkonu, diagnostika a další etapy](docs/VISION-V1.md) · [Audit nasazení a omezení](docs/PRODUKCE.md)
+[Stáhnout offline ZIP](https://krakecz.github.io/rfa/AiChat-Vision-Lab-V1.zip) · [Dávky, RAW a HDR](docs/VISION-V1.md#dávka-fotografií-a-vyvolání-raw) · [Měření výkonu, diagnostika a další etapy](docs/VISION-V1.md) · [Audit nasazení a omezení](docs/PRODUKCE.md)
 
 **[Spustit živou kameru](https://krakecz.github.io/rfa/kamera/)** · [Návod ke kameře](docs/KAMERA.md) · **[Otevřít interaktivní ukázku](https://krakecz.github.io/rfa/)** · [Návod pro Android](docs/ANDROID.md) · [Mapa 19 souborů](docs/SOUBORY.md) · [Integrace](docs/INTEGRACE.md) · [6 promptů pro AI](docs/PROMPTY.md)
 

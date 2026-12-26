@@ -240,6 +240,20 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     }
     let engine,stream
     try {
+      const ev=Number(el('rawEV').value)
+      if(task==='develop'){
+        const {develop}=await import('./batch.js?v=1')
+        const img=await develop(el('negative').files[0],ev,signal)
+        signal.throwIfAborted()
+        original?.close?.()
+        original=input=img
+        sample=false
+        step=0
+        use(img,false)
+        status('Vyvoláno · '+img.width+' × '+img.height+' px · 8bitový vstup pro model. Nahoře zvol Zpracovat fotku.')
+        el('foto').scrollIntoView({block:'start'})
+        return
+      }
       if(task==='fits'){
         const files=[...el('fits').files]
         const data=await fits(files,signal,status)
@@ -260,7 +274,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       if(!['zero','fast'].includes(c.kind)&&!c.file)throw Error('Nejdřív vyber soubor pro '+c.title+'.')
       c.frameTuning={...c.tuning,contrast:task==='video'&&c.tuning.contrast}
       // A full photo uses one global contrast pass after blending tiles.
-      if(task==='photo'&&c.tuning.contrast)delete c.frameTuning.tone
+      if((task==='photo'||task==='batch')&&c.tuning.contrast)delete c.frameTuning.tone
       if(measuring){
         const record=await benchmark(c,signal,status)
         signal.throwIfAborted()
@@ -283,6 +297,16 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         return
       }
       engine=session(c,signal,status)
+      if(task==='batch'){
+        const files=Array.from(el('photos').files)
+        if(!files.length||files.length>50)throw Error('Vyber 1 až 50 fotografií.')
+        const {batch}=await import('./batch.js?v=1')
+        const {blob,ok}=await batch(files,ev,c,engine,signal,status,el('batchList'))
+        signal.throwIfAborted()
+        deliver(blob,'zip',null,c.title+' · '+ok+' PNG')
+        status('Hotovo · '+ok+' / '+files.length+' · '+c.title+' · '+engine.backend,1)
+        return
+      }
       if(task==='video'){
         const {video}=await import('./video.js?v=3')
         signal.throwIfAborted()
@@ -353,9 +377,10 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('undoInput').onclick=()=>change(original,true)
   el('discard').onclick=clear
   el('halt').onclick=()=>{cancel();report('Zpracování zastaveno.')}
-  for(const [id,label,button,task] of [['clip','clipName','convert','video'],['fits','fitsName','stack','fits']]){
+  for(const [id,label,button,task] of [['negative','rawName','developOne','develop'],['photos','batchName','runBatch','batch'],['clip','clipName','convert','video'],['fits','fitsName','stack','fits']]){
     el(id).onchange=()=>{
       const files=el(id).files
+      if(id==='photos')el('batchList').replaceChildren()
       el(label).textContent=files.length>1?files.length+' souborů':files[0]?.name||''
       el(button).disabled=!files.length
       clear()

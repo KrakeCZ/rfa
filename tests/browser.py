@@ -505,6 +505,9 @@ def main():
             from vision import vision
             from storage import storage
             storage(browser, url, sqrt_graph(), name == 'chromium')
+            if name == 'chromium':
+                from batch import batch_test
+                batch_test(browser, url, sqrt_graph())
             vision(browser, url, name == 'chromium')
             exercise(browser, {}, url, 'desktop', os.environ.get('LOCAL_ZERO'))
             mobile = {'chromium':'Pixel 7','webkit':'iPhone 15'}.get(name)

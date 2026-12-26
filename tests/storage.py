@@ -175,7 +175,11 @@ def storage(browser, url, graph, offline):
     }""")
     if offline:
         p.click('#offline summary')
-        p.click('#prepareOffline')
+        p.check('#alsoZip')
+        with p.expect_download(timeout=90000) as archive:
+            p.click('#prepareOffline')
+        assert archive.value.suggested_filename=='AiChat-Vision-Lab-V1.zip'
+        p.uncheck('#alsoZip')
         expect(p.locator('#offlineState')).to_contain_text('Uložená verze', timeout=90000)
         assert p.evaluate('''async () => {
           const root=new URL('./', location.href).href

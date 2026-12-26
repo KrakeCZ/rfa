@@ -281,6 +281,8 @@ textarea{width:100%;display:block;margin:10px 0}
 #labTools input[type=checkbox]{accent-color:var(--aqua);width:18px;height:18px}
 #labTools #wakeState:empty{display:none}
 
+#batchList,#batchName,#rawName{overflow-wrap:anywhere}
+#batchList{max-height:14rem;overflow:auto;padding-left:1.6em}
 /* Shared backend and photo output size */
 #photoControls{margin-top:14px}
 #backendBox,#exportBox{display:grid;grid-template-columns:8em minmax(0,1fr);align-items:center;gap:10px;font-size:14px;font-weight:650;margin-top:8px}
@@ -296,3 +298,5 @@ textarea{width:100%;display:block;margin:10px 0}
 #model #whole,#model #run{min-height:44px}
 #model #whole:disabled{opacity:.55;cursor:default}
 #labTools .labbuttons:has(#chain[hidden]+#undoInput[hidden]){display:none}
+#offline #portable{display:flex;width:100%;justify-content:center;background:#53dfcf;color:#102334;border-radius:10px;font-size:15px;margin-bottom:8px}
+#offline label{margin:12px 0}

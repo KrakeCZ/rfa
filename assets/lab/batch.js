@@ -1,0 +1,126 @@
+import {canvas,ctx,tiled,checkSize} from './tiles.js?v=5'
+
+export function develop(file,ev,signal){
+  signal.throwIfAborted()
+  if(!file?.size||file.size>128*1024*1024)throw Error('Vyber neprázdný soubor do 128 MiB.')
+  return new Promise((resolve,reject)=>{
+    const worker=new Worker('./assets/lab/develop.js?v=1',{type:'module'})
+    const stop=()=>finish(signal.reason)
+    const timer=setTimeout(()=>finish(Error('Vypršel čas pro vyvolání snímku.')),90000)
+    function finish(error,img){
+      clearTimeout(timer)
+      signal.removeEventListener('abort',stop)
+      worker.terminate()
+      if(error)reject(error)
+      else resolve(img)
+    }
+    signal.addEventListener('abort',stop,{once:true})
+    worker.onerror=()=>finish(Error('Dekodér nelze spustit. Aktualizuj offline balíček.'))
+    worker.onmessage=({data:{w,h,rgba,error}})=>{
+      if(error)return finish(Error(error))
+      try{
+        const img=canvas(w,h)
+        ctx(img).putImageData(new ImageData(rgba,w,h),0,0)
+        finish(null,img)
+      }catch(e){finish(e)}
+    }
+    worker.postMessage({file,ev})
+  })
+}
+
+// Stored ZIP entries. PNGs are already compressed. Keep the payloads as
+// Blobs, reading just one stream chunk at a time for the CRC.
+const crcTable=Uint32Array.from({length:256},(_,c)=>{
+  for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0)
+  return c
+})
+async function checksum(blob,signal){
+  const reader=blob.stream().getReader()
+  let c=-1
+  try{
+    while(true){
+      signal.throwIfAborted()
+      const {done,value}=await reader.read()
+      if(done)return ~c
+      for(const b of value)c=(c>>>8)^crcTable[(c^b)&255]
+    }
+  }finally{reader.releaseLock()}
+}
+function header(signature,size){
+  const view=new DataView(new ArrayBuffer(size))
+  view.setUint32(0,signature,true)
+  return {bytes:view.buffer,u16:(i,v)=>view.setUint16(i,v,true),u32:(i,v)=>view.setUint32(i,v,true)}
+}
+function zip(){
+  const local=[],central=[]
+  let offset=0,length=0,n=0
+  return {
+    async add(name,blob,signal){
+      if(offset+blob.size>256*1024*1024)throw Error('Limit dávky 256 MiB. Rozděl ji na menší části.')
+      const id=new TextEncoder().encode(name)
+      const crc=await checksum(blob,signal)
+      const a=header(0x04034b50,30),b=header(0x02014b50,46)
+      a.u16(4,20)
+      a.u16(6,0x800)
+      a.u16(12,33)
+      a.u32(14,crc)
+      a.u32(18,blob.size)
+      a.u32(22,blob.size)
+      a.u16(26,id.length)
+      b.u16(4,20)
+      new Uint8Array(b.bytes).set(new Uint8Array(a.bytes,4),6)
+      b.u32(42,offset)
+      local.push(a.bytes,id,blob)
+      central.push(b.bytes,id)
+      offset+=30+id.length+blob.size
+      length+=46+id.length
+      n++
+    },
+    finish(){
+      const end=header(0x06054b50,22)
+      end.u16(8,n)
+      end.u16(10,n)
+      end.u32(12,length)
+      end.u32(16,offset)
+      return new Blob([...local,...central,end.bytes],{type:'application/zip'})
+    }
+  }
+}
+export async function batch(files,ev,c,engine,signal,status,list){
+  const archive=zip()
+  let ok=0
+  list.replaceChildren()
+  for(const [i,file] of files.entries()){
+    signal.throwIfAborted()
+    let img,out
+    const row=document.createElement('li')
+    list.append(row)
+    const prefix=(i+1)+' / '+files.length+' · '+file.name
+    try{
+      status(prefix+' · načítám…',i/files.length)
+      if(!file.size||file.size>128*1024*1024)throw Error('Soubor je prázdný nebo přesahuje 128 MiB.')
+      img=/\.(jpe?g|png|webp|avif)$/i.test(file.name)?
+        await createImageBitmap(file):await develop(file,ev,signal)
+      signal.throwIfAborted()
+      checkSize(img.width,img.height)
+      out=await tiled(img,c,engine.process,(a,b)=>status(prefix+' · '+a+' / '+b+' · '+engine.backend,(i+a/b)/files.length))
+      signal.throwIfAborted()
+      const png=await new Promise(resolve=>out.toBlob(resolve,'image/png'))
+      if(!png)throw Error('Nelze vytvořit PNG.')
+      const base=file.name.replace(/\.[^.]*$/,'').replace(/[^\p{L}\p{N} _-]/gu,'_').slice(0,80)
+      const name=String(i+1).padStart(3,'0')+'-'+(base||'foto')+'.png'
+      await archive.add(name,png,signal)
+      ok++
+      row.textContent=name+' · '+out.width+' × '+out.height+' · '+engine.backend
+    }catch(e){
+      signal.throwIfAborted()
+      row.textContent=file.name+' · přeskočeno · '+e.message
+    }finally{
+      if(img?.close)img.close()
+      else if(img)img.width=0
+      if(out)out.width=0
+    }
+  }
+  if(!ok)throw Error('Dávka nemá žádný platný výsledek. Zkontroluj seznam.')
+  return {blob:archive.finish(),ok}
+}

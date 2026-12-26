@@ -16,11 +16,21 @@
 
 ### Offline balíček V1
 
-V [laboratoři](https://krakecz.github.io/rfa/#labTools) zvol **Offline balíček · V1 → Připravit nebo aktualizovat** a nech kartu otevřenou, dokud neuvidíš číslo verze. Přenos má zhruba 113 MB. Pro aktualizaci je potřeba místo i na druhou kopii. Vybrané modely ulož zvlášť. V režimu letadlo otevři stejnou adresu v novém panelu a spusť Fast Retinex nebo uložený model. Před cestou ověř i spuštění z plochy, protože prohlížeč může oddělit data instalované aplikace. **Odstranit balíček** ponechá modely v knihovně.
+V [laboratoři](https://krakecz.github.io/rfa/#labTools) zvol **Offline balíček · V1 → Uložit do prohlížeče nebo aktualizovat** a nech kartu otevřenou, dokud neuvidíš číslo verze. Přenos má zhruba 114 MB. Pro aktualizaci je potřeba místo i na druhou kopii. Vybrané modely ulož zvlášť. V režimu letadlo otevři stejnou adresu v novém panelu a spusť Fast Retinex nebo uložený model. Před cestou ověř i spuštění z plochy, protože prohlížeč může oddělit data instalované aplikace. **Odstranit balíček** ponechá modely v knihovně.
 
 [Sestavení](../scripts/build.py) připraví seznam cest a otisků. [Instalátor](../assets/lab/offline.js) přepne na novou verzi po kontrole všech souborů. [Service worker](../web/offline-worker.js) zkusí nejdřív síť a při výpadku použije lokální kopii. Po vydání nové verze aktualizuj balíček ručně. Součástí jsou statické ukázky, web i výpočetní knihovny. Fotky, videa ani váhy se do něj nepřidávají. Offline služba neobnovuje rozpracovaný výpočet.
 
+Pro soubor v telefonu zvol [Stáhnout ZIP](https://krakecz.github.io/rfa/AiChat-Vision-Lab-V1.zip). Přímé stažení vyžaduje síť a je nezávislé na místním uložení webu. Volba **Po uložení do prohlížeče stáhnout také ZIP** spustí stažení po ověření instalace. Pokud ho prohlížeč zablokuje, použij přímý odkaz. Umístění a dialog pro uložení řídí prohlížeč.
+
 Přenosnou kopii webu vygeneruješ příkazem `python scripts/build.py --offline-zip`. Rozbal `AiChat-Vision-Lab-V1.zip` do samostatné složky a v ní spusť `python -m http.server 8080 --bind 127.0.0.1`. Otevři http://127.0.0.1:8080/ na stejném zařízení. Samotné otevření HTML ze souborového systému nestačí. Pro jiné zařízení použij HTTPS.
+
+### Dávka fotografií a vyvolání RAW
+
+Vyber model včetně vah. Otevři **Dávkové zpracování fotografií**, vyber nejvýše 50 souborů a zvol **Zpracovat dávku**. Zpracování přebírá volbu pro celou fotku a video. Každý snímek se dekóduje samostatně, zpracuje v původní velikosti a přidá do ZIPu jako očíslovaný PNG. Chybný soubor se přeskočí. Výstupy do 256 MiB zůstanou v paměti až do stažení nebo zavření výsledku. Zastavení zahodí rozpracovanou dávku. Jeden vstup smí mít do 128 MiB. Zvětšování a BigTIFF zůstávají jednotlivými úlohami.
+
+Sekce **RAW, DNG a HDR** připraví jednu fotku pro běžný postup včetně řetězení a zvětšení. [LibRaw WASM 1.1.1](https://github.com/colorhythm/libraw-wasm/tree/main/packages/libraw.wasm) vyvolává podporované soubory v samostatném vlákně s vyvážením bílé z kamery, lineárním 16bitovým RGB a vypnutým automatickým zesvětlením. [Zdroj a licence](https://github.com/colorhythm/libraw-wasm/tree/main/packages/libraw.wasm/LibRaw) doplňují oznámení v assets/raw. Podpora závisí na fotoaparátu a kompresi. Limit pro RAW a HDR je 26 Mpx a 16 384 px na straně.
+
+Radiance RGBE (.hdr) podporuje pořadí −Y +X, plochá data a moderní RLE. Po změně expozice se hodnoty komprimují funkcí x/(1+x). Do modelu vstupuje 8bitové sRGB. Mezivýsledek se nezachovává. Výstup PNG je SDR. Skládání více expozic, Ultra HDR JPEG a export HDR zůstávají v plánu.
 
 ### Změř svůj model
 
@@ -65,10 +75,10 @@ Následující funkce jsou plánované. V současnosti nespoléhej na pokračov�
 | Pořadí | Návrh | Podmínka přijetí |
 |---|---|---|
 | 1 | Obnova BigTIFF. S výslovným souhlasem ukládat dokončené bloky do [OPFS](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API) ve workeru. Předem ověřit kvótu. Po zápisu a flush uložit pořadí, kontrolní součet, otisky vstupu i modelu, verzi a nastavení. | Ukončit kartu uprostřed zápisu. Po opětovném výběru zdroje a modelu přeskočit jen ověřené bloky. Porovnat výstup s nepřerušeným během. Otestovat změnu vstupu, nedostatek místa a smazání rozpracovaných dat. |
-| 2 | Dávky. Vícenásobný výběr souborů jako základ, výběr složky podle podpory. Jedna aktivní úloha, oddělené chyby a výstupní názvy. | Směs platných a vadných souborů, dvě shodná jména, zrušení a návrat paměti po každé fotce. Bez přepsání originálů. |
+| 2 | Dávky. Vícenásobný výběr je dostupný. Zbývá výběr složky podle podpory. Jedna aktivní úloha, oddělené chyby a výstupní názvy. | Směs platných a vadných souborů, dvě shodná jména, zrušení a návrat paměti po každé fotce. Bez přepsání originálů. |
 | 3 | Video 1080p a poté 4K. Dlaždice s překryvem, omezená fronta [VideoEncoder](https://developer.mozilla.org/en-US/docs/Web/API/VideoEncoder), průběžný zápis kontejneru. Zachovat časová razítka i proměnnou snímkovou frekvenci. | Porovnat počet snímků, rozměry, orientaci, zvuk na začátku i konci a rozdíl synchronizace do délky jednoho snímku. Ověřit paměť po 5 minutách. |
 | 4 | Stabilizace a časové odšumování. [Optický tok](https://docs.opencv.org/4.13.0/db/d7f/tutorial_js_lucas_kanade.html) a odhad globálního pohybu, nízká důvěra vypíná prolínání. | Pohyb osob, střih a rychlé otočení bez přenosu starého obrazu. Uvést ořez a zpoždění. |
-| 5 | RAW/DNG. Samostatně prověřit licenční a paměťové nároky [LibRaw](https://www.libraw.org/) ve WASM. Zachovat černou, bílou, barevnou matici, lineární 16bitový či plovoucí mezivýsledek. [HDR](https://docs.opencv.org/3.4.12/javadoc/org/opencv/photo/package-summary.html) po zarovnání a s kontrolou pohybu. | Referenční barevnice, různé expozice, pohyb a saturované oblasti. Oddělit lineární data od 8bitového náhledu a jasně označit převod do modelu. |
+| 5 | RAW/DNG. Po prvním experimentálním dekodéru dále prověřit licenční a paměťové nároky [LibRaw](https://www.libraw.org/) ve WASM. Zachovat černou, bílou, barevnou matici, lineární 16bitový či plovoucí mezivýsledek. [HDR](https://docs.opencv.org/3.4.12/javadoc/org/opencv/photo/package-summary.html) po zarovnání a s kontrolou pohybu. | Referenční barevnice, různé expozice, pohyb a saturované oblasti. Oddělit lineární data od 8bitového náhledu a jasně označit převod do modelu. |
 
 Běžný [createWritable](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemFileHandle/createWritable) může zpřístupnit změny až po uzavření souboru. Samotné zapamatování čísla dlaždice nestačí. Velké exporty mohou vyžadovat prostor pro dočasnou i konečnou kopii. Pokud kvóta nestačí, ponechat přímý zápis bez možnosti obnovy.
 

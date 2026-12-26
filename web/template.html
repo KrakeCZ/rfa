@@ -196,11 +196,25 @@
        <p><span id="videoBackend"></span> Menší zdroj se nezvětšuje. Zachová se hlavní zvuková stopa, podle kodeku se může převést. Limit 5 minut a 256 MiB. Začni krátkým klipem a nech stránku otevřenou.</p>
        <div class="labbuttons"><label class="pick">Vybrat video<input id="clip" type="file" accept="video/*,.webm,.mov,.mp4"></label><button id="convert" disabled>Zpracovat video</button></div><small id="clipName"></small>
      </details>
+     <details id="develop"><summary>RAW, DNG a HDR · experiment <svg><use href="#plus"/></svg></summary>
+       <p>Vyvolej jeden snímek a nahoře zvol model. LibRaw zpracuje podporované RAW a DNG v 16 bitech. U Radiance HDR (.hdr) se zmenší rozsah jasů. Model dostane 8bitový RGB obraz. Do 26 Mpx a 128 MiB.</p>
+       <label>Expozice RAW a HDR i pro dávku (EV)<select id="rawEV"><option>-2</option><option>-1</option><option selected>0</option><option>1</option><option>2</option></select></label>
+       <div class="labbuttons"><label class="pick">Vybrat RAW nebo HDR<input id="negative" type="file" accept=".raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef,.hdr"></label><button id="developOne" disabled>Vyvolat pro model</button></div>
+       <small id="rawName"></small>
+     </details>
+     <details id="batch"><summary>Dávkové zpracování fotografií <svg><use href="#plus"/></svg></summary>
+       <p>Vyber nahoře model a nastavení pro celou fotku. Zpracuje se postupně až 50 souborů. Každý výsledek bude PNG v původní velikosti do 64 Mpx. Výsledný ZIP má limit 256 MiB. BigTIFF a zvětšení jsou dostupné samostatně.</p>
+       <div class="labbuttons"><label class="pick">Vybrat fotky<input type="file" multiple id="photos" accept=".jpg,.jpeg,.png,.webp,.avif,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef,.hdr"></label><button id="runBatch" disabled>Zpracovat dávku</button></div>
+       <small id="batchName"></small><ol id="batchList"></ol>
+     </details>
      <details id="offline"><summary>Offline balíček · V1 <svg><use href="#plus"/></svg></summary>
-       <p>Uloží web, kameru a výpočetní knihovny pro použití bez připojení. Počítej s přibližně 113 MB. Modely ulož zvlášť do místní knihovny. Fotky ani videa se neukládají.</p>
-       <div class="labbuttons"><button id="prepareOffline">Připravit nebo aktualizovat</button><button id="removeOffline" hidden>Odstranit balíček</button></div>
+       <p>Pro uložení souboru do telefonu zvol ZIP. Pro spuštění bez sítě na tomto zařízení ulož web do prohlížeče. Modely, fotky a videa zůstávají mimo balíček.</p>
+       <div class="labbuttons"><a class="btn" id="portable" download="AiChat-Vision-Lab-V1.zip">Stáhnout ZIP · asi 30 MB</a></div>
+       <small>ZIP je pro vlastní webový server přes HTTPS nebo localhost. Pokud stažení nezačne, otevři stránku přímo v prohlížeči.</small>
+       <label><input id="alsoZip" type="checkbox"> Po uložení do prohlížeče stáhnout také ZIP</label>
+       <div class="labbuttons"><button id="prepareOffline">Uložit do prohlížeče nebo aktualizovat · 114 MB</button><button id="removeOffline" hidden>Odstranit balíček</button></div>
        <p id="offlineState" role="status"></p>
-       <small>Po stažení vyzkoušej novou kartu bez připojení. Web můžeš přidat na plochu. Po vydání nové verze balíček aktualizuj.</small>
+       <small>Po uložení do prohlížeče vyzkoušej novou kartu bez připojení. Web můžeš přidat na plochu. Po vydání nové verze balíček aktualizuj.</small>
      </details>
      <details id="sky"><summary>Astro · FITS a skládání <svg><use href="#plus"/></svg></summary>
        <p>Vyber 1 až 64 již zarovnaných 2D expozic stejné velikosti do 8 Mpx. Pro další modely se použije 8bitový náhled se zvýrazněnými stíny. Průměr bez úprav lze uložit jako nový FITS bez původních metadat.</p>

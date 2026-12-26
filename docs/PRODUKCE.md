@@ -37,3 +37,9 @@ Při porovnání cest souborů, identifikátorů ovládacích prvků a hodnot ro
 4. Při opakovaném pádu ulož diagnostiku bez snímků a porovnej identický vstup na CPU a WebGPU. Při regresi webu vrať změnu opravným commitem na hlavní větvi a znovu spusť celou kontrolu.
 
 [Další etapy a podmínky vydání](VISION-V1.md) zahrnují mimo jiné pokračování od uložené dlaždice, dávky, RAW a časové zpracování. Tyto funkce zatím nejsou připravené pro produkci.
+
+## Doplnění 27. 12. 2026
+
+Přímé stažení přenosného ZIPu i volitelné stažení po instalaci do prohlížeče prošlo v Chromiu. Testy kontrolují i přítomnost LibRaw a nepřítomnost modelů v archivu. Dialog pro výběr cílové složky ovládá prohlížeč.
+
+První verze dávek a vyvolání snímků je dostupná v [laboratoři](VISION-V1.md). Na CPU byly samostatně vyzkoušeny MIRNet DR, Zero-DCE, DPRNet 512 a Astro ONNX Deep Denoise. Každý zpracoval syntetické Bayer DNG 128 × 96, Radiance RGBE 96 × 64 a PNG 59 × 40. U každé dávky se ověřilo rozbalení ZIPu a dekódování všech PNG. Automatický test navíc ověřuje přeskočení vadného souboru a dvě stejná jména. Dosud chybí srovnání barev s referenčním vyvoláním skutečných RAW ze zařízení, zkouška velkých dávek na telefonech a podpora skládání HDR expozic.

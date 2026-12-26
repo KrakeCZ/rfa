@@ -168,6 +168,8 @@ if '--without-mirnet' not in sys.argv:
     install_astro(OUT/'assets/ort')
     from media_bundle import install as install_video
     install_video(OUT/'assets/media')
+    from raw_runtime import install as install_raw
+    install_raw(OUT/'assets/raw')
 shutil.copyfile('web/offline-worker.js', OUT/'offline-worker.js')
 check_public_files(OUT.rglob('*'))
 # Only the already audited public build is eligible for the offline cache.
@@ -183,7 +185,7 @@ version=hashlib.sha256(json.dumps(files).encode()).hexdigest()[:12]
 print('Built _site with 19 file previews and six prompts. Internal links verified.')
 
 # Optional portable copy. Package only the audited site, never the workspace.
-if '--offline-zip' in sys.argv:
+if '--offline-zip' in sys.argv or '--without-mirnet' not in sys.argv:
     if '--without-mirnet' in sys.argv:
         raise ValueError('The portable site needs the full runtime.')
     from zipfile import ZipFile, ZIP_DEFLATED
@@ -192,3 +194,5 @@ if '--offline-zip' in sys.argv:
         for name in ['offline-worker.js', 'offline.json', *(path for path, _ in files)]:
             z.write(OUT / name, name)
     print(f'Portable site ready: {archive.name} · {version}')
+    # Serve this one audited artifact directly. Never include it in itself.
+    shutil.copyfile(archive, OUT/archive.name)

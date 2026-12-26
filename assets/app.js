@@ -1,4 +1,4 @@
-import './lab/offline.js?v=1'
+import './lab/offline.js?v=2'
 import {backendLabel,fallbackReason,matches} from './lab/session.js?v=6'
 import {setupTuning,tuning,tone} from './live/controls.js?v=lab6'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
@@ -28,7 +28,7 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=10'
+import {tools} from './lab/tools.js?v=11'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,

@@ -7,6 +7,8 @@ const el=id=>document.getElementById(id)
 const install=el('prepareOffline'),remove=el('removeOffline')
 const note=text=>{el('offlineState').textContent=text}
 const available='serviceWorker' in navigator&&'caches' in window&&!!crypto.subtle
+const portable=el('portable')
+portable.href=new URL('AiChat-Vision-Lab-V1.zip',root).href
 const worker=new URL('offline-worker.js',root).href
 async function current(){
   const entry=await (await caches.open(prefix)).match(pointer)
@@ -60,6 +62,7 @@ async function download(){
   }
   if(previous?.cache?.startsWith(prefix+':'))await caches.delete(previous.cache).catch(()=>{})
   await status()
+  if(el('alsoZip').checked)portable.click()
 }
 async function erase(){
   const reg=await navigator.serviceWorker.getRegistration(root)
