@@ -19,7 +19,7 @@ let fullSize=false
 import {library} from './live/library.js?v=1'
 const profiles=setupTuning()
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=6'
+import {tools} from './lab/tools.js?v=7'
 const lab=tools({
   select(){
     const settings=tuning(mode)

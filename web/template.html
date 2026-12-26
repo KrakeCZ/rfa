@@ -142,6 +142,12 @@
      <details id="performanceBox">
        <summary>Výkon a diagnostika <svg><use href="#plus"/></svg></summary>
        <p>Automatická volba používá měření pro daný model, jinak CPU. Při chybě akcelerace přebírá výpočet CPU. WebNN nezaručuje použití NPU.</p>
+       <label>Výpočet pro celou fotku, video a Real-ESRGAN
+         <select id="labBackend">
+           <option value="">Podle hlavní volby</option><option value="auto">Automaticky podle modelu</option>
+           <option value="wasm">CPU</option><option value="webgpu">WebGPU</option><option value="webnn">WebNN · experiment</option>
+         </select>
+       </label>
        <p id="deviceInfo"></p>
        <p>Test vybraného modelu na umělém obrazci. Po zahřátí změříme pět průchodů včetně přenosu dat. U Zero-DCE se bez místního souboru stáhnou váhy od autora. Výběr se uloží na 30 dní v tomto prohlížeči.</p>
        <div class="labbuttons"><button id="findBest">Najít nejlepší výkon</button><button id="forgetBest">Zapomenout volbu</button></div>

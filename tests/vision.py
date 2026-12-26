@@ -42,6 +42,12 @@ def vision(browser, url, video=False):
     expect(p.locator('#backendInfo')).to_contain_text('Podle měření · '+recommendation)
     p.select_option('#accelerator', 'wasm')
     expect(p.locator('#backendInfo')).to_contain_text('CPU')
+    p.select_option('#labBackend', 'webgpu')
+    expect(p.locator('#backendInfo')).to_contain_text('Náhled · CPU')
+    for target in ['#srEstimate','#videoBackend']:
+        expect(p.locator(target)).to_contain_text('WebGPU')
+    p.select_option('#labBackend', '')
+    expect(p.locator('#videoBackend')).to_contain_text('CPU')
     p.select_option('#accelerator', 'auto')
     p.click('#forgetBest')
     expect(p.locator('#bestInfo')).to_contain_text('bez uloženého')

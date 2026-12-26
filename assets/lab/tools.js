@@ -89,9 +89,10 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview}) {
   }
   el('upscale').onclick=()=>run('sr')
   el('srTone').addEventListener('adjust',()=>describe())
-  function settings(sr=false){
+  el('labBackend').onchange=describe
+  function settings(sr=false,exporting=false){
     const c=select()
-    const choice=el('accelerator').value
+    const choice=((exporting||sr)&&el('labBackend').value)||el('accelerator').value
     if(sr){
       const value=el('srScale').value
       const target=value==='fit'?'fit':value==='mp'?el('srMP').valueAsNumber:undefined
@@ -130,7 +131,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview}) {
       el('fileInfo').hidden=false
       report('')
     }
-    const config=settings()
+    const config=settings(false,true)
     el('sourceSize').textContent=(step?'Krok '+step+' · ':'')+dims(input).join(' × ')+' px'
     const best=config.measured
     const auto=el('accelerator').value==='auto'
@@ -141,7 +142,9 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview}) {
     el('method').textContent=full?estimate(config):'PNG · rychlý náhled do 512 px'
     el('videoBackend').textContent=config.title+' · '+target+'.'
     const sr=settings(true)
-    el('backendInfo').textContent=selection+(sr.accelerator===config.accelerator?
+    el('backendInfo').textContent=el('labBackend').value?
+      'Náhled · '+labels[settings().accelerator]+' · fotka a video · '+target+
+      ' · Real-ESRGAN · '+labels[sr.accelerator]+' (Výkon a diagnostika).':selection+(sr.accelerator===config.accelerator?
       ' · pro náhled, fotku, video i zvětšení.':
       ' pro náhled, fotku a video. Real-ESRGAN · '+labels[sr.accelerator]+'.')
     el('bestInfo').textContent=config.title+' · '+(best?'uloženo '+labels[best]:'bez uloženého měření')
@@ -233,7 +236,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview}) {
         status('Hotovo · počet expozic '+files.length+'. Náhled je nahoře připravený pro další model.')
         return
       }
-      const c=settings(task==='sr'||task==='srBench')
+      const c=settings(task==='sr'||task==='srBench',true)
       if(c.kind==='sr'&&c.file?.size>20*1024*1024)throw Error('Vyber ONNX do 20 MiB.')
       if(!['zero','fast'].includes(c.kind)&&!c.file)throw Error('Nejdřív vyber soubor pro '+c.title+'.')
       c.frameTuning={...c.tuning,contrast:task==='video'&&c.tuning.contrast}
