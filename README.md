@@ -28,7 +28,7 @@ Web se otevírá ve tmavém režimu. Slunce v záhlaví přepne obě stránky na
 
 V části **Obraz a výkon** vyzkoušej RGB, úpravu jasu Y se zachováním barev nebo černobílý náhled. Jas počítáme z RGB obrazu prohlížeče. U MIRNetu zkus pro rychlost 32 px. Vlastní TFLite i MIRNet nabízejí ruční nastavení rozsahu, CPU a volitelně WebGPU. Výsledky si můžeš porovnat v JSON pro všechny čtyři režimy.
 
-**[Kompatibilita, měření a postup pro telefony](docs/KOMPATIBILITA.md)** · [Automatické testy prohlížečů](https://github.com/KrakeCZ/rfa/actions/workflows/compatibility.yml)
+**[Porovnat výkon bez kamery](https://krakecz.github.io/rfa/kamera/#benchmark)** · **[Kompatibilita, měření a postup pro telefony](docs/KOMPATIBILITA.md)** · [Automatické testy prohlížečů](https://github.com/KrakeCZ/rfa/actions/workflows/compatibility.yml)
 
 ## Kde začít
 

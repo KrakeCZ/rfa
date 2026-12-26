@@ -54,7 +54,7 @@
    </div>
    <div class="stats">
     <div><b id="rate">—</b><span>snímků/s</span></div>
-    <div><b id="duration">—</b><span>výpočet</span></div>
+    <div><b id="duration">—</b><span id="durationLabel">výpočet</span></div>
     <div><b id="size">—</b><span>vstup</span></div>
    </div>
    <div class="actions">
@@ -140,7 +140,7 @@
      <label for="color">Zpracování barev</label>
      <select id="color">
       <option value="rgb">RGB · všechny kanály</option>
-      <option value="yuv">YUV · upravit jas, zachovat barvu</option>
+      <option value="yuv">YUV z RGB · upravit jas</option>
       <option value="gray">Y · černobíle</option>
      </select>
      <p id="colorHint" hidden>Jas Y počítáme z RGB obrazu prohlížeče. Přímá data senzoru tu nejsou k dispozici.</p>
@@ -150,8 +150,8 @@
      <label id="backendBox" hidden>Výpočet LiteRT<select id="accelerator"><option value="wasm">CPU · WebAssembly</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option></select></label>
      <p id="backendStatus" role="status"></p>
      <label for="previewSize">Delší strana náhledu</label>
-     <select id="previewSize"><option value="640">640 px · detail</option><option value="480">480 px · vyváženě</option><option value="360">360 px · úsporně</option></select>
-     <p>Rozlišení sítě se volí zvlášť. U vlastního TFLite jej určuje model.</p>
+     <select id="previewSize"><option value="0">Auto · podle modelu</option><option value="640">640 px · detail</option><option value="480">480 px · vyváženě</option><option value="360">360 px · úsporně</option></select>
+     <p>Auto použije až 640 px, u většího vlastního vstupu až jeho delší stranu. Rozlišení sítě se volí zvlášť.</p>
     </details>
     <details id="normalization">
      <summary>Normalizace modelu</summary>
@@ -168,6 +168,12 @@
       </div>
      </div>
     </details>
+    <details id="benchmark">
+     <summary>Porovnat výkon bez kamery</summary>
+     <p>Stejná kresba 512 × 384 px pro každý telefon. První výpočet změříme zvlášť, potom spočítáme medián pěti dalších běhů. U velkých modelů to může trvat několik minut.</p>
+     <p id="benchHint"></p>
+     <button id="benchStart" type="button">Změřit výkon na kresbě</button>
+    </details>
     <details id="compat">
      <summary>Co umí tento prohlížeč?</summary>
      <dl id="features"></dl>
@@ -177,6 +183,7 @@
    </div>
       <div id="metrics" hidden>
        <p id="median"></p>
+       <p id="timing" hidden></p>
        <button id="report">Uložit výsledky měření (JSON)</button>
        <small>Obsahuje nastavení a u modelů i otisk. Bez názvu souboru, ID kamery a obrázků.</small>
       </div>
@@ -190,7 +197,7 @@
    <p>Táhni dělicí čáru na stranu. Obě části vždy patří ke stejnému okamžiku. Pokud prohlížeč po udělení oprávnění nabídne více kamer, můžeš pod tlačítky vybrat konkrétní z nich. <b>Zmrazit</b> vypne kameru a ponechá poslední dvojici. Tu můžeš uložit jako PNG. Při opuštění stránky se kamera vypne.</p>
   </details>
   <details id="modely"><summary>Jak načíst model z úložiště</summary>
-   <p><b>Zero-DCE</b> používá <a href="https://github.com/Li-Chongyi/Zero-DCE">Epoch99.pth z původního projektu</a>. Zvol <b>Stáhnout</b>, pak <b>Vybrat soubor</b> a v telefonu otevři Stažené soubory. Při automatickém načtení stačí jen spustit kameru. Druhou možností je ruční stažení převodu z Hugging Face. Předvolba ověří oba formáty a spustí stejný výpočet. Pro test celého grafu .tflite vyber Vlastní TFLite.</p>
+   <p><b>Zero-DCE</b> používá <a href="https://github.com/Li-Chongyi/Zero-DCE">Epoch99.pth z původního projektu</a>. Zvol <b>Originál .pth</b>, pak <b>Vybrat soubor</b> a v telefonu otevři Stažené soubory. Při automatickém načtení stačí jen spustit kameru. Druhou možností je ruční stažení převodu z Hugging Face. Předvolba ověří oba formáty a spustí stejný výpočet. Pro test celého grafu .tflite vyber Vlastní TFLite.</p>
    <p><b>MIRNet</b> vyžaduje <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0">fixed_shape.zip od autora převodu</a> (139 MB) nebo z něj rozbalený <b>mirnet_dr.tflite</b> (37,2 MB). Stránka může načíst přímo archiv. Zvol jej tlačítkem <b>Vybrat soubor</b> a počkej na ověření. Při prvním spuštění se načte i jedna verze LiteRT z tohoto webu, přibližně 11 MB před kompresí.</p>
    <p>U předvoleb Zero-DCE a MIRNet se kontroluje SHA-256 uvedených verzí. Pro další soubory použij režim <b>Vlastní TFLite</b>. Po obnovení stránky vyber místní soubor znovu. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md">Technické podrobnosti a kontrolní součty ↗</a></p>
   </details>
@@ -204,6 +211,7 @@
    <p>Změny pod <b>Obraz a výkon</b> se projeví na dalším zpracovaném snímku. Statická ukázka zůstává stejná. Pro zachování barev vyzkoušej YUV a sniž sílu úpravy. Pro porovnání modelů začni v RGB bez automatického kontrastu.</p>
   </details>
   <details><summary>Když je náhled pomalý nebo se kamera nespustí</summary>
+   <p>Pro srovnání telefonů použij <b>Porovnat výkon bez kamery</b>. Vyber stejné rozlišení výpočtu a stejný model. Během měření jej můžeš zastavit tlačítkem <b>Vypnout</b>.</p>
    <p>Číslo vlevo pod obrazem udává skutečně dokončené snímky za sekundu. Vedle vidíš dobu výpočtu jednoho snímku a rozlišení, ve kterém pracuje síť. Menší rozměr snižuje zátěž, může však změnit barvy a jemné detaily.</p>
    <p>U MIRNetu zkus na pomalejším zařízení 32 nebo 48 px. WebGPU je volitelné. Při chybě se zkusí CPU. Pokud výsledek přichází příliš pomalu, zvol Zero-DCE nebo Fast Retinex. Zavři ostatní aplikace používající kameru a ověř oprávnění webu v prohlížeči. V prohlížeči uvnitř sociální sítě kamera nemusí fungovat.</p>
   </details>

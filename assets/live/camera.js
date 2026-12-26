@@ -38,6 +38,7 @@ function measure(s) {
   const round=x=>Number(x.toFixed(2))
   const dimensions=s.cameraSettings
   measurement={
+    setupMs:round(s.setupMs),firstInferenceMs:round(s.firstMs),benchmark:s.benchmark,
     source:s.test?'pred.png':'camera',engine:s.backend,
     model:s.model,inputShape:input?.shape,inputType:input?.dtype,
     outputShape:output?.shape,outputType:output?.dtype,
@@ -49,7 +50,10 @@ function measure(s) {
   }
   $('#report').disabled=false
   $('#metrics').hidden=false
-  $('#median').textContent=s.test?'Kresba · '+round(ms).toLocaleString('cs-CZ')+' ms':
+  const fmt=x=>round(x).toLocaleString('cs-CZ')+' ms'
+  $('#timing').hidden=!s.benchmark
+  if(s.benchmark)$('#timing').textContent=s.backend+' · příprava '+fmt(s.setupMs)+' · první výpočet '+fmt(s.firstMs)
+  $('#median').textContent=s.benchmark?'Medián '+n+' běhů · '+fmt(mid):s.test?'Kresba · '+round(ms).toLocaleString('cs-CZ')+' ms':
     'Medián · '+round(mid).toLocaleString('cs-CZ')+' ms · počet snímků '+n
 }
 $('#report').onclick=()=>{
@@ -131,6 +135,11 @@ function settings() {
   $('#fileBox').hidden=mode==='fast'
   $('#customBox').hidden=!custom
   $('#spec').hidden=!customSpec
+  const missing=lite&&!files[mode]
+  $('#benchStart').disabled=missing||!!session
+  $('#benchHint').textContent=missing?'Nejdřív vyber soubor s modelem.':session?'Před novým měřením vypni aktuální náhled.':
+    mode==='zero'?(!files.zero?'Při prvním testu se stáhne Epoch99.pth od autorů. ':'')+
+      'Delší strana vstupu bude '+(choices.zero||128)+' px.':'Nastavení bude při všech šesti výpočtech stejné.'
   $('#testImage').disabled=!!session?.test
   $('#tryDrawing').hidden=!custom||!customSpec||!!session||frozen
   $('#pickerLabel').textContent=custom?'Vybrat .tflite':'Vybrat soubor'
@@ -181,8 +190,10 @@ function wipe() {
   $('#backendStatus').textContent=''
   $('#metrics').hidden=true
   $('#median').textContent=''
+  $('#timing').hidden=true
   view.classList.toggle('single',mode==='custom')
   for(const c of [buffer,small,src,dst]) {c.width=1;c.height=1}
+  $('#durationLabel').textContent='výpočet'
   $('#rate').textContent=$('#duration').textContent=$('#size').textContent='—'
   $('#device').textContent='Kamera vypnutá'
   $('#right').textContent='Úprava'
@@ -360,7 +371,7 @@ function sendFrame(s) {
     s.durations.length=s.times.length=0
     s.lastStats=-Infinity
   }
-  s.worker.postMessage({type:'frame',rgba,w,h,number:++s.sent,edge:s.edge,tuning:s.tuning},[rgba.buffer])
+  s.worker.postMessage({type:'frame',rgba,w,h,benchmark:s.benchmark,number:++s.sent,edge:s.edge,tuning:s.tuning},[rgba.buffer])
 }
 function draw(s,data) {
   if(data.number!==s.sent || data.number<=s.count)return
@@ -392,10 +403,13 @@ function draw(s,data) {
   }
   s.times.push(now)
   if(s.times.length>12)s.times.shift()
-  s.durations.push(data.ms)
+  if(s.count===1)s.firstMs=data.firstMs??data.ms
+  if(s.benchmark)s.durations=data.samples
+  else s.durations.push(data.ms)
   if(s.durations.length>30)s.durations.shift()
   const fps=(s.times.length-1)*1000/(now-s.times[0])
   s.lastResult={model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count,ms:data.ms,fps,
+    setupMs:s.setupMs,firstMs:s.firstMs,benchmark:s.benchmark,
     backend:s.backend,requested:s.requested,test:s.test,durations:s.durations.slice(),preview:[w,h]}
   if(s.times.length<3||now-s.lastStats>350) {
     measure(s.lastResult)
@@ -411,8 +425,12 @@ function draw(s,data) {
     ui(false)
     $('#device').textContent=s.backend
     $('#start span').textContent='Spustit kameru'
-    $('#modelInfo').textContent='Výpočet na kresbě dokončen. Pro živý náhled spusť kameru.'
-    displayState('frozen','Test kresby','Vpravo je výsledek tvého modelu. Kamera zůstala vypnutá.')
+    if(mode==='custom')$('#modelInfo').textContent='Výpočet na kresbě dokončen. Pro živý náhled spusť kameru.'
+    if(s.benchmark) {
+      $('#duration').textContent=measurement.medianMs.toLocaleString('cs-CZ')+' ms'
+      $('#durationLabel').textContent='medián'
+      displayState('frozen','Test výkonu',$('#median').textContent+' · první výpočet '+measurement.firstInferenceMs.toLocaleString('cs-CZ')+' ms. Kamera zůstala vypnutá.')
+    } else displayState('frozen','Test kresby','Vpravo je výsledek tvého modelu. Kamera zůstala vypnutá.')
     return
   }
   if(mode==='zero'&&!choices.zero) {
@@ -477,7 +495,7 @@ async function testDrawing(s) {
     sendFrame(s)
   } catch {if(s===session)stop('Testovací kresbu se nepodařilo načíst.',true)}
 }
-function start(test=false,cpuRetry=false) {
+function start(test=false,cpuRetry=false,benchmark=false) {
   if((mode==='mir'||mode==='custom')&&!files[mode]) {$('#file').click();return}
   if(!isSecureContext || (!test&&!navigator.mediaDevices?.getUserMedia))
     return stop('Kamera vyžaduje HTTPS a samostatný prohlížeč. Otevři odkaz v Chrome nebo Safari.',true)
@@ -486,29 +504,35 @@ function start(test=false,cpuRetry=false) {
   release()
   frozen=false
   wipe()
-  const s={test,frameLimit:mode==='mir'||mode==='custom'?120000:30000,times:[],durations:[],count:0,sent:0,edge:choices[mode]||128,lastStats:0,changed:0}
+  const s={test,benchmark,initStart:performance.now(),frameLimit:mode==='mir'||mode==='custom'?120000:30000,times:[],durations:[],count:0,sent:0,edge:choices[mode]||128,lastStats:0,changed:0}
   session=s
   const lite=mode==='custom'||mode==='mir'
   s.requested=lite?$('#accelerator').value:undefined
   const accelerator=cpuRetry?'wasm':s.requested
   const fail=s.fail=text=>{
     if(s!==session)return
-    if(accelerator==='webgpu'&&(!s.backend||s.backend.includes('GPU')))start(test,true)
+    if(accelerator==='webgpu'&&(!s.backend||s.backend.includes('GPU')))start(test,true,benchmark)
     else stop(text,true)
   }
   ui(true)
   if(mode==='custom')$('#modelInfo').textContent='Připravuji vlastní model…'
   displayState('loading','Příprava','Spouštím '+config[mode].name+'…')
   try {
-    s.worker=new Worker('../assets/rt/camera-worker.js?v=studio1')
+    s.worker=new Worker('../assets/rt/camera-worker.js?v=bench1')
     s.timeout=setTimeout(()=>fail('Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.'),90000)
     s.worker.onmessage=({data})=>{
       if(session!==s)return
       if(data.type==='error')return fail(data.error)
+      if(data.type==='progress'&&s.benchmark) {
+        clearTimeout(s.watch)
+        s.watch=setTimeout(()=>s.fail('Jeden výpočet trvá příliš dlouho. Zkus menší model.'),s.frameLimit)
+        return displayState('loading','Měření','Počítám kresbu · '+data.sample+' z 5')
+      }
       if(data.type==='note')return displayState('loading','Příprava',data.message)
       if(data.type==='verified'){files[mode]=data.file;settings();return}
       if(data.type==='ready') {
         clearTimeout(s.timeout)
+        s.setupMs=performance.now()-s.initStart
         s.backend=data.backend
         if(lite)$('#backendStatus').textContent=s.requested==='webgpu'&&!s.backend.includes('GPU')?
           'WebGPU se pro tento model nepodařilo použít. Výpočet běží na CPU.':s.backend
@@ -537,12 +561,14 @@ function change(next) {
 for(const button of controls)button.onclick=()=>{if(mode!==button.dataset.mode)change(button.dataset.mode)}
 select.onchange=()=>{
   choices[mode]=Number(select.value)
+  if(session?.test)return stop('Rozlišení se změnilo. Spusť zkoušku znovu.')
   if(session&&mode==='zero'){
     session.edge=choices.zero||128
     session.changed=session.count
     session.avg=undefined
   }else if(session)start()
   else if(frozen)stop()
+  else settings()
 }
 $('#file').onchange=async e=>{
   const file=e.target.files[0]
@@ -554,6 +580,7 @@ $('#file').onchange=async e=>{
   stop('Čtu soubor…')
   const ticket=++verification
   $('#start').disabled=true
+  $('#benchStart').disabled=true
   $('#modelState').textContent='Čtu soubor…'
   try {
     if(custom) {
@@ -585,15 +612,25 @@ $('#testImage').onclick=$('#tryDrawing').onclick=()=>{
   start(true)
   if(!expanded)$('#lab').scrollIntoView({block:'nearest'})
 }
+$('#benchStart').onclick=()=>{
+  start(true,false,true)
+  if(!expanded)$('#lab').scrollIntoView({block:'nearest'})
+}
 $('#start').onclick=()=>start()
 $('#accelerator').onchange=()=>{
-  if(session)start(session.test)
+  if(session?.benchmark)stop('Výpočet se změnil. Spusť zkoušku znovu.')
+  else if(session)start(session.test)
   else if(frozen)stop('Výpočet se změnil. Spusť zkoušku znovu.')
 }
 for(const id of ['#order','#inRange','#outRange'])$(id).onchange=()=>{
-  if(session?.test)start(true)
+  if(session?.benchmark)stop('Nastavení se změnilo. Spusť zkoušku znovu.')
+  else if(session?.test)start(true)
   else if(frozen)stop('Nastavení se změnilo. Spusť zkoušku znovu.')
 }
+// Compare one configuration at a time, never silently mix settings.
+$('#studio').addEventListener('input',event=>{
+  if(session?.benchmark&&event.target.id!=='accelerator')stop('Nastavení se změnilo. Spusť zkoušku znovu.')
+})
 $('.support').onclick=()=>{$('#vlastni').open=true}
 $('#stopCam').onclick=()=>stop()
 deviceList.onchange=()=>{
@@ -630,5 +667,9 @@ window.addEventListener('pagehide',()=>{
   presentSpec(null)
   stop()
 })
-if(location.hash==='#vlastni')$('#vlastni').open=true
+function openSection() {
+  if(['#vlastni','#benchmark'].includes(location.hash))$(location.hash).open=true
+}
+window.addEventListener('hashchange',openSection)
+openSection()
 stop(mode==='custom'?'Kresba bez úprav. Vyber vlastní nebo důvěryhodný soubor .tflite.':'Testovací kresba. Kameru zapneš tlačítkem výše.')

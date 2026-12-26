@@ -4,12 +4,15 @@
 
 ## Co bylo ověřeno
 
+V [běhu z 24. prosince 2026](https://github.com/KrakeCZ/rfa/actions/runs/51611793029) prošlo všech pět úloh. Testy ověřily výpočet v LiteRT na CPU, virtuální proud videa, ovládání kamery se simulovanými rozsahy a export výsledků. Pro aktuální revizi otevři výše uvedený seznam běhů.
+
 | Prostředí | Rozsah testu |
 | --- | --- |
 | Linux, Debian 13 | V Chromiu 141, Firefoxu 153 i WebKitu 26.5 prošlo načtení vlastního TFLite, zpracování kresby, virtuální video, místní Zero-DCE 512 FP32 v předvolbě, změny nastavení i export JSON. V Chromiu navíc MIRNet DR, původní Epoch99.pth, PNG a automatické ukončení. |
-| Windows | Testovací úlohy pro Chrome a Edge na `windows-latest`. Výsledek každého běhu je ve výše uvedeném odkazu. |
+| Windows | Prošly [Chrome 159](https://github.com/KrakeCZ/rfa/actions/runs/51611793029/job/159525614256) a [Edge 159](https://github.com/KrakeCZ/rfa/actions/runs/51611793029/job/159525614830). |
+| macOS | [WebKit 26.5](https://github.com/KrakeCZ/rfa/actions/runs/51611793029/job/159525614561) prošel v režimu počítače a v profilu iPhonu 15. |
 | Android | V Chromiu na Linuxu prošel [emulovaný profil Pixel 7](https://playwright.dev/python/docs/emulation). Ovladače fotoaparátu a rychlost konkrétního telefonu vyžadují zkoušku na zařízení. |
-| iOS | Ve WebKitu na Linuxu prošel emulovaný profil iPhone 15. Testy také zahrnují WebKit na macOS. Oprávnění, výkon a ovládání fyzické kamery v Safari na iOS vyžadují zkoušku na iPhonu. |
+| iOS | Ve WebKitu na Linuxu prošel emulovaný profil iPhone 15. Stejný profil prošel také na macOS. Oprávnění, výkon a ovládání fyzické kamery v Safari na iOS vyžadují zkoušku na iPhonu. |
 
 Testy s virtuálním zdrojem ověřují zpracování obrazu a reakce rozhraní. ISO, čas, EV a zoom se v automatických testech simulují včetně ignorovaného a zamítnutého požadavku. Emulace mění rozměry stránky a dotykové ovládání. Nespouští skutečný mobilní operační systém. Označení WebKit znamená test prohlížečového jádra.
 
@@ -23,6 +26,12 @@ Testy s virtuálním zdrojem ověřují zpracování obrazu a reakce rozhraní. 
 6. Zmrazení, vypnutí i přepnutí do jiné karty má ukončit stopu kamery. Při návratu ověř, že se kamera nezapnula sama.
 
 Pokud výsledek sdílíš, uveď systém, prohlížeč, verzi a přední či zadní kameru. Export JSON si před sdílením prohlédni. Obsahuje nastavení a otisk modelu. Snímky ani samotný model nepotřebujeme.
+
+## Porovnání bez vlivu kamery
+
+Vypni živý náhled a rozbal [Porovnat výkon bez kamery](https://krakecz.github.io/rfa/kamera/#benchmark). Spusť **Změřit výkon na kresbě**. Nejdřív se načte model a připraví běhové prostředí. Pak přijde jeden úvodní výpočet a pět měřených opakování. Všech šest vstupů vychází ze stejných pixelů, takže se filtr nenanáší na již jednou upravený výsledek. Zkus nejprve Zero-DCE s pevnou delší stranou 64 px. U vlastních modelů začni jedním výpočtem, teprve potom spouštěj celou sérii.
+
+Při srovnání zařízení sleduj hlavně medián v milisekundách. Výsledky skutečného náhledu ovlivňují i kamera, světlo, doba expozice a vykreslování. Počet snímků za sekundu proto měříme jen při živém náhledu. [Význam položek JSON](KAMERA.md#jak-srovnat-dva-telefony)
 
 ## Naměřený příklad
 

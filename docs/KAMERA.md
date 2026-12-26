@@ -82,6 +82,12 @@ Posuvníky fungují během živého náhledu od dalšího vstupu. Zmrazená dvoj
 
 ### Jak srovnat dva telefony
 
+Vypni kameru a otevři [Porovnat výkon bez kamery](https://krakecz.github.io/rfa/kamera/#benchmark). Tlačítko **Změřit výkon na kresbě** funguje pro všechny čtyři režimy. MIRNet a vlastní TFLite nejdřív načti z úložiště. Zero-DCE bez vybraného souboru při spuštění stáhne originál. Kresba má vždy 512 × 384 px a nastavení rozlišení náhledu kamery na ni nemá vliv. U automatické volby Zero-DCE použije test stálých 128 px na delší straně. Na pomalém modelu použij **Vypnout** pro přerušení.
+
+- `benchmark: true` označuje opakovaný test na kresbě. `setupMs` měří přípravu výpočetního vlákna včetně načtení a ověření modelu, pokud je potřeba. Zahrnuje případnou síťovou prodlevu. Při návratu z WebGPU na CPU uvádí přípravu posledního pokusu.
+- `firstInferenceMs` je první samostatný výpočet. Při opakovaném testu patří do `samplesMs` jen pět následujících měření. Pole `medianMs` obsahuje jejich prostřední hodnotu po seřazení. Výstupem je jedna dvojice obrázků, proto je `frames` rovno 1.
+- Jednorázový test na kresbě, živá kamera a série pěti měření mají rozdílný účel. Porovnávej vždy stejné druhy testů.
+
 Měření JSON je dostupné pro všechny režimy. Zkontroluj shodu celého SHA-256 a stejný rozsah vstupu, výstupu a pořadí barev. Začni kresbou, kde výsledek neovlivní expozice, objektiv ani pohyb. Zkus několik běhů. Výsledek jediného snímku může ovlivnit první spuštění. Pro živý test použij stejnou scénu i světlo a pokud to rychlost dovolí, nech doběhnout alespoň 30 snímků.
 
 - `samplesMs` obsahuje posledních nejvýše 30 časů ve workeru včetně převodů pixelů a samotného běhu sítě. `medianMs` je jejich medián. Načítání souboru, sestavení grafu, čekání na kameru a vykreslení do tohoto času nepatří.

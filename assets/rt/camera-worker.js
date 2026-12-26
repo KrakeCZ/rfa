@@ -144,11 +144,23 @@ self.onmessage=async({data})=>{
     const max=family==='custom'?1024:640
     if(!runner||w<1||h<1||w>max||h>max||rgba.length!==w*h*4||
        (family==='mir' && edge!==limit)) throw Error('Neplatný vstup kamery.')
-    const start=performance.now()
-    const source=effects.beforeModel(rgba,data.tuning)
-    const result=await runner(rgba,w,h,family==='zero'?edge:data.tuning)
-    effects.afterModel(result.pixels,source,data.tuning)
-    postMessage({type:'frame',...result,number,ms:performance.now()-start},[result.pixels.buffer])
+    // The drawing is copied OUTSIDE the timer so every run gets identical
+    // unprocessed pixels. No extra copies or warm-ups on the live path.
+    const options=family==='zero'?edge:data.tuning
+    const samples=[]
+    let result,ms,firstMs
+    for(let i=0;i<=(data.benchmark?5:0);i++) {
+      if(i)postMessage({type:'progress',sample:i})
+      const input=data.benchmark?rgba.slice():rgba
+      const start=performance.now()
+      const source=effects.beforeModel(input,data.tuning)
+      result=await runner(input,w,h,options)
+      effects.afterModel(result.pixels,source,data.tuning)
+      ms=performance.now()-start
+      if(i===0)firstMs=ms
+      else samples.push(ms)
+    }
+    postMessage({type:'frame',...result,number,ms,firstMs,samples},[result.pixels.buffer])
   } catch(e) {
     const error=e.name==='CompileError' ? 'Tento prohlížeč nepodporuje potřebné WebAssembly. Vyzkoušej Fast Retinex.' :
       /(fetch|module|wasm|memory|litert|script|abort)/i.test(String(e)) ? 'Modul se nepodařilo spustit. Zkus menší rozlišení, aktuální prohlížeč nebo Fast Retinex.' : e.message

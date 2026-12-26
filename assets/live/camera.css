@@ -235,3 +235,7 @@ footer.wrap{padding:8px 0 32px;flex-wrap:wrap;font-size:14px;gap:12px}
 #studio #backendStatus{color:var(--blue)}
 #metrics{font-size:14px}
 @media(min-width:981px) and (min-height:780px){#lab:not(.expanded){position:sticky;top:10px;max-height:calc(100dvh - 20px);overflow:auto;scrollbar-width:thin}}
+
+#benchStart{background:#19393f;color:#83f5dd;border:1px solid #34716c;min-height:46px;padding:8px 14px;width:100%;border-radius:10px}
+#studio #benchHint,#metrics #timing{font-size:13px;color:var(--soft);margin:7px 0}
+#metrics #timing{font-variant-numeric:tabular-nums}

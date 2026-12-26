@@ -133,6 +133,7 @@ def exercise(browser, options, url, profile, zero=None):
     assert p.locator('#zeroSource .hfLink').get_attribute('href').startswith('https://huggingface.co/')
     assert p.locator('#downloadModel').get_attribute('href').endswith('/Epoch99.pth')
     assert p.evaluate('document.body.scrollWidth<=innerWidth')
+    assert p.input_value('#previewSize') == '0'
     p.evaluate(VIDEO)
     p.click('#custom')
     p.set_input_files('#file', {'name': 'sqrt.tflite', 'mimeType': 'application/octet-stream',
@@ -149,6 +150,23 @@ def exercise(browser, options, url, profile, zero=None):
             return mean('processed')-mean('original')>15
         }""")
         print(profile, 'LiteRT CPU, SQRT and sample passed', flush=True)
+        # Repeated runs must always start from the original sample, never the
+        # previous output. SQRT is non-idempotent, so pixel equality detects this.
+        pixels = p.eval_on_selector('#processed', 'c=>c.toDataURL()')
+        p.click('#benchmark summary')
+        p.click('#benchStart')
+        expect(p.locator('#state')).to_have_text('Test výkonu', timeout=20000)
+        assert p.evaluate('window.calls') == 0
+        assert p.eval_on_selector('#processed', 'c=>c.toDataURL()') == pixels
+        with p.expect_download() as save:
+            p.click('#report')
+        bench = json.loads(save.value.path().read_text())
+        assert bench['benchmark'] and bench['camera'] is None and bench['previewFps'] is None
+        assert bench['source'] == 'pred.png' and bench['preview'] == [512, 384]
+        assert len(bench['samplesMs']) == 5
+        assert bench['medianMs'] == sorted(bench['samplesMs'])[2]
+        assert bench['firstInferenceMs'] >= 0 and bench['setupMs'] >= 0
+        print(profile, 'repeatable drawing benchmark passed', flush=True)
         p.click('#clear')
         p.click('#normalization summary')
         p.check('#manualNorm')
