@@ -10,16 +10,16 @@ export function checkSize(w,h) {
   if(!Number.isInteger(w)||!Number.isInteger(h)||Math.min(w,h)<1||Math.max(w,h)>8192||w*h>16000000)
     throw Error('Výstup překračuje 16 Mpx nebo 8192 px na straně. Použij menší snímek.')
 }
-// Fade the incoming strip against the previous strip. The first row/column
-// is fully opaque. Two passes keep four-way overlaps normalized.
-function fade(c,dx,dy) {
-  const g=c.createLinearGradient(0,0,dx,dy)
-  g.addColorStop(0,'transparent')
-  g.addColorStop(1,'black')
-  c.globalCompositeOperation='destination-in'
-  c.fillStyle=g
-  c.fillRect(0,0,c.canvas.width,c.canvas.height)
-  c.globalCompositeOperation='source-over'
+// Mix byte values directly. Canvas alpha compositing rounds twice and can
+// leave faint grid lines even when both source pixels have identical RGB.
+function mix(target,previous,stride,vertical) {
+  const {width:w,height:h,data}=previous
+  const size=vertical?h:w
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const a=4*(y*w+x),b=4*(y*stride+x)
+    const t=((vertical?y:x)+.5)/size
+    for(let k=0;k<3;k++)target[b+k]=data[a+k]+t*(target[b+k]-data[a+k])
+  }
 }
 function pad(c,img,x,y,w,h,iw,ih) {
   const a=Math.min(iw-x,w),b=Math.min(ih-y,h)
@@ -37,7 +37,7 @@ export async function tiled(img,config,process,progress) {
   const xs=plan(iw,w),ys=plan(ih,h)
   const total=xs.length*ys.length
   if(total>12000)throw Error('Příliš mnoho dlaždic. Vyber větší vstup modelu nebo menší obraz.')
-  const tile=ctx(canvas(w,h)),patch=ctx(canvas(w*scale,h*scale))
+  const tile=ctx(canvas(w,h))
   const row=ctx(canvas(W,h*scale)),out=ctx(canvas(W,H))
   let done=0
   for(const y of ys){
@@ -46,12 +46,17 @@ export async function tiled(img,config,process,progress) {
       pad(tile,img,x,y,w,h,iw,ih)
       const result=await process(tile.getImageData(0,0,w,h).data,w,h)
       if(result.w!==w*scale||result.h!==h*scale)throw Error('Chybná velikost výsledku.')
-      patch.putImageData(new ImageData(result.pixels,result.w,result.h),0,0)
-      if(x)fade(patch,(w-xs[1])*scale,0)
-      row.drawImage(patch.canvas,x*scale,0)
+      const patch=new ImageData(result.pixels,result.w,result.h)
+      if(x)mix(patch.data,row.getImageData(x*scale,0,(w-xs[1])*scale,h*scale),patch.width,false)
+      row.putImageData(patch,x*scale,0)
       progress(++done,total)
     }
-    if(y)fade(row,0,(h-ys[1])*scale)
+    if(y){
+      const overlap=(h-ys[1])*scale
+      const strip=row.getImageData(0,0,W,overlap)
+      mix(strip.data,out.getImageData(0,y*scale,W,overlap),W,true)
+      row.putImageData(strip,0,0)
+    }
     out.drawImage(row.canvas,0,y*scale)
   }
   // Global contrast avoids a different histogram per tile.

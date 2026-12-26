@@ -1,4 +1,4 @@
-import {canvas,ctx,tiled,checkSize} from './tiles.js?v=1'
+import {canvas,ctx,tiled,checkSize} from './tiles.js?v=2'
 import {session} from './session.js?v=1'
 
 const el=id=>document.getElementById(id)
@@ -107,7 +107,7 @@ export function tools({select,use,preview}) {
       c.frameTuning={...c.tuning,contrast:task==='video'&&c.tuning.contrast}
       engine=session(c,signal,status)
       if(task==='video'){
-        const {video}=await import('./video.js?v=1')
+        const {video}=await import('./video.js?v=2')
         signal.throwIfAborted()
         c.w=Math.min(c.w,512)
         c.h=Math.min(c.h,512)

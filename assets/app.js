@@ -14,7 +14,7 @@ const buttons={zero:'zero',mir:'mirnet',fast:'fast',custom:'custom',astro:'astro
 const files={}
 let demo=true,mirReady=false,pending=null,mode='zero',seq=0,notice,timer,spec,output,token=0
 setupTuning()
-import {tools} from './lab/tools.js?v=1'
+import {tools} from './lab/tools.js?v=2'
 const lab=tools({
   select(){
     const settings=tuning(mode)

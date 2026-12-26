@@ -193,7 +193,7 @@ def exercise(browser, options, url, profile, zero=None):
       const g=c.getContext('2d')
       g.drawImage(img,0,0)
       const bytes=g.getImageData(0,0,883,655).data
-      return bytes.every((x,i)=>i%4===3?x===255:Math.abs(x-111)<=3)
+      return Math.abs(bytes[0]-111)<=1 && bytes.every((x,i)=>i%4===3?x===255:x===bytes[0])
     }""")
     p.click('#continue')
     expect(p.locator('#sourceSize')).to_contain_text('Krok 1')
