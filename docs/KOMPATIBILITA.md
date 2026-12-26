@@ -47,6 +47,25 @@ Jedno měření na Linuxu s virtuální kamerou v Chromiu 141, výchozí RGB, s�
 
 Zmenšení vstupu MIRNetu z 64 na 32 px zkrátilo medián výpočtu přibližně čtyřikrát. Menší obraz ztrácí detail. Přes WebGPU se podařilo spustit vlastní graf i MIRNet. Na softwarovém adaptéru SwiftShader trvaly první dva výpočty MIRNetu při 32 px zhruba tři sekundy každý. Z tohoto testu nelze usuzovat na výkon fyzického GPU. Proto zůstává výchozí volbou CPU.
 
+## Co udělá model ve tmě
+
+Dne 26. 12. 2026 jsme do Chromia 141 na Linuxu poslali z virtuální kamery černou plochu, samotný šum a čtyři šedé pruhy. Vstup měl 640 × 360 px při 20 snímcích/s, náhled delší stranu 360 px, RGB, sílu 100 % a vypnutý automatický kontrast. Níže je jeden běh na CPU. Každé číslo jasu je průměr z výřezu 32 × 32 px uprostřed pruhu, zaokrouhlený na stupnici 0–255.
+
+| Nastavení | Černá | Šum | Čtyři pruhy zleva | Medián výpočtu |
+| --- | ---: | ---: | --- | ---: |
+| Vstup do porovnání | 0 | 3 | 4 / 8 / 16 / 32 | — |
+| Zero-DCE 64 | 0 | 26 | 35 / 62 / 95 / 127 | 23 ms |
+| MIRNet DR 32 | 27–31 | 81–84 | 87 / 115 / 152 / 210 | 137 ms |
+| MIRNet DR 64 | 25–26 | 87–89 | 84 / 114 / 155 / 213 | 566 ms |
+
+Zero-DCE využil váhy z `zerodce_512.tflite` FP32 a odhad křivek na 64 px. Celý graf na 512 px by měl jiný výpočetní nárok. Obě velikosti MIRNetu jsou experimentální. Všechna nastavení odlišila čtyři pruhy. MIRNet vytvořil viditelnou šedou i z černé a všechny úpravy zvýšily průměrný jas čistého šumu. Jasnější skvrna proto sama o sobě nepotvrzuje skutečný detail scény.
+
+K zopakování použij níže uvedenou instalaci pro Chromium, sestav web a předej [testu](../tests/lowlight.py) dva [ověřené místní soubory](KAMERA.md). Výpis obsahuje pro každý výřez průměr a směrodatnou odchylku jasu. Výkon závisí na zatížení a zařízení. Test nezahrnuje fyzický snímač, kouř, videohovor ani měření výdrže baterie.
+
+```sh
+python tests/lowlight.py /cesta/zerodce_512.tflite /cesta/mirnet_dr.tflite
+```
+
 ## Opakování automatického testu
 
 [Postup v GitHub Actions](../.github/workflows/compatibility.yml) sestaví web, spustí místní server a v paměti vyrobí jednoduchý [graf TFLite](../tests/browser.py) s odmocninou nad pixely. Ověří, že se jas kresby skutečně změní. Potom zpracovává generovaný videoproud. V testu se nestahují žádné váhy.

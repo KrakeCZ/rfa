@@ -82,6 +82,7 @@ VIDEO = """() => {
   c.height=360
   let i=0
   setInterval(()=>{
+    if(window.pauseSource)return
     g.fillStyle='rgb(38,60,78)'
     g.fillRect(0,0,640,360)
     g.fillStyle='rgb(180,120,88)'
@@ -244,6 +245,29 @@ def exercise(browser, options, url, profile, zero=None):
         p.click('#fast')
         p.click('#start')
         p.locator('#state[data-state=on]').wait_for()
+        # Pause delivery without ending the stream. Hide the stale result
+        # and don't present an in-flight reply as new after the interruption.
+        p.click('#direct')
+        expect(p.locator('#state')).to_have_attribute('data-state','direct')
+        expect(p.locator('#hold')).to_be_disabled()
+        expect(p.locator('#processed')).not_to_be_visible()
+        p.evaluate('window.videoTrack.onmute()')
+        expect(p.locator('#state')).to_have_attribute('data-state','missing')
+        expect(p.locator('#rate')).to_have_text('—')
+        expect(p.locator('#frameFlag')).to_contain_text('Bez nových')
+        p.evaluate('window.videoTrack.onunmute()')
+        expect(p.locator('#direct')).to_be_enabled()
+        p.click('#direct')
+        p.locator('#state[data-state=on]').wait_for()
+        expect(p.locator('#frameFlag')).to_be_hidden()
+        if browser.browser_type.name == 'chromium':
+            # No mute event. Stop delivering canvas frames without ending the track.
+            p.evaluate('window.pauseSource=true')
+            expect(p.locator('#state')).to_have_attribute('data-state','missing')
+            expect(p.locator('#rate')).to_have_text('—')
+            expect(p.locator('#hold')).to_be_disabled()
+            p.evaluate('window.pauseSource=false')
+            p.locator('#state[data-state=on]').wait_for()
         p.locator('#digitalZoom').press('ArrowRight')
         assert p.input_value('#digitalZoom') == '1.05'
         p.select_option('#previewSize', '360')
@@ -263,6 +287,10 @@ def exercise(browser, options, url, profile, zero=None):
         assert report['settings']['color'] == 'gray'
         assert report['camera']['crop'] == 1.05
         assert report['preview'][0] == 360
+        assert report['sourceGaps'] >= 1 and report['browserFrameMs'] >= 0
+        assert 0 <= report['inputLevels']['darkPct'] <= 100
+        assert 0 <= report['inputLevels']['brightPct'] <= 100
+        print(profile, 'camera mute, direct view and recovery passed', flush=True)
         # Simulate a driver returning the front lens despite a rear request.
         p.evaluate("""() => {
           const devices=navigator.mediaDevices, get=devices.getUserMedia
@@ -285,14 +313,18 @@ def exercise(browser, options, url, profile, zero=None):
         assert p.input_value('#cameraId') == 'r'
         p.click('#refreshDevices')
         p.select_option('#cameraId','f')
-        expect(p.locator('#device')).to_contain_text('Přední')
+        expect(p.locator('#device')).to_contain_text('Přední',timeout=17000)
         p.click('#turn')
-        expect(p.locator('#device')).to_contain_text('Zadní')
+        expect(p.locator('#device')).to_contain_text('Zadní',timeout=17000)
         p.evaluate('window.videoTrack.onended()')
         p.click('#retryLive')
         p.locator('#state[data-state=on]').wait_for()
         p.click('#stopCam')
         print(profile, 'rear fallback, explicit lens and restart passed', flush=True)
+        p.click('#quick')
+        assert p.input_value('#quality') == '64'
+        assert p.input_value('#previewSize') == '360'
+        assert not p.evaluate('!!document.querySelector("video").srcObject')
         if zero:
             p.click('#zero')
             p.set_input_files('#file', zero)

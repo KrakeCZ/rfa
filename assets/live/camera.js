@@ -1,3 +1,4 @@
+import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
 import {connect,cameras} from './devices.js?v=rear2'
 import {attachCamera,setupTuning,tuning,resetNormalization} from './controls.js?v=photo3'
 import {readWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=studio1'
@@ -46,7 +47,9 @@ function measure(s) {
     settings:s.tuning,requestedBackend:s.requested,
     camera:dimensions?{...dimensions,facing:dimensions.facingMode}:null,
     preview:s.preview,frames:s.count,
-    previewFps:Number.isFinite(fps)?round(fps):null,
+    ...(s.test?{}:{browserFrameMs:round(s.frameMs),inputLevels:s.levels,
+      previewState:session?.phase||'frozen',sourceGaps:s.gaps,slowFrames:s.slowFrames}),
+    previewFps:Number.isFinite(fps)&&!['late','missing','waiting'].includes(session?.phase)?round(fps):null,
     lastMs:round(ms),medianMs:round(mid),samplesMs:s.durations.map(round)
   }
   $('#report').disabled=false
@@ -58,7 +61,7 @@ function measure(s) {
     'Medián · '+round(mid).toLocaleString('cs-CZ')+' ms · počet snímků '+n
 }
 $('#report').onclick=()=>{
-  if(session?.lastResult)measure(session.lastResult)
+  if(session?.lastResult)measure({...session.lastResult,gaps:session.gaps})
   if(!measurement)return
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
   download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
@@ -171,6 +174,7 @@ function settings() {
 }
 function ui(active) {
   $('#lab').classList.toggle('livePreview',active&&!session?.test)
+  $('#quick').hidden=active||frozen
   $('#start').hidden=active
   $('#stopCam').hidden=!active
   $('#hold').hidden=!active||!!session?.test
@@ -233,10 +237,19 @@ async function demo() {
 function release() {
   const old=session
   session=null
+  $('#monitor').hidden=$('#frameFlag').hidden=true
+  $('#divider').disabled=false
+  $('#frameFlag').textContent=''
+  view.classList.remove('direct','missing')
+  $('#direct').setAttribute('aria-pressed','false')
+  $('#direct').textContent='Přímý obraz'
+  video.style.transform=''
   $('#devices').hidden=true
   deviceList.replaceChildren()
   sample++
   if(old) {
+    clearInterval(old.pulse)
+    if(old.track)old.track.onended=old.track.onmute=old.track.onunmute=null
     old.camera?.dispose()
     clearTimeout(old.timeout)
     clearTimeout(old.watch)
@@ -261,16 +274,24 @@ function stop(text='Kamera je vypnutá. Na obrázku je testovací kresba.',error
     $('#modelState').textContent=text
     $('#modelInfo').textContent=files.custom?'Vybraný soubor · '+files.custom.name:config.custom.info
   }
-  demo()
+  if(!error)demo()
+  else {
+    view.classList.add('single')
+    $('#frameFlag').hidden=false
+    $('#frameFlag').textContent='Náhled zastaven'
+  }
 }
 function freeze() {
-  if(!session?.count)return
+  if(session?.resultAt==null||session.direct)return
   measure(session.lastResult)
   release()
   frozen=true
   buffer.width=small.width=1
   ui(false)
   $('#device').textContent='Kamera vypnutá'
+  $('#frameFlag').hidden=false
+  $('#frameFlag').textContent='Zmrazený snímek'
+  $('#rate').textContent='—'
   displayState('frozen','Zmrazeno','Poslední dvojice zůstala na obrazovce. Kameru jsme vypnuli.')
 }
 function download(blob,name) {
@@ -311,27 +332,99 @@ function camError(e) {
     AbortError:'Spuštění kamery bylo přerušeno. Zkus to znovu.'
   })[e.name]||'Kameru se nepodařilo spustit. Zkus odkaz otevřít přímo v Chrome nebo Safari.'
 }
+// Keep observing delivery even while inference is in progress. Never queue
+// pixels or resubmit an old frame just because the worker became available.
 function waitFrame(s) {
   if(session!==s)return
   const capture=()=>{
     if(session!==s)return
-    if(!video.videoWidth || !video.videoHeight || video.readyState<2) {waitFrame(s);return}
-    if(!video.requestVideoFrameCallback && s.time===video.currentTime){waitFrame(s);return}
+    waitFrame(s)
+    if(!video.videoWidth||!video.videoHeight||video.readyState<2||s.track.muted||s.muted)return
+    if(!video.requestVideoFrameCallback) {
+      // currentTime may keep ticking when the decoder stalls.
+      const delivered=video.getVideoPlaybackQuality?.().totalVideoFrames
+      if(delivered>0&&delivered===s.delivered||s.time===video.currentTime)return
+      s.delivered=delivered
+    }
     s.time=video.currentTime
+    s.sourceAt=performance.now()
+    if(s.phase==='missing')monitor(s)
     if(s.count!==s.sent){s.fresh=true;return}
     submitLatest(s)
   }
   if(video.requestVideoFrameCallback)s.vfc=video.requestVideoFrameCallback(capture)
   else s.raf=requestAnimationFrame(capture)
 }
-// Watch for a new frame while the worker is busy. Keep just a flag, never
-// a queue of pixels. The two preview canvases must always use the same frame.
 function submitLatest(s) {
   try {
     s.fresh=false
+    s.frameAt=s.sourceAt
     submit(s)
-    waitFrame(s)
   } catch {stop('Čtení obrazu se nezdařilo. Zkus kameru znovu.',true)}
+}
+function monitor(s,force=false) {
+  if(session!==s||s.test)return
+  const now=performance.now()
+  if(now-s.sourceAt>=STOP_LIMIT)return stop('Kamera 5 sekund nedodala nový obraz. Zkus ji spustit znovu.',true)
+  const phase=freshness(now,s.sourceAt,s.resultAt,s.track.muted||s.muted)
+  const missing=phase==='missing'
+  const changed=phase!==s.phase
+  if(changed&&missing){
+    s.gaps++
+    s.resultAt=null
+    s.fresh=false
+    s.times.length=0
+    s.lastStats=-Infinity
+  }
+  // Following an outage the previous result is invalid until a new
+  // post-outage input has actually finished processing.
+  if(missing)s.invalidThrough=s.sent
+  s.phase=phase
+  if(s.resultAt!=null&&(force||changed||now-(s.updatedAt??-Infinity)>=120)) {
+    s.updatedAt=now
+    const age=now-s.resultAt
+    const ageText=age<1000?Math.round(age)+' ms':(age/1000).toFixed(1)+' s'
+    $('#age').textContent='Stáří úpravy · '+ageText
+    const {darkPct,brightPct}=s.lastResult.levels
+    $('#light').textContent=darkPct>=90?'Tmavé '+darkPct+' % · pozor na šum':
+      brightPct>=90?'Světlé '+brightPct+' % · pozor na přepal':
+      'Tmavé '+darkPct+' % · světlé '+brightPct+' %'
+    $('#light').classList.toggle('dim',darkPct>=90||brightPct>=90)
+  } else if(s.resultAt==null&&changed) {
+    $('#age').textContent=missing?'Bez nových dat':'Čekám na úpravu'
+    $('#light').textContent=''
+  }
+  if(!changed&&!force)return
+  const direct=s.direct
+  if(phase!=='on')$('#rate').textContent='—'
+  $('#hold').disabled=direct||missing||s.resultAt==null
+  $('#direct').disabled=missing
+  $('#divider').disabled=direct||missing
+  view.classList.toggle('missing',missing)
+  view.classList.toggle('direct',direct)
+  const flag=$('#frameFlag')
+  flag.hidden=!missing&&!direct&&phase==='on'
+  flag.textContent=missing?'Bez nových snímků':direct?'Přímý obraz · bez úpravy':
+    phase==='late'?'Opožděný výsledek':phase==='waiting'?'Čekám na výpočet':''
+  if(missing) {
+    displayState('missing','Výpadek','Kamera nedodává nový obraz. Čekám na obnovení.')
+  } else if(direct) {
+    displayState('direct','Kamera',s.warning+'Přímý obraz bez digitálního výřezu. Úprava dál běží na pozadí.')
+  } else if(phase==='waiting') {
+    displayState('loading','Zpracování','Čekám na výsledek. Můžeš přepnout na přímý obraz.')
+  } else if(phase==='late') {
+    displayState('late','Zpoždění',s.warning+'Obě poloviny zobrazují starší snímek. Pro aktuálnější pohled zvol Přímý obraz.')
+  } else {
+    displayState('on','Živě',s.warning+'Obě části jsou ze stejného okamžiku. Přetažením čáry je porovnáš.')
+  }
+}
+$('#direct').onclick=()=>{
+  const s=session
+  if(!s?.track||s.phase==='missing')return
+  s.direct=!s.direct
+  $('#direct').setAttribute('aria-pressed',String(s.direct))
+  $('#direct').textContent=s.direct?'Porovnat':'Přímý obraz'
+  monitor(s,true)
 }
 function submit(s) {
   const vw=video.videoWidth,vh=video.videoHeight
@@ -361,6 +454,7 @@ function sendFrame(s) {
   }
   const w=input.width,h=input.height
   const rgba=context(input).getImageData(0,0,w,h).data
+  if(!s.test)s.levels=levels(rgba)
   s.tuning=tuning(mode)
   if(mode==='custom')s.tuning.ranges=customOptions()
   s.model={kind:mode}
@@ -381,6 +475,13 @@ function sendFrame(s) {
 function draw(s,data) {
   if(data.number!==s.sent || data.number<=s.count)return
   const now=performance.now()
+  if(!s.test&&(data.number<=s.invalidThrough||s.track.muted||s.muted||now-s.sourceAt>=SOURCE_LIMIT)) {
+    s.count++
+    s.discarded++
+    monitor(s)
+    if(s.fresh&&s.phase!=='missing')submitLatest(s)
+    return
+  }
   const w=buffer.width,h=buffer.height
   layout(w,h)
   view.classList.remove('single')
@@ -399,26 +500,31 @@ function draw(s,data) {
   s.count++
   clearTimeout(s.watch)
   if(!s.test)s.watch=setTimeout(()=>{s.fail('Další snímek trvá příliš dlouho. Zkus menší model nebo rozlišení.')},s.frameLimit)
-  if(s.count===1)$('#right').textContent=config[mode].name
-  if(s.count===1&&!s.test) {
-    $('#hold').disabled=false
+  if(!s.lastResult)$('#right').textContent=config[mode].name
+  if(!s.lastResult&&!s.test) {
     $('#device').textContent=s.cameraName+' · '+s.backend
     if(mode==='custom')$('#modelInfo').textContent='Model právě zpracovává obraz z kamery.'
-    displayState('on','Živě',s.warning+'Obě části jsou ze stejného okamžiku. Přetažením čáry je porovnáš.')
+  }
+  if(!s.test){
+    s.resultAt=s.frameAt
+    if(now-s.frameAt>=RESULT_LIMIT)s.slowFrames++
   }
   s.times.push(now)
   if(s.times.length>12)s.times.shift()
-  if(s.count===1)s.firstMs=data.firstMs??data.ms
+  if(!s.lastResult)s.firstMs=data.firstMs??data.ms
   if(s.benchmark)s.durations=data.samples
   else s.durations.push(data.ms)
   if(s.durations.length>30)s.durations.shift()
   const fps=(s.times.length-1)*1000/(now-s.times[0])
-  s.lastResult={model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count,ms:data.ms,fps,
+  s.lastResult={model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
+    frameMs:now-s.frameAt,levels:s.levels,gaps:s.gaps,slowFrames:s.slowFrames,
     setupMs:s.setupMs,firstMs:s.firstMs,benchmark:s.benchmark,
     backend:s.backend,requested:s.requested,test:s.test,durations:s.durations.slice(),preview:[w,h]}
+  if(!s.test)monitor(s)
+  if(session!==s)return
   if(s.times.length<3||now-s.lastStats>350) {
     measure(s.lastResult)
-    $('#rate').textContent=Number.isFinite(fps)?fps.toLocaleString('cs-CZ',{maximumFractionDigits:2}):'—'
+    $('#rate').textContent=Number.isFinite(fps)&&s.phase==='on'?fps.toLocaleString('cs-CZ',{maximumFractionDigits:2}):'—'
     $('#duration').textContent=data.ms>1000?(data.ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:1})+' s':Math.max(1,Math.round(data.ms))+' ms'
     const k=s.model.edge/Math.max(w,h)
     $('#size').textContent=mode==='custom'?customSpec.input.w+'×'+customSpec.input.h:mode==='mir'?s.model.edge+'×'+s.model.edge:mode==='zero'?Math.round(w*k)+'×'+Math.round(h*k):w+'×'+h
@@ -446,7 +552,7 @@ function draw(s,data) {
       s.avg=undefined
     }
   }
-  if(s.fresh)submitLatest(s)
+  if(s.fresh&&s.phase!=='missing')submitLatest(s)
 }
 async function camera(s) {
   if(session!==s)return
@@ -475,8 +581,17 @@ async function camera(s) {
     if(session!==s)return
     // Several drivers expose exposure controls only once video is flowing.
     s.camera=attachCamera(track)
+    s.track=track
+    s.sourceAt=performance.now()
+    video.style.transform=s.front?'scaleX(-1)':''
+    $('#monitor').hidden=false
+    $('#light').textContent=''
+    $('#direct').disabled=false
+    track.onmute=()=>{s.muted=true;monitor(s)}
+    track.onunmute=()=>{s.muted=false}
+    s.pulse=setInterval(()=>monitor(s),125)
     $('#device').textContent=s.cameraName+' · '+s.backend
-    displayState('loading','Zpracování','Počítám první snímek…')
+    monitor(s)
     s.watch=setTimeout(()=>{s.fail('První snímek trvá příliš dlouho. Zkus menší model nebo rozlišení.')},s.frameLimit)
     waitFrame(s)
   } catch(e) {
@@ -509,7 +624,7 @@ function start(test=false,cpuRetry=false,benchmark=false) {
   release()
   frozen=false
   wipe()
-  const s={test,benchmark,initStart:performance.now(),frameLimit:mode==='mir'||mode==='custom'?120000:30000,times:[],durations:[],count:0,sent:0,edge:choices[mode]||128,lastStats:0,changed:0}
+  const s={test,benchmark,gaps:0,discarded:0,slowFrames:0,invalidThrough:0,direct:false,initStart:performance.now(),frameLimit:mode==='mir'||mode==='custom'?120000:30000,times:[],durations:[],count:0,sent:0,edge:choices[mode]||128,lastStats:0,changed:0}
   session=s
   const lite=mode==='custom'||mode==='mir'
   s.requested=lite?$('#accelerator').value:undefined
@@ -520,6 +635,9 @@ function start(test=false,cpuRetry=false,benchmark=false) {
     else stop(text,true)
   }
   ui(true)
+  // Mobile WebKit can defer playback of offscreen media. A lens change or
+  // a keyboard can leave the whole preview above the current viewport.
+  if(!test&&!expanded)view.scrollIntoView({block:'nearest',behavior:'instant'})
   if(mode==='custom')$('#modelInfo').textContent='Připravuji vlastní model…'
   displayState('loading','Příprava','Spouštím '+config[mode].name+'…')
   try {
@@ -680,9 +798,24 @@ window.addEventListener('pagehide',()=>{
   presentSpec(null)
   stop()
 })
+function quick() {
+  if(session)return
+  choices.zero=64
+  $('#previewSize').value='360'
+  $('#strength').value='100'
+  $('#strength').dispatchEvent(new Event('input'))
+  $('#contrast').checked=false
+  $('#color').value='rgb'
+  $('#color').onchange()
+  change('zero')
+  message.textContent='Šero · Zero-DCE 64 px, náhled 360 px. Spusť kameru pro místní test.'
+}
+$('#quick').onclick=quick
 function openSection() {
   if(['#vlastni','#benchmark'].includes(location.hash))$(location.hash).open=true
 }
 window.addEventListener('hashchange',openSection)
 openSection()
 stop(mode==='custom'?'Kresba bez úprav. Vyber vlastní nebo důvěryhodný soubor .tflite.':'Testovací kresba. Kameru zapneš tlačítkem výše.')
+
+if(new URLSearchParams(location.search).get('profile')==='lowlight')quick()

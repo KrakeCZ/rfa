@@ -50,10 +50,15 @@
     <span class="tag" id="left">Originál</span><span class="tag" id="right">Zero-DCE</span>
     <div class="line"><span><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5m8-10 5 5-5 5"/></svg></span></div>
     <input id="divider" type="range" min="0" max="100" step="1" value="44" aria-label="Podíl původního obrazu">
+    <div id="frameFlag" role="status" hidden></div>
     <div id="overlay" hidden><span id="overlayText">Připravuji náhled…</span></div>
    </div>
+   <div id="monitor" hidden>
+    <button id="direct" type="button" aria-pressed="false">Přímý obraz</button>
+    <div><span id="age"></span><span id="light"></span></div>
+   </div>
    <div class="stats">
-    <div><b id="rate">—</b><span>snímků/s</span></div>
+    <div><b id="rate">—</b><span>úprav/s</span></div>
     <div><b id="duration">—</b><span id="durationLabel">výpočet</span></div>
     <div><b id="size">—</b><span>vstup</span></div>
    </div>
@@ -63,6 +68,7 @@
     <button id="hold" hidden disabled><svg><use href="#pause"/></svg> Zmrazit</button>
     <button id="turn" aria-label="Přepnout na přední kameru" title="Přepnout kameru"><svg><use href="#flip"/></svg><span>Zadní</span></button>
    </div>
+   <button id="quick" type="button">Rychlý test v šeru · Zero-DCE 64</button>
    <button id="tryDrawing" hidden>Otestovat model bez kamery</button>
    <div id="cameraTools" hidden>
     <div id="zoomSlot"></div>
@@ -84,6 +90,7 @@
    <div id="frozen" hidden><button id="save"><svg><use href="#download"/></svg> Uložit dvojici PNG</button><button id="clear">Smazat snímek</button></div>
    <button id="retryLive" hidden>Spustit znovu · CPU a náhled 360 px</button>
    <p role="status" id="message">Testovací kresba. Kameru zapneš tlačítkem výše.</p>
+   <p class="limits">Experiment pro běžné prostředí. Obraz může mít zpoždění i falešné detaily. Nespoléhej na něj při zásahu nebo v kouři.</p>
   </section>
   <section id="settings" aria-label="Nastavení náhledu">
    <h2>Úprava obrazu</h2>
@@ -198,6 +205,12 @@
   <details open><summary>První zkouška v telefonu</summary>
    <p>Otevři stránku přímo v Chrome nebo Safari. Vyber <b>Zero-DCE</b>, klepni na <b>Spustit kameru</b> a povol přístup ke kameře. Pro první pokus bez stahování modelu je tu <b>Fast Retinex</b>. Nápis <b>Živě</b> se ukáže až s prvním zpracovaným snímkem.</p>
    <p>Táhni dělicí čáru na stranu. Obě části vždy patří ke stejnému okamžiku. Pokud prohlížeč po udělení oprávnění nabídne více kamer, můžeš pod tlačítky vybrat konkrétní z nich. <b>Zmrazit</b> vypne kameru a ponechá poslední dvojici. Tu můžeš uložit jako PNG. Při opuštění stránky se kamera vypne.</p>
+  </details>
+  <details id="sero"><summary>Přímý obraz, zpoždění a tma</summary>
+   <p>Rychlý test nastaví Zero-DCE na 64 px, náhled na 360 px a sílu na 100 % v RGB bez automatického kontrastu. Klepni na <b>Spustit kameru</b>. Vybraný ověřený soubor Zero-DCE zůstane připravený. Bez něj se při spuštění stáhnou váhy od autorů.</p>
+   <p><b>Přímý obraz</b> zobrazí video z prohlížeče bez čekání na model. Digitální výřez se zruší jen pro tento pohled. Dalším klepnutím se vrátíš k porovnání téhož snímku. Zmrazení funguje v porovnání.</p>
+   <p>Stáří úpravy počítáme od převzetí snímku webem. Neobsahuje zpoždění senzoru ani displeje. Při 750 ms označíme starší výsledek. Po sekundě bez nové dodávky videa obraz zakryjeme a po pěti sekundách ukončíme kameru. Opakování totožného obrazu ovladačem nemusí být rozpoznatelné.</p>
+   <p>Podíl tmavých a světlých bodů je odhad z jasu vstupu do úpravy. Vysoký podíl tmy může znamenat málo kresby nebo jen tmavý povrch. Čísla neurčují viditelnost. Web nedetekuje osoby, překážky ani bezpečnou trasu. Nejde o termovizi.</p>
   </details>
   <details id="modely"><summary>Jak načíst model z úložiště</summary>
    <p><b>Zero-DCE</b> používá <a href="https://github.com/Li-Chongyi/Zero-DCE">Epoch99.pth z původního projektu</a>. Zvol <b>Originál .pth</b>, pak <b>Vybrat soubor</b> a v telefonu otevři Stažené soubory. Při automatickém načtení stačí jen spustit kameru. Druhou možností je ruční stažení převodu z Hugging Face. Předvolba ověří oba formáty a spustí stejný výpočet. Pro test celého grafu .tflite vyber Vlastní TFLite.</p>

@@ -26,6 +26,8 @@ Model musí přijmout jeden obraz a vrátit jeden obraz téže velikosti. Podpor
 
 ## Vyzkoušej kameru v mobilu
 
+**[Rychlý test v šeru](https://krakecz.github.io/rfa/kamera/?profile=lowlight)** zapne předvolbu Zero-DCE 64 px. Kameru spouštíš ručně. **Přímý obraz** ukáže video bez čekání na výpočet. [Test černé, šumu a šedých ploch](docs/KOMPATIBILITA.md#co-udělá-model-ve-tmě) ukazuje, proč může zesvětlený obraz klamat.
+
 Klepni na [Živá kamera](https://krakecz.github.io/rfa/kamera/), zvol **Zero-DCE** a stiskni **Spustit kameru**. Po povolení kamery porovnej posuvníkem dva pohledy na stejný snímek. Tlačítko **Zmrazit** uvolní kameru a umožní uložení dvojice PNG. Pro **MIRNet** vyber místní model nebo původní archiv podle [návodu](docs/KAMERA.md). Obraz zůstává v prohlížeči.
 
 ### Ovládání v šeru

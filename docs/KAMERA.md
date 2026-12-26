@@ -4,6 +4,23 @@
 
 [Kompatibilita s prohlížeči a výsledky testů](KOMPATIBILITA.md)
 
+## Zkouška v šeru
+
+[Rychlý test v šeru](https://krakecz.github.io/rfa/kamera/?profile=lowlight) nastaví Zero-DCE 64 px, náhled 360 px, RGB, sílu 100 % a vypne automatický kontrast. Použije už vybraný ověřený model Zero-DCE nebo při spuštění stáhne původní váhy. Tlačítko **Přímý obraz** zobrazí video z prohlížeče bez digitálního výřezu stránky. Výpočet pokračuje na pozadí. Přes **Porovnat** se vrátíš k oběma verzím stejného snímku. Web žádný obraz do videohovoru neposílá.
+
+| Stav | Co znamená |
+| --- | --- |
+| Živě | Na obrazovce je zpracovaná dvojice. Stáří se počítá od převzetí snímku prohlížečem. Prodlevu senzoru a displeje tím nezměříš. |
+| Zpoždění | Dvojice je stará alespoň 750 ms. Přepni na přímý obraz nebo zkus menší výpočet. |
+| Výpadek | Prohlížeč oznámil přerušení nebo sekundu nedodal nový snímek. Náhled se zakryje a opožděné odpovědi se zahodí. Po pěti sekundách bez snímku se uvolní kamera. |
+| Zmrazeno | Porovnání je zastavené a kamera vypnutá. |
+
+Časy kontrolujeme přibližně po 125 ms. Jde o orientační limity rozhraní. Ovladač může posílat stále stejný obraz jako nové snímky. Při zablokování hlavního vlákna se zastaví i kontrola.
+
+Z RGB vstupu před filtrem odhadujeme podíl tmavých a světlých vzorků. Jas počítáme jako 0,299 R + 0,587 G + 0,114 B. Hranice jsou ≤ 8 a ≥ 247 na stupnici 0–255. Od 90 % po zaokrouhlení upozorníme na šum nebo přepal. Tmavá plocha může být i správně exponovaná. [Pokus s černým vstupem a šumem](KOMPATIBILITA.md#co-udělá-model-ve-tmě) ukazuje omezení této úpravy. Web nezjišťuje přítomnost osoby, překážky ani bezpečnou cestu. Používej ho k experimentům mimo nebezpečí.
+
+V JSON najdeš čas mezi předáním snímku stránce a začátkem kreslení výsledku (`browserFrameMs`), úrovně vstupu poslední úpravy (`inputLevels`), stav porovnání (`previewState`), počet výpadků (`sourceGaps`) a počet výsledků starých při převzetí alespoň 750 ms (`slowFrames`). Při výpadku zůstávají poslední naměřené hodnoty a `previewFps` je prázdné.
+
 ## První minuta
 
 1. Otevři odkaz v běžném prohlížeči přes HTTPS. Po načtení vidíš ukázkovou kresbu. Při otevření se kamera nezapíná.
@@ -134,7 +151,7 @@ Při vypnutí se ukončí zpracování i stopy z kamery. Vybraný soubor si str�
 
 ## Proč se rychlost liší
 
-Veličina **snímků/s** se počítá z posledních nejvýše 12 dokončených náhledů. Čas výpočtu měří práci ve workeru na daném snímku. Celková prodleva zahrnuje také čekání na kameru, škálování, přenos mezi vlákny a vykreslení. Rozměr pod obrazem udává vstup výpočtu. Displej i kamera mohou mít vyšší rozlišení.
+Veličina **úprav/s** se počítá z posledních nejvýše 12 dokončených náhledů. Čas výpočtu měří práci ve workeru na daném snímku. Celková prodleva zahrnuje také čekání na kameru, škálování, přenos mezi vlákny a vykreslení. Rozměr pod obrazem udává vstup výpočtu. Displej i kamera mohou mít vyšší rozlišení.
 
 - **Zero-DCE** používá stejné váhy jako [statická ukázka](WEB.md). [WebAssembly modul](../engine/preview.c) odhadne 24 koeficientů na pixel na menším vstupu, bilineárně je přepočítá na větší rozlišení a provede osm kroků úpravy RGB na původním snímku náhledu. Křivky a předloha patří ke stejnému okamžiku. Automatika začíná na delší straně 128 px a podle času výpočtu volí 64, 128 nebo 192 px. Ruční režim umožňuje až 512 px. Výsledek při nižším rozlišení se může lišit od plného výpočtu.
 - **MIRNet** zpracuje snímek v [LiteRT.js](https://ai.google.dev/edge/litert/web) ve výchozím nastavení na CPU. Vstupy 32, 48, 64, 96 a 128 px jsou experimentální. V ověřené kopii v paměti se upraví vektory rozměrů a konstanty pro změny velikosti. Učené váhy ani soubor v telefonu se nemění. Plných 400 px ponechá původní graf. Snímek zachová poměr stran, doplní černé okraje a po výpočtu je odstraní. Menší velikosti ztrácejí detail a mění výsledek. Na 400 px může jeden snímek trvat i desítky sekund a spotřeba paměti výrazně vzroste.

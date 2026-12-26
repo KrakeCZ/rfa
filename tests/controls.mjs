@@ -48,3 +48,13 @@ for(const [dtype,scale,zero] of [['float32',1,0],['int8',2/255,0],['uint8',2/255
   assert.deepEqual(a.unpack(rgba.slice(),3,1,ref),b.unpack(rgba.slice(),3,1,custom))
 }
 console.log('Camera readback, settings privacy, YUV luma, contrast and manual normalization OK')
+
+import {levels,freshness} from '../assets/live/freshness.js'
+assert.equal(freshness(900,899,null),'waiting')
+assert.equal(freshness(900,899,151),'on')
+assert.equal(freshness(900,899,150),'late')
+assert.equal(freshness(1200,200,100),'missing')
+assert.equal(freshness(1200,1190,1150,true),'missing')
+assert.deepEqual(levels(new Uint8ClampedArray([8,8,8,255,9,9,9,255,246,246,246,255,247,247,247,255])),{darkPct:25,brightPct:25})
+assert.deepEqual(levels(new Uint8ClampedArray(128*128*4)),{darkPct:100,brightPct:0})
+console.log('Frame freshness and input luminance checks OK')
