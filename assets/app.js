@@ -1,3 +1,4 @@
+import {backendLabel} from './lab/session.js?v=3'
 import {setupTuning,tuning,resetNormalization} from './live/controls.js?v=lab4'
 import {beforeModel,afterModel} from './live/effects.js?v=studio1'
 import {readCustom} from './live/custom.js?v=studio1'
@@ -13,8 +14,9 @@ const modes={zero:'Zero-DCE',mir:'MIRNet',fast:'Fast Retinex',custom:'TFLite',as
 const buttons={zero:'zero',mir:'mirnet',fast:'fast',custom:'custom',astro:'astro'}
 const files={},astroHashes=new WeakMap()
 let demo=true,mirReady=false,pending=null,mode='zero',seq=0,notice,timer,spec,output,token=0
+let fullSize=false
 setupTuning()
-import {tools} from './lab/tools.js?v=4'
+import {tools} from './lab/tools.js?v=5'
 const lab=tools({
   select(){
     const settings=tuning(mode)
@@ -22,9 +24,19 @@ const lab=tools({
     const edge=mode==='mir'?Number($('#quality').value):mode==='astro'?256:512
     const size=mode==='custom'&&spec?spec.input:{w:edge,h:edge}
     return {kind:mode,file:files[mode],hash:mode==="custom"?spec?.hash:astroHashes.get(files[mode]),w:size.w,h:size.h,edge,scale:1,
-      accelerator:$('#accelerator').value,tuning:settings,title:modes[mode]}
+      tuning:settings,title:modes[mode]}
   },
   use(img,sample){seq++;drawInput(img,sample,true)},
+  onPhoto(img,text){
+    // Downsample only for the comparison. The download keeps every pixel.
+    const c=context(result)
+    c.imageSmoothingQuality='high'
+    c.drawImage(img,0,0,result.width,result.height)
+    $('#right').textContent=modes[mode]
+    statusLine.textContent=text
+    $('#saveFull').hidden=false
+  },
+  onDiscard(){ $('#saveFull').hidden=true },
   preview:result
 })
 function notify(message) {
@@ -41,7 +53,9 @@ function split() {
 }
 divider.addEventListener('input',split)
 function working(busy) {
-  $('#run').hidden=busy||(mode==='fast'?!!output:mode!=='zero'&&!files[mode])
+  const ready=mode==='fast'||mode==='zero'||!!files[mode]
+  $('#whole').hidden=!fullSize||busy||!ready
+  $('#run').hidden=fullSize||busy||(mode==='fast'?!!output:mode!=='zero'&&!files[mode])
   $('#cancel').hidden=!busy
   $('#manual').hidden=busy||mode==='fast'
   $('#progress').hidden=!busy
@@ -66,6 +80,7 @@ function blend() {
   c.globalAlpha=1
 }
 function clear() {
+  $('#saveFull').hidden=true
   output=null
   stop()
   $('#right').textContent='Bez úpravy'
@@ -79,7 +94,7 @@ function finish(img,text,label=modes[mode]) {
   statusLine.textContent=text
   blend()
 }
-function fast(fallback=false) {
+function fast(requested='wasm') {
   const data=context(source).getImageData(0,0,source.width,source.height)
   const p=data.data,settings=tuning(mode)
   const original=beforeModel(p,settings)
@@ -90,8 +105,21 @@ function fast(fallback=false) {
   afterModel(p,original,settings)
   const img=canvas(data.width,data.height)
   context(img).putImageData(data,0,0)
-  finish(img,(fallback?'Záloha CPU':'CPU')+' · Barevná matice z AiChatu. Nejtmavší odstíny mohou zmizet.')
+  finish(img,backendLabel(requested,'CPU')+' · Barevná matice z AiChatu. Nejtmavší odstíny mohou zmizet.')
 }
+function setQuality(full){
+  fullSize=full
+  $('#nativeSize').setAttribute('aria-pressed',String(full))
+  $('#quickSize').setAttribute('aria-pressed',String(!full))
+}
+for(const [id,full] of [['nativeSize',true],['quickSize',false]]){
+  $('#'+id).onclick=()=>{
+    if(fullSize===full)return
+    setQuality(full)
+    show(mode,true)
+  }
+}
+$('#accelerator').onchange=()=>show(mode)
 function show(next,sample=false) {
   if(next!==mode)resetNormalization()
   mode=next
@@ -109,20 +137,26 @@ function show(next,sample=false) {
   if(mode==='custom'&&spec)$('#chosen').textContent+=' · '+spec.input.w+' × '+spec.input.h+' · '+spec.input.dtype+' · '+spec.input.layout
   $('#pickName').textContent=files[mode]?'Změnit model':mode==='custom'?'Vybrat .tflite':mode==='astro'?'Vybrat .onnx':mode==='mir'?'Vybrat MIRNet':'Vybrat model'
   $('#localModel').accept=({zero:'.pth,.tflite',mir:'.zip,.tflite',custom:'.tflite',astro:'.onnx'})[mode]+',application/octet-stream'
-  $('#run').textContent=mode==='zero'&&!files.zero?'Načíst model a spustit':'Spustit výpočet'
+  const load=mode==='zero'&&!files.zero
+  $('#run').textContent=load?'Načíst model a vytvořit náhled':'Vytvořit náhled'
+  $('#whole').textContent=load?'Načíst model a zpracovat fotku':'Zpracovat fotku'
+  if(fullSize){
+    statusLine.textContent=files[mode]||mode==='zero'||mode==='fast'?'':'Vyber model z úložiště.'
+    return
+  }
   const t=tuning(mode)
-  if(mode==='fast')return $('#accelerator').value!=='wasm'?run():fast()
-  if(sample&&demo&&!t.manual&&t.color==='rgb'&&!t.contrast) {
+  if(mode==='fast')return lab.settings().accelerator!=='wasm'?run():fast()
+  if(sample&&demo&&!files[mode]&&!t.manual&&t.color==='rgb'&&!t.contrast) {
     if(mode==='mir'&&mirReady)return finish($('#mirResult'),'Předpočítaná ukázka MIRNetu při 400 × 400 px. Vlastní výpočet spustíš po výběru souboru.')
     if(mode==='zero')return finish($('#enhanced'),'Předpočítaná ukázka na testovací kresbě. Posuň dělicí čáru.')
   }
-  statusLine.textContent=files[mode]||mode==='zero'?'Vpravo je zatím původní snímek. Spusť výpočet.':'Vyber model z úložiště a spusť výpočet.'
+  statusLine.textContent=files[mode]||mode==='zero'?'Náhled spustíš tlačítkem níže.':'Vyber model z úložiště a spusť výpočet.'
 }
 function drawInput(img,sample,chain=false) {
   if(!chain)lab.reset(img,sample)
   if (!$('#cancel').hidden) stop()
   const w=img.naturalWidth||img.width,h=img.naturalHeight||img.height
-  const factor=512/Math.max(w,h)
+  const factor=Math.min(1,512/Math.max(w,h))
   result.width=source.width=Math.max(1,Math.round(w*factor))
   result.height=source.height=Math.max(1,Math.round(h*factor))
   $('#comparison').style.aspectRatio=source.width+' / '+source.height
@@ -135,7 +169,9 @@ function drawInput(img,sample,chain=false) {
   demo=sample
   $('#reset').hidden=demo
   $('#picture').textContent=demo?'Testovací obraz': 'Vlastní fotografie'
-  $('#dims').textContent=source.width+' × '+source.height+' px'
+  $('#dims').textContent=$('#nativeDims').textContent=w+' × '+h+' px'
+  $('#quickDims').textContent=source.width+' × '+source.height+' px'
+  setQuality(!sample)
   divider.value='47'
   split()
   $('#photoLimit').hidden=demo
@@ -181,12 +217,13 @@ $('#reset').onclick=startDemo
 function hashMode(){return Object.keys(buttons).find(k=>buttons[k]===location.hash.slice(1))}
 for(const [key,id] of Object.entries(buttons))$('#'+id).onclick=()=>{if(mode!==key)show(key,true)}
 $('#cancel').onclick=()=>{clear();statusLine.textContent='Výpočet zastaven.'}
-function run(cpuRetry=false) {
+function run(retryFrom=null) {
+  if(fullSize||lab.busy)return
   clear()
   working(true)
   const ticket=token
   const settings=tuning(mode)
-  const accelerator=cpuRetry?'wasm':$('#accelerator').value
+  const accelerator=retryFrom?'wasm':lab.settings().accelerator
   const gpu=accelerator!=='wasm'
   const isZero=mode==='zero'&&accelerator!=='webnn'
   const astro=mode==='astro'
@@ -197,17 +234,17 @@ function run(cpuRetry=false) {
   let rgba,original
   function fail(text,retry=false) {
     if(ticket!==token)return
-    if(retry&&gpu)return mode==='fast'?fast(true):run(true)
+    if(retry&&gpu)return mode==='fast'?fast(accelerator):run(accelerator)
     stop()
     statusLine.textContent=text
   }
-  statusLine.textContent=cpuRetry?'Akcelerace selhala. Zkouším CPU…':'Načítám a ověřuji model…'
+  statusLine.textContent=retryFrom?'Akcelerace selhala. Zkouším CPU…':'Načítám a ověřuji model…'
   timer=setTimeout(()=>fail('Výpočet trvá příliš dlouho. Zkus menší model nebo rozlišení.',true),gpu?90000:180000)
   let backend='',title=modes[mode]
-  const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+backend+
-    (cpuRetry||gpu&&!/GPU|WebNN/.test(backend)?' · záloha CPU':'')+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
+  const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+
+    backendLabel(retryFrom||accelerator,backend)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab4':astro?'./assets/rt/astro-worker.js?v=lab4':'./assets/rt/camera-worker.js?v=lab4')
+    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab4':astro?'./assets/rt/astro-worker.js?v=lab5':'./assets/rt/camera-worker.js?v=lab4')
     pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return
@@ -230,7 +267,7 @@ function run(cpuRetry=false) {
           title=data.title||title
           statusLine.textContent='Počítám · '+title+' · '+backend
           const {w,h}=mode==='custom'?spec.input:{w:edge,h:edge}
-          const scale=Math.min(w/source.width,h/source.height)
+          const scale=Math.min(1,w/source.width,h/source.height)
           const img=canvas(Math.max(1,Math.round(source.width*scale)),Math.max(1,Math.round(source.height*scale)))
           const ctx=context(img)
           ctx.imageSmoothingQuality='high'
@@ -258,7 +295,7 @@ function run(cpuRetry=false) {
     }
   } catch {fail('Výpočet se nepodařilo spustit. Zkus jiný model.',true)}
 }
-$('#run').onclick=()=>mode==='fast'&&$('#accelerator').value==='wasm'?fast():run()
+$('#run').onclick=()=>mode==='fast'&&lab.settings().accelerator==='wasm'?fast():run()
 $('#localModel').onchange=async e=>{
   const file=e.target.files[0]
   e.target.value=''
@@ -287,7 +324,7 @@ $('#localModel').onchange=async e=>{
     files[mode]=file
     resetNormalization()
     show(mode)
-    if(mode==='zero')run()
+    if(mode==='zero'&&!fullSize)run()
   } catch(err) {
     if(ticket!==token)return
     show(mode)
@@ -301,7 +338,10 @@ $('#forget').onclick=()=>{
   show(mode)
 }
 $('#studio').addEventListener('adjust',e=>{
-  if(e.target.id==='strengthSlot')blend()
+  if(e.target.id==='strengthSlot'){
+    if(fullSize)show(mode)
+    else blend()
+  }
   else if($('#manualNorm').checked)show(mode)
 })
 $('#studio').addEventListener('change',e=>{
@@ -322,9 +362,10 @@ $('#restore').onclick=()=>{
   $('#order').value='rgb'
   show(mode)
 }
+$('#saveFull').onclick=()=>$('#labDownload').click()
 $('#savePhoto').onclick=()=>{
   if(!output)return
-  const name='AiChat-'+mode+'-'+Date.now()+'.png'
+  const name='AiChat-nahled-'+mode+'-'+result.width+'x'+result.height+'-'+Date.now()+'.png'
   result.toBlob(blob=>{
     if(!blob)return notify('Uložení se nezdařilo.')
     const link=document.createElement('a')
@@ -381,7 +422,7 @@ for(const row of entries) {
 function jump() {
   const el=document.getElementById(location.hash.slice(1))
   if (!el) return
-  if (hashMode()) {
+  if (hashMode()&&!lab.busy) {
     if (!$('#cancel').hidden) stop()
     show(hashMode(),true)
     $('#comparison').scrollIntoView({block:'center'})

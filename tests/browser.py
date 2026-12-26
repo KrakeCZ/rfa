@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import struct
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -131,6 +132,11 @@ def exercise(browser, options, url, profile, zero=None):
     p.evaluate(VIDEO)
     p.set_input_files('#photo', str(ROOT/'assets/pred.png'))
     expect(p.locator('#picture')).to_have_text('Vlastní fotografie')
+    expect(p.locator('#nativeSize')).to_have_attribute('aria-pressed','true')
+    assert p.locator('#labBackend').count() == 0
+    assert p.locator('#foto select:has(option[value=webgpu])').count() == 1
+    expect(p.locator('#accelerator')).to_be_visible()
+    p.click('#quickSize')
     for choice in ['fast','astro','custom','zero','mirnet']:
         p.click('#'+choice)
         assert p.locator('#accelerator option[value=webgpu]').count() == 1
@@ -197,12 +203,29 @@ def exercise(browser, options, url, profile, zero=None):
     p.select_option('#srScale', '2')
     expect(p.locator('#srEstimate')).to_contain_text('1766 × 1310')
     p.click('#more summary')
-    p.select_option('#labBackend', 'wasm')
-    expect(p.locator('#method')).to_contain_text('CPU')
-    p.select_option('#labBackend', '')
-    expect(p.locator('#method')).to_contain_text('WebNN')
+    expect(p.locator('#nativeSize')).to_have_attribute('aria-pressed','true')
+    expect(p.locator('#nativeDims')).to_have_text('883 × 655 px')
+    expect(p.locator('#whole')).to_be_visible()
+    expect(p.locator('#run')).to_be_hidden()
+    p.select_option('#accelerator', 'wasm')
+    expect(p.locator('#backendInfo')).to_contain_text('CPU')
+    p.click('#quickSize')
+    expect(p.locator('#whole')).to_be_hidden()
+    expect(p.locator('#quickDims')).to_have_text('512 × 380 px')
+    with p.expect_download() as save:
+        p.click('#savePhoto')
+    assert struct.unpack('>II',save.value.path().read_bytes()[16:24])==(512,380)
+    p.click('#nativeSize')
+    expect(p.locator('#savePhoto')).to_be_hidden()
+    p.select_option('#accelerator', 'webnn')
+    for target in ['#backendInfo','#srEstimate','#videoBackend']:
+        expect(p.locator(target)).to_contain_text('WebNN')
     p.click('#whole')
     expect(p.locator('#labStatus')).to_contain_text('Hotovo', timeout=30000)
+    expect(p.locator('#labDownload')).to_contain_text('883 × 655')
+    with p.expect_download() as full:
+        p.click('#saveFull')
+    assert struct.unpack('>II',full.value.path().read_bytes()[16:24])==(883,655)
     assert p.locator('#processed').evaluate("""async img=>{
       await img.decode()
       if(img.naturalWidth!==883||img.naturalHeight!==655)return false
@@ -214,6 +237,9 @@ def exercise(browser, options, url, profile, zero=None):
       const bytes=g.getImageData(0,0,883,655).data
       return Math.abs(bytes[0]-111)<=1 && bytes.every((x,i)=>i%4===3?x===255:x===bytes[0])
     }""")
+    p.select_option('#accelerator', 'wasm')
+    expect(p.locator('#saveFull')).to_be_hidden()
+    expect(p.locator('#fileInfo')).to_contain_text('Poslední soubor')
     p.click('#continue')
     expect(p.locator('#sourceSize')).to_contain_text('Krok 1')
     p.click('#undoInput')

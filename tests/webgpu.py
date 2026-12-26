@@ -1,4 +1,4 @@
-"""Optional Chromium check for a built _site with a user-supplied Zero-DCE file."""
+"""Optional Chromium check for a built _site with a local Zero-DCE or Real-ESRGAN file."""
 import argparse
 import os
 import threading
@@ -53,9 +53,36 @@ def check(page, url, filename):
     }""")
 
 
+def check_sr(page, url, filename):
+    # No fetching, patching or rebundling weights in this test. Exercise
+    # the actual worker and fail if the GPU run silently selected the CPU.
+    page.goto(url)
+    page.set_input_files('#srFile', filename)
+    return page.evaluate("""async() => {
+      const {session}=await import('./assets/lab/session.js')
+      const {difference,pattern}=await import('./assets/lab/performance.js')
+      const file=document.querySelector('#srFile').files[0]
+      const input=pattern(128,128)
+      async function run(accelerator){
+        const c={kind:'sr',edge:128,file,accelerator,frameTuning:{color:'rgb'}}
+        const engine=session(c,new AbortController().signal,()=>{})
+        try{
+          const frame=await engine.process(input,128,128)
+          if(frame.w!==512||frame.h!==512||frame.pixels.length!==512*512*4)
+            throw Error('Unexpected x4 shape')
+          if(accelerator==='webgpu'&&engine.backend!=='ONNX · WebGPU')
+            throw Error(engine.backend)
+          return frame.pixels
+        }finally{engine.close()}
+      }
+      return difference(await run('wasm'),await run('webgpu'))
+    }""")
+
+
 if __name__ == '__main__':
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument('weights', type=Path)
+    args.add_argument('--sr', action='store_true', help='Check pinned Real-ESRGAN x4v3 ONNX instead of Zero-DCE')
     args.add_argument('--swiftshader', action='store_true', help='Use software WebGPU for correctness only')
     options = args.parse_args()
     flags = ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
@@ -64,8 +91,14 @@ if __name__ == '__main__':
         threading.Thread(target=server.serve_forever, daemon=True).start()
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.getenv('BROWSER_PATH'), args=flags)
-            for row in check(browser.new_page(), f'http://127.0.0.1:{server.server_port}/kamera/', options.weights):
-                print(row)
-                assert max(row['zero'], row['fast']) <= 1, row
+            url = f'http://127.0.0.1:{server.server_port}/'
+            if options.sr:
+                mae = check_sr(browser.new_page(), url, options.weights)
+                print('Real-ESRGAN 128x128 -> 512x512, WebGPU vs CPU RGB MAE:', mae)
+                assert mae <= 2
+            else:
+                for row in check(browser.new_page(), url+'kamera/', options.weights):
+                    print(row)
+                    assert max(row['zero'], row['fast']) <= 1, row
             browser.close()
         server.shutdown()

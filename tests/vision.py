@@ -25,7 +25,7 @@ def vision(browser, url, video=False):
     p.click('#findBest')
     expect(p.locator('#benchRows tr')).to_have_count(3, timeout=150000)
     expect(p.locator('#labStatus')).to_contain_text('Vybráno')
-    assert p.input_value('#labBackend') == 'auto'
+    assert p.input_value('#accelerator') == 'auto'
     with p.expect_download() as save:
         p.click('#exportBench')
     data = json.loads(save.value.path().read_bytes())
@@ -37,14 +37,24 @@ def vision(browser, url, video=False):
     p.click('#fast')
     expect(p.locator('#bestInfo')).to_contain_text('uloženo')
     p.click('#performanceBox summary')
+    # A model-specific recommendation is shared. Manual settings still override it.
+    recommendation = {'wasm':'CPU','webgpu':'WebGPU','webnn':'WebNN'}[data['winner']]
+    expect(p.locator('#backendInfo')).to_contain_text('Podle měření · '+recommendation)
+    p.select_option('#accelerator', 'wasm')
+    expect(p.locator('#backendInfo')).to_contain_text('CPU')
+    p.select_option('#accelerator', 'auto')
     p.click('#forgetBest')
     expect(p.locator('#bestInfo')).to_contain_text('bez uloženého')
+    expect(p.locator('#backendInfo')).to_contain_text('Bez měření · CPU')
+    p.click('#nativeSize')
     p.evaluate("()=>{document.querySelector('#whole').click();document.querySelector('#halt').click()}")
     expect(p.locator('#labStatus')).to_contain_text('zastaveno')
     p.click('#sky summary')
     p.set_input_files('#fits', [exposure(4), exposure(8)])
     p.click('#stack')
     expect(p.locator('#labStatus')).to_contain_text('počet expozic 2')
+    expect(p.locator('#nativeDims')).to_have_text('2 × 2 px')
+    expect(p.locator('#quickDims')).to_have_text('2 × 2 px')
     with p.expect_download() as save:
         p.click('#labDownload')
     assert struct.unpack_from('>d', save.value.path().read_bytes(), 2880)[0] == 6
@@ -62,6 +72,7 @@ def vision(browser, url, video=False):
     p.goto(url)
     p.wait_for_selector('#before[data-ready]')
     p.click('#fast')
+    p.click('#nativeSize')
     p.check('#toDisk')
     p.click('#whole')
     expect(p.locator('#labStatus')).to_contain_text('BigTIFF uložen')

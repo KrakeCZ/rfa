@@ -1,6 +1,5 @@
-import {session} from './session.js?v=2'
+import {session,labels} from './session.js?v=3'
 
-export const labels={wasm:'CPU',webgpu:'WebGPU',webnn:'WebNN'}
 export function eta(seconds,part){
   if(seconds<2||part<=0||part>=1)return ''
   const left=Math.ceil(seconds*(1-part)/part)
@@ -41,7 +40,7 @@ export function keepAwake(signal,display,doc=document,api=navigator.wakeLock){
 
 export function profile(c){
   // Zero-DCE, MIRNet and SR accept only pinned weights. Other files use their digest.
-  return 'vision-v1.1:'+JSON.stringify([c.kind,c.hash,c.w,c.h,c.tuning.color,c.tuning.manual,c.tuning.ranges,
+  return (c.kind==='sr'?'vision-v1.2:':'vision-v1.1:')+JSON.stringify([c.kind,c.hash,c.w,c.h,c.tuning.color,c.tuning.manual,c.tuning.ranges,
     navigator.userAgent,navigator.hardwareConcurrency,!!navigator.gpu,!!navigator.ml])
 }
 export function saved(key){

@@ -9,20 +9,22 @@ První dvojice snímků je předpočítaná. Kresba [target.svg](../assets/targe
 ## Vyzkoušej vlastní fotografii
 
 1. Na [stránce s fotkou](https://krakecz.github.io/rfa/#foto) klepni na **Vybrat fotku**. Zvol JPEG, PNG, WebP nebo AVIF do 256 MiB. Doporučujeme PNG, pokud je zdroj bezztrátový. Před sdílením vždy zkontroluj, zda se v obraze nenacházejí osobní údaje.
-2. Vyber režim a případně [stáhni model od poskytovatele](https://krakecz.github.io/rfa/#modely). Vrať se k fotce, vyber soubor z úložiště a spusť výpočet. Zero-DCE po výběru místních vah začne hned. Fast Retinex nepotřebuje model.
-3. V **Upravit obraz a model** vyzkoušej RGB, odvozený jas YUV nebo černobílý režim. U MIRNetu začni na 128 px. Při 400 px se používá původní graf a spotřeba paměti stoupá. V položce **Výpočet** lze pro všech pět režimů zvolit WebGPU se zálohou na CPU. Zkontroluj označení výsledku. Předpočítaná ukázka na kresbě žádný model nespouští. Vlastní TFLite používá [stejné podmínky jako kamera](KAMERA.md#vlastní-tflite) včetně rozsahů, pořadí barev a ruční normalizace.
-4. Rychlá úprava začíná ze vstupního náhledu. Síla mění pouze poměr vstupu a výsledku. Zbytek voleb vyžaduje nový běh. Tlačítko **Uložit PNG** uloží celou upravenou stranu v rozměrech uvedených nad snímkem, bez dělicí čáry. Zachovej originál.
+2. Pod porovnáním vyber režim a případně [stáhni model od poskytovatele](https://krakecz.github.io/rfa/#modely). Fast Retinex nepotřebuje váhy. Zero-DCE si může stáhnout ověřený soubor od autora. U velkých fotografií se výpočet spustí až po stisknutí tlačítka.
+3. **Výpočet** platí pro náhled, plné rozlišení, Real-ESRGAN a uložené video. Volba **Automaticky** bere uložené měření daného modelu a bez něj použije CPU. Pro zvětšování se vyhodnocuje samostatné měření Real-ESRGAN. Ruční výběr platí pro všechny tyto výpočty. [Živá kamera](KAMERA.md) zůstává samostatná.
+4. **Originální kvalita** je výchozí pro každou nově vloženou fotku. Rozměry pod tlačítkem odpovídají právě používanému vstupu po dekódování. Stiskni **Zpracovat fotku**. Zmenšené porovnání nahoře i velký výsledek dole nyní vycházejí ze stejného výpočtu. Uložení PNG na obou místech stáhne stejný soubor. Při přímém zápisu BigTIFF je výsledkem soubor na disku bez náhledu.
+5. **Rychlý náhled** je výchozí na testovací kresbě. Používá nejvýše 512 px na delší straně a menší fotografie nezvětšuje. **Uložit náhled PNG** uloží rozměry uvedené pod tlačítkem náhledu. Pouhé přepnutí zpět na originální kvalitu zachová vstup. Změnu vstupu provede až tlačítko **Použít náhled jako vstup**.
+6. V **Upravit obraz a model** vyzkoušej RGB, odvozený jas YUV nebo černobílý režim. U MIRNetu volíš velikost dlaždice. Při 400 px se používá původní graf a spotřeba paměti stoupá. Vlastní TFLite používá [stejné podmínky jako kamera](KAMERA.md#vlastní-tflite). Náhled reaguje na změnu síly okamžitě. Plnou fotku po změně nastavení zpracuj znovu.
 
-Jde o osmibitový náhled s delší stranou 512 px. Chybí podpora DICOM, měření fyzikálních hodnot i diagnostická validace. Zesvětlení může zesílit šum, potlačit detail nebo vytvořit věrohodný artefakt. U RTG či PET/CT posuzuje originální data radiolog. Srovnání s AI úpravou samo o sobě nepotvrzuje nález.
+Originální kvalita znamená zachování počtu pixelů. Výsledek je osmibitové RGB a použití modelu mění obsah. Původní komprese, hloubka RAW a EXIF se nepřenášejí. Chybí podpora DICOM, měření fyzikálních hodnot i diagnostická validace. Zesvětlení může zesílit šum, potlačit detail nebo vytvořit věrohodný artefakt. U RTG či PET/CT posuzuje originální data radiolog.
 
 ## Celá fotka a další model
 
-V [Dalším zpracování](https://krakecz.github.io/rfa/#labTools) vyber **Celá fotka**. Použije se stejný model a nastavení jako nahoře. Rychlý náhled můžeš přeskočit. Web uloží osmibitové PNG v rozměrech vstupu do 64 milionů pixelů a nejvýše 16 384 px na straně. Na telefonu začni menší fotkou. Prohlížeč může mít nižší limit paměti nebo plátna. Průhlednost se sloučí s černým pozadím.
+Pod [fotografií](https://krakecz.github.io/rfa/#foto) vyber **Originální kvalita** a spusť zpracování. Rychlý náhled můžeš přeskočit. Web uloží osmibitové PNG v rozměrech vstupu do 64 milionů pixelů a nejvýše 16 384 px na straně. Na telefonu začni menší fotkou. Prohlížeč může mít nižší limit paměti nebo plátna. Průhlednost se sloučí s černým pozadím.
 
 [Plán dlaždic](../assets/lab/tiles.js) nechá sousední vstupy překrýt přibližně o čtvrtinu šířky a výšky. Kraj doplní opakováním posledního pixelu. Nejdřív prolne sloupce do řádku, potom řádky do výstupu. Kontrast se nastaví jednou pro celou fotku. Model s globálním zpracováním může i tak vytvořit rozdíly mezi oblastmi. [Worker](../assets/lab/session.js) načte model jednou na úlohu, počítá po jedné dlaždici a po chybě akcelerace zopakuje rozpracovanou dlaždici na CPU.
 
 1. Zvol třeba Zero-DCE a zpracuj celou fotku.
-2. Ulož mezivýsledek. Klepni pod ním na **Použít výsledek jako vstup**, vyber další model a spusť nový výpočet. Pro rychlý pokus existuje také **Použít náhled jako vstup**, který přebírá jen zobrazených 512 px na delší straně.
+2. Ulož mezivýsledek. Klepni pod ním na **Použít výsledek jako vstup**, vyber další model a spusť nový výpočet. Pro rychlý pokus existuje také **Použít náhled jako vstup**, který přebírá nejvýše 512 px na delší straně.
 3. **Vrátit originál** vrací první vstup. Nový import nebo zavření stránky zahodí předchozí pracovní obraz.
 
 ### Real-ESRGAN
@@ -31,9 +33,17 @@ V [sekci zvětšení](https://krakecz.github.io/rfa/#more) otevři odkaz na [ONN
 
 Model realesr-general-x4v3 zpracuje RGB dlaždice 128 × 128 v rozsahu 0 až 1 a vrací 512 × 512. Nativní režim 4× vytvoří 16krát více pixelů. Při volbě 2×, 8×, 16×, 24× a 32× prohlížeč po jednom průchodu sítí přepočítá velikost s vyhlazováním. Vyšší číslo nepřidává další pozorované detaily. Drobné struktury vzniklé dopočtem mohou být smyšlené. Pro kontrolu vždy uchovej originál.
 
+U ověřeného převodu x4v3 mají vstup i výstup stejné [symbolické názvy rozměrů ONNX](https://onnx.ai/onnx/repo-docs/ShapeAnnotationSemantics.html), přestože se velikost mění ze 128 na 512. Na WebGPU to vedlo k pokusu o opakované použití příliš malé paměti a následnému přechodu na CPU. Po kontrole otisku i přesného konce souboru upravujeme v paměti pro WebGPU a WebNN pouze názvy výstupních rozměrů. Zdrojový soubor a parametry sítě zůstávají beze změny. Worker kontroluje rozměry výstupu a u WebGPU také umístění výstupní paměti.
+
+Porovnání stejné testovací dlaždice na CPU a WebGPU s lokálním souborem po sestavení webu a instalaci testovacích závislostí spustíš příkazem níže. Přepínač `--swiftshader` lze přidat pro kontrolu správnosti na softwarovém adaptéru. Test odmítne zálohu CPU.
+
+```sh
+python tests/webgpu.py --sr /cesta/realesr-general-x4v3.onnx
+```
+
 ### Velké fotografie a přímý zápis
 
-V **Dalším zpracování** lze vybrat CPU, WebGPU nebo experimentální WebNN pro celou fotku, zvětšení i uložené video nezávisle na náhledu. Při chybě akcelerace se výpočet opakuje na CPU. Požadavek na WebNN nezaručuje využití NPU.
+Výběr CPU, WebGPU nebo experimentálního WebNN je společný. Při chybě akcelerace se rozpracovaná dlaždice nebo snímek zopakuje na CPU a zbytek stejné úlohy pokračuje na CPU. Pod výsledkem najdeš informaci o záloze. Požadavek na WebNN nezaručuje využití NPU.
 
 - Vstup může mít až 210 Mpx a 32 768 px na delší straně. Prohlížeč musí rozbalit zdrojovou fotku. Už samotných 200 Mpx v RGBA zabere asi 800 MB a některé telefony takový vstup odmítnou. Zkontroluj rozměry vedle nadpisu.
 - Nad limitem PNG se automaticky použije [BigTIFF](https://libtiff.gitlab.io/libtiff/specification/bigtiff.html). Lze ho zvolit i ručně pro menší výsledek. Vyžaduje [přímý zápis](https://developer.mozilla.org/en-US/docs/Web/API/Window/showSaveFilePicker), například v desktopovém Chrome nebo Edge. Vypni automatický kontrast a zvol nový soubor .tif. Otevřeš ho například pomocí libtiff nebo Python tifffile. Řetězení a náhled výsledku jsou dostupné u PNG.
@@ -54,7 +64,7 @@ Výpočet zachovává pořadí dat FITS, vynechá chybějící a nekonečné hod
 
 ### WebNN a výběr zařízení
 
-Na fotce i v kameře je výchozí CPU. **Výpočet → WebNN** požádá o preferenci NPU. [Graf pro Fast Retinex a Zero-DCE](../assets/live/webnn.js) používá MLGraphBuilder, TFLite a MIRNet používají LiteRT a ONNX používá ONNX Runtime s možností rozdělení mezi WebNN a WASM. Označení WebNN u přímého grafu potvrzuje úspěch rozhraní. Nepotvrzuje konkrétní čip. U ONNX rozhraní vypisujeme jako požadavek, protože jednotlivé operace mohou běžet na CPU.
+V laboratoři je výchozí automatická volba, v kameře CPU. **Výpočet → WebNN** požádá o preferenci NPU. [Graf pro Fast Retinex a Zero-DCE](../assets/live/webnn.js) používá MLGraphBuilder, TFLite a MIRNet používají LiteRT a ONNX používá ONNX Runtime s možností rozdělení mezi WebNN a WASM. Označení WebNN u přímého grafu potvrzuje úspěch rozhraní. Nepotvrzuje konkrétní čip. U ONNX rozhraní vypisujeme jako požadavek, protože jednotlivé operace mohou běžet na CPU.
 
 Na Windows zkus aktuální Edge nebo Chrome. Na macOS, iOS i Androidu vyzkoušej stejný postup. Pokud WebNN chybí nebo výpočet selže, aplikace znovu zkusí CPU. Pro srovnání můžeš samostatně zvolit WebGPU. Potřebná podpora v pracovním vlákně, ovladače a kodeky se liší podle platformy. [Dokumentace Microsoftu](https://learn.microsoft.com/en-us/windows/ai/directml/webnn-overview) · [WebNN](https://webnn.io/en/learn/get-started/installation)
 
@@ -66,7 +76,7 @@ Vstup a výstup jsou RGB float32 v rozsahu 0 až 1 s tvarem [1,3,256,256]. Obrá
 
 ## Co se děje s vlastní fotkou
 
-1. [app.js](../assets/app.js) otevře vybraný soubor pomocí místní adresy blob, zmenší nebo zvětší delší stranu na 512 a zachová poměr stran. Průhledné oblasti skládá na černou. Nevytváří trvalou kopii. Výstup je náhled s omezeným rozlišením.
+1. [app.js](../assets/app.js) dekóduje místní soubor přes ImageBitmap nebo místní adresu blob. Pro porovnání používá plátno s delší stranou do 512 px. Dlaždice pro plnou fotku čte přímo ze vstupu. Průhledné oblasti skládá na černou.
 2. **Fast Retinex** vypočte v JavaScriptu, přes WebNN nebo ve WGSL stejnou kombinaci kontrastu a sytosti jako matice ve [zdrojovém filtru](SOUBORY.md). Zaokrouhlení nebo správa barev v zařízení mohou způsobit odchylku.
 3. **Zero-DCE** spustí [worker](../assets/zero-worker.js) až na vyžádání. Podle nastavení použije WebNN ve společném workeru, WebAssembly nebo [WebGPU](../assets/live/webgpu.js). Stáhne [Epoch99.pth](https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth) z GitHubu autorů nebo přečte vybraný místní soubor. Kontroluje velikost a [SHA-256](KAMERA.md). Při neshodě se výpočet zastaví. Podmínky použití uvádějí [autoři Zero-DCE](https://github.com/Li-Chongyi/Zero-DCE#license).
 4. Výpočet pracuje v paměti v prohlížeči. Skript neposílá obrázek, jméno souboru ani výstup na server. Při běžném otevření webu vidí GitHub Pages obvyklé síťové údaje požadavku. Při stažení vah je uvidí i poskytovatel modelu. Lze použít místní soubor. Na stránce nejsou analytické skripty.

@@ -1,3 +1,9 @@
+export const labels={wasm:'CPU',webgpu:'WebGPU',webnn:'WebNN'}
+export function backendLabel(requested,actual){
+  if(requested==='wasm'||/GPU|WebNN/.test(actual))return actual
+  return actual+' · záloha CPU místo '+labels[requested]
+}
+
 // One outstanding request. Keep the unmodified tile until success so a
 // failed accelerated frame can be retried on CPU, even during video export.
 export function session(config,signal,report) {
@@ -20,7 +26,7 @@ export function session(config,signal,report) {
       worker.onmessage=({data})=>{
         if(data.type==='note')return report(data.message)
         if(data.type==='verified'){config.file=data.file;return}
-        if(data.error)return end(null,Error(data.error))
+        if(data.error)return end(null,Object.assign(Error(data.error),{retry:data.retry}))
         end(data)
       }
       try{worker.postMessage(msg)}catch(e){end(null,e)}
@@ -30,21 +36,21 @@ export function session(config,signal,report) {
     signal.throwIfAborted()
     try {
       if(!ready){
-        worker=new Worker(onnx?'./assets/rt/astro-worker.js?v=lab4':'./assets/rt/camera-worker.js?v=lab4')
+        worker=new Worker(onnx?'./assets/rt/astro-worker.js?v=lab5':'./assets/rt/camera-worker.js?v=lab4')
         const msg=await ask({type:'init',kind:config.kind,edge:config.edge,file:config.file,
           options:{hash:config.hash,accelerator}})
         backend=msg.backend
         if(config.strict&&accelerator!=='wasm'&&!(accelerator==='webgpu'?/GPU/:/WebNN/).test(backend))
           throw Error('Pouze CPU')
-        if(config.accelerator!=='wasm'&&!/GPU|WebNN/.test(backend))backend+=' · záloha CPU'
+        backend=backendLabel(config.accelerator,backend)
         ready=true
       }
       return await ask({type:'frame',rgba,w,h,edge:config.edge,number:1,tuning:config.frameTuning})
     }catch(e){
       close()
-      if(config.strict||accelerator==='wasm'||signal.aborted)throw e
+      if(config.strict||e.retry===false||accelerator==='wasm'||signal.aborted)throw e
       accelerator='wasm'
-      report('Akcelerace selhala. Opakuji výpočet na CPU…')
+      report(labels[config.accelerator]+' selhalo. Opakuji výpočet na CPU…')
       return process(rgba,w,h)
     }
   }

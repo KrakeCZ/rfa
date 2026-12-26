@@ -47,3 +47,31 @@ await new Promise(r=>setTimeout(r,0))
 stop()
 assert.equal(released,1)
 console.log('Timing, accuracy, CPU fallback, cancellation and late wake lock OK')
+
+// An acceleration error after the first tile retries that same tile on
+// CPU. Later tiles must stay on CPU, without mutating the caller's choice.
+const attempts=[]
+globalThis.Worker=class {
+  postMessage(msg){
+    if(msg.type==='init'){
+      this.device=msg.options.accelerator
+      this.onmessage({data:{backend:this.device==='webgpu'?'WebGPU':'WASM SIMD'}})
+      return
+    }
+    const value=msg.rgba[0]
+    attempts.push([this.device,value])
+    this.onmessage({data:this.device==='webgpu'&&value===2?{error:'device lost'}:{pixels:msg.rgba}})
+  }
+  terminate(){}
+}
+const request={...config,accelerator:'webgpu'}
+const job=session(request,new AbortController().signal,()=>{})
+for(const i of [1,2,3]){
+  const frame=await job.process(new Uint8ClampedArray(64).fill(i),4,4)
+  assert.equal(frame.pixels[0],i)
+}
+assert.deepEqual(attempts,[['webgpu',1],['webgpu',2],['wasm',2],['wasm',3]])
+assert.equal(request.accelerator,'webgpu')
+assert.match(job.backend,/záloha CPU místo WebGPU/)
+job.close()
+console.log('Mid-job fallback, tile order and backend label OK')

@@ -24,6 +24,16 @@ async function setup(file,accelerator,sr) {
   if(sr) {
     if(hash!=='09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4')
       throw Error('Vyber přesný převod Real-ESRGAN x4v3 z odkazu.')
+    // This exact x4v3 conversion reuses the input dim_param names for
+    // output H/W. ORT's NHWC planner then reuses a 128² buffer for 512².
+    // Rename only the two output symbols, retaining protobuf field lengths.
+    // file.arrayBuffer() is private to this worker. No weights are changed.
+    if(gpu||nn){
+      const suffix='\x0a\x08\x12\x06height\x0a\x07\x12\x05width\x42\x02\x10\x0e'
+      const tail=new Uint8Array(bytes,bytes.byteLength-suffix.length)
+      if(String.fromCharCode(...tail)!==suffix)throw Error('Nečekaný popis rozměrů Real-ESRGAN.')
+      tail.set(new TextEncoder().encode(suffix.replace('height','out_h4').replace('width','outw4')))
+    }
     title='Real-ESRGAN ×4'
   }
   if(!title)throw Error('Neznámý otisk ONNX. Použij některý ze šesti uvedených obrazových modelů.')

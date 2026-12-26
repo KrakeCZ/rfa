@@ -1,7 +1,7 @@
-import {benchmark,profile,labels,remember,saved,eta,keepAwake} from './performance.js?v=1'
+import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=2'
 import {layout,render} from './large.js?v=1'
 import {canvas,ctx,tiled} from './tiles.js?v=3'
-import {session} from './session.js?v=2'
+import {session,labels} from './session.js?v=3'
 
 const el=id=>document.getElementById(id)
 const dims=img=>[img.naturalWidth||img.width,img.naturalHeight||img.height]
@@ -26,7 +26,7 @@ function fits(files,signal,status) {
   })
 }
 
-export function tools({select,use,preview}) {
+export function tools({select,use,onPhoto,onDiscard,preview}) {
   let original,sample,input,result,url,controller,step=0
   function report(text,progress,error=false){
     el('labStatus').textContent=text
@@ -70,14 +70,15 @@ export function tools({select,use,preview}) {
   }
   function settings(sr=false){
     const c=select()
-    const choice=el('labBackend').value
+    const choice=el('accelerator').value
     if(sr){
       const scale=Number(el('srScale').value)
       Object.assign(c,{kind:'sr',hash:undefined,w:128,h:128,edge:128,scale,
         file:el('srFile').files[0],title:'Real-ESRGAN ×4'+(scale===4?'':' → ×'+scale),
         tuning:{color:'rgb',strength:c.tuning.strength}})
     }
-    c.accelerator=(choice==='auto'?saved(profile(c)):choice)||c.accelerator
+    c.measured=saved(profile(c))
+    c.accelerator=choice==='auto'?(c.measured||'wasm'):choice
     return c
   }
   function plan(c){
@@ -92,22 +93,36 @@ export function tools({select,use,preview}) {
         (canWrite?'Ověř volné místo. Bez náhledu a řetězení.':'Chybí přímý zápis. Zkus Chrome nebo Edge na počítači, případně menší výstup.')
     }catch(e){return e.message}
   }
-  for(const id of ['labBackend','srScale','toDisk'])el(id).onchange=describe
+  for(const id of ['srScale','toDisk'])el(id).onchange=describe
   function describe(){
     if(!input)return
+    if(!el('delivery').hidden&&el('fileInfo').hidden){
+      el('fileInfo').hidden=false
+      report('')
+    }
     const config=settings()
     el('sourceSize').textContent=(step?'Krok '+step+' · ':'')+dims(input).join(' × ')+' px'
-    el('method').textContent=config.title+' · '+({wasm:'CPU',webgpu:'WebGPU',webnn:'WebNN'})[config.accelerator]+
-      ' · překrývající se dlaždice · '+estimate(config)
+    const best=config.measured
+    const auto=el('accelerator').value==='auto'
+    const target=labels[config.accelerator]
+    const full=el('nativeSize').getAttribute('aria-pressed')==='true'
+    const selection=auto?(best?'Podle měření · '+target:'Bez měření · CPU'):
+      (target==='CPU'?'CPU':target+' se zálohou CPU')
+    el('method').textContent=full?estimate(config):'PNG · rychlý náhled do 512 px'
+    el('videoBackend').textContent=config.title+' · '+target+'.'
     const sr=settings(true)
-    const best=saved(profile(config))
+    el('backendInfo').textContent=selection+(sr.accelerator===config.accelerator?
+      ' · pro náhled, fotku, video i zvětšení.':
+      ' pro náhled, fotku a video. Real-ESRGAN · '+labels[sr.accelerator]+'.')
     el('bestInfo').textContent=config.title+' · '+(best?'uloženo '+labels[best]:'bez uloženého měření')
-    el('forgetSR').hidden=!saved(profile(sr))
+    el('forgetSR').hidden=!sr.measured
     el('srEstimate').textContent=labels[sr.accelerator]+' · '+estimate(sr)
     el('upscale').textContent='Zvětšit '+el('srScale').value+'×'
     el('undoInput').hidden=!step
   }
   function clear(){
+    onDiscard()
+    el('fileInfo').hidden=true
     if(url)URL.revokeObjectURL(url)
     url=result=null
     el('labDownload').removeAttribute('href')
@@ -115,11 +130,14 @@ export function tools({select,use,preview}) {
     el('processed').hidden=el('delivery').hidden=true
     report('')
   }
-  function deliver(blob,ext,img=null){
+  function deliver(blob,ext,img=null,caption=''){
     if(!blob)throw Error('Export se nezdařil. Zkus menší soubor.')
     result=img
     url=URL.createObjectURL(blob)
-    Object.assign(el('labDownload'),{href:url,download:'AiChat-'+Date.now()+'.'+ext,textContent:'Uložit '+ext.toUpperCase()})
+    const size=img?' · '+dims(img).join(' × ')+' px':''
+    Object.assign(el('labDownload'),{href:url,download:'AiChat-'+Date.now()+'.'+ext,textContent:'Uložit '+ext.toUpperCase()+size})
+    el('fileInfo').textContent='Poslední soubor · '+caption
+    el('fileInfo').hidden=true
     el('delivery').hidden=false
     el('continue').hidden=el('processed').hidden=!img
     if(img)el('processed').src=url
@@ -133,7 +151,7 @@ export function tools({select,use,preview}) {
     el('foto').scrollIntoView({block:'start'})
   }
   function busy(on){
-    for(const node of document.querySelectorAll('#labActions,#model,.selector,.intro,#delivery'))node.inert=on
+    for(const node of document.querySelectorAll('#labActions,#model,.selector,.intro,#delivery,#photoControls'))node.inert=on
     el('labJob').hidden=!on
   }
   function cancel(){
@@ -146,12 +164,15 @@ export function tools({select,use,preview}) {
     if(!el('cancel').hidden)el('cancel').click()
     const measuring=task==='bench'||task==='srBench'
     if(!measuring)clear()
-    else el('benchReport').hidden=true
+    else {
+      el('benchReport').hidden=true
+      if(!el('delivery').hidden)el('fileInfo').hidden=false
+    }
     controller=new AbortController()
     const {signal}=controller
     busy(true)
     report('Připravuji výpočet…')
-    el('labJob').scrollIntoView({block:'nearest'})
+    el('labJob').scrollIntoView({block:'center'})
     const release=el('awake').checked?keepAwake(signal,t=>el('wakeState').textContent=t):()=>{}
     let start,base
     const status=(text,p)=>{
@@ -175,7 +196,7 @@ export function tools({select,use,preview}) {
         sample=false
         step=0
         use(img,false)
-        deliver(new Blob([data.fits],{type:'application/fits'}),'fits')
+        deliver(new Blob([data.fits],{type:'application/fits'}),'fits',null,'FITS · '+files.length+' expozic')
         status('Hotovo · počet expozic '+files.length+'. Náhled je nahoře připravený pro další model.')
         return
       }
@@ -193,7 +214,7 @@ export function tools({select,use,preview}) {
           throw Error('Chybí spolehlivý výsledek. Zkontroluj měření.')
         }
         const stored=remember(profile(c),record.winner)
-        el('labBackend').value=stored?'auto':record.winner
+        el('accelerator').value=stored?'auto':record.winner
         describe()
         status('Vybráno · '+labels[record.winner]+(stored?' · automaticky pro tento model':' · pouze pro tuto relaci'),1)
         return
@@ -207,7 +228,7 @@ export function tools({select,use,preview}) {
         const data=await video(el('clip').files[0],c,engine.process,signal,(n,p)=>
           status(c.title+' · snímek '+n+' · '+Math.floor(100*p)+' % · '+engine.backend,p))
         signal.throwIfAborted()
-        deliver(data.blob,data.ext)
+        deliver(data.blob,data.ext,null,c.title+' · '+engine.backend)
         status('Hotovo · '+data.info+' · '+c.title+' · '+engine.backend)
       } else {
         const l=plan(c)
@@ -232,8 +253,10 @@ export function tools({select,use,preview}) {
         status('Ukládám PNG…')
         const blob=await new Promise(resolve=>img.toBlob(resolve,'image/png'))
         signal.throwIfAborted()
-        deliver(blob,'png',img)
-        status('Hotovo · '+dims(img).join(' × ')+' px · '+c.title+' · '+engine.backend)
+        deliver(blob,'png',img,c.title+' · '+engine.backend)
+        const summary='Hotovo · '+dims(img).join(' × ')+' px · '+c.title+' · '+engine.backend
+        status(summary,1)
+        if(task==='photo')onPhoto(img,summary)
       }
     }catch(e){
       if(!signal.aborted&&e.name==='AbortError')report('Ukládání zrušeno.')
@@ -242,7 +265,11 @@ export function tools({select,use,preview}) {
       release()
       engine?.close()
       if(stream)await stream.abort().catch(()=>{})
-      if(!signal.aborted){controller=null;busy(false)}
+      if(!signal.aborted){
+        controller=null
+        busy(false)
+        if(!measuring&&!el('delivery').hidden)el('delivery').scrollIntoView({block:'nearest'})
+      }
     }
   }
   el('findBest').onclick=()=>run('bench')
@@ -275,7 +302,7 @@ export function tools({select,use,preview}) {
     el(button).onclick=()=>run(task)
   }
   window.addEventListener('pagehide',cancel)
-  return {describe,reset(img,demo){
+  return {describe,settings,get busy(){return !!controller},reset(img,demo){
     cancel()
     clear()
     original?.close?.()
