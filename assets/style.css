@@ -283,7 +283,7 @@ textarea{width:100%;display:block;margin:10px 0}
 
 /* Shared backend and photo output size */
 #photoControls{margin-top:14px}
-#backendBox{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:14px;font-size:14px;font-weight:650}
+#backendBox,#exportBox{display:grid;grid-template-columns:5em minmax(0,1fr);align-items:center;gap:14px;font-size:14px;font-weight:650}
 #accelerator{margin:0;font-weight:550;padding-inline:12px}
 #photoQuality{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:12px}
 #photoQuality button{padding:9px 3px;border-radius:9px;border:1px solid var(--line);font-size:14px;line-height:1.35;color:var(--muted)}

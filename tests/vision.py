@@ -58,6 +58,12 @@ def vision(browser, url, video=False):
     expect(p.locator('#backendInfo')).to_contain_text('Náhled · CPU')
     for target in ['#srEstimate','#videoBackend']:
         expect(p.locator(target)).to_contain_text('WebGPU')
+    p.click('#more > summary')
+    p.select_option('#srBackend','wasm')
+    expect(p.locator('#srEstimate')).to_contain_text('CPU')
+    expect(p.locator('#videoBackend')).to_contain_text('WebGPU')
+    p.select_option('#srBackend','')
+    p.click('#more > summary')
     p.select_option('#labBackend', '')
     expect(p.locator('#videoBackend')).to_contain_text('CPU')
     p.select_option('#accelerator', 'auto')
@@ -99,9 +105,10 @@ def vision(browser, url, video=False):
         v.getUint32(56,true)===384 && v.byteLength===288+2*384*384*3}""")
     with TemporaryDirectory() as d:
         clip = Path(d)/'tone.webm'
-        subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size=128x96:rate=10',
+        subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size=256x192:rate=10',
                         '-f','lavfi','-i','sine=frequency=440','-t','1','-c:v','libvpx','-c:a','libopus',str(clip)],check=True)
         p.click('#movie summary')
+        p.select_option('#videoSize','128')
         p.set_input_files('#clip', str(clip))
         p.click('#convert')
         expect(p.locator('#labStatus')).to_contain_text('se zvukem',timeout=30000)
@@ -113,5 +120,8 @@ def vision(browser, url, video=False):
         frames = subprocess.check_output(['ffprobe','-v','error','-count_frames','-select_streams','v:0',
             '-show_entries','stream=nb_read_frames','-of','csv=p=0',output])
         assert int(frames)==10
+        dims = subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0',
+            '-show_entries','stream=width,height','-of','csv=p=0',output])
+        assert dims.strip()==b'128,96', dims
     p.close()
     print('BigTIFF writer and WebM with 10 frames and audio OK',flush=True)

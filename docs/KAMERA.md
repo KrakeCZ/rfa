@@ -72,6 +72,8 @@ Rozsahy expozice se zjišťují po spuštění videa. Při neúspěšné změně
 
 ## Obraz a výkon
 
+Pod filtrem je jedna roleta rozlišení pro Zero-DCE a MIRNet DR. Vlastní TFLite používá rozměr uložený v souboru a Fast Retinex přímo rozměr náhledu. Všechny režimy nabízejí volbu výpočtu a velikosti náhledu nad knihovnou. Backend se ukládá pro každý model zvlášť, velikost náhledu je společná pro kameru. Zoom, ISO a čas expozice se zjišťují až po spuštění kamery podle možností objektivu a prohlížeče.
+
 | Volba | Chování |
 | --- | --- |
 | RGB | Všechny barevné kanály jdou do výpočtu. Doporučený začátek pro porovnání s tréninkem. |
@@ -109,11 +111,11 @@ Posuvníky fungují během živého náhledu od dalšího vstupu. Zmrazená dvoj
 
 ### Jak ověřit WebNN
 
-V **Obraz a výkon → Výpočet** zvol WebNN, vyber pevnou velikost a proveď zkoušku na kresbě. V protokolu porovnej požadovaný a skutečný způsob výpočtu. U MIRNetu může LiteRT využít jen částečnou akceleraci. Při chybě se zkusí CPU. [Podporované grafy a limity](WEB.md#webnn-a-výběr-zařízení)
+V **Úprava obrazu → Výpočet** zvol WebNN, vyber pevnou velikost a proveď zkoušku na kresbě. V protokolu porovnej požadovaný a skutečný způsob výpočtu. U MIRNetu může LiteRT využít jen částečnou akceleraci. Při chybě se zkusí CPU. [Podporované grafy a limity](WEB.md#webnn-a-výběr-zařízení)
 
 ### Jak ověřit WebGPU
 
-V **Obraz a výkon → Výpočet** zvol **Vyzkoušet WebGPU**. U živé kamery se při změně výpočet i kamera znovu spustí. Samotná dostupnost rozhraní v diagnostice nestačí. Sleduj označení při zpracování a v uloženém JSON. `requestedBackend` vyjadřuje volbu, `engine` použitý výpočet. Volba `wasm` označuje výchozí větev CPU, která u Fast Retinexu používá JavaScript.
+V **Úprava obrazu → Výpočet** zvol **Vyzkoušet WebGPU**. U živé kamery se při změně výpočet i kamera znovu spustí. Samotná dostupnost rozhraní v diagnostice nestačí. Sleduj označení při zpracování a v uloženém JSON. `requestedBackend` vyjadřuje volbu, `engine` použitý výpočet. Volba `wasm` označuje výchozí větev CPU, která u Fast Retinexu používá JavaScript.
 
 | Režim | Cesta přes WebGPU | Záloha |
 | --- | --- | --- |

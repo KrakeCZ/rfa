@@ -24,6 +24,30 @@ def storage(browser, url, graph, offline):
     def action(label):
         p.locator('#library').get_by_role('button', name=label, exact=True).click()
 
+    # Exercise the model-dependent panels, including controls created by JavaScript.
+    for path,modes in [('', ['zero','mirnet','custom','astro','fast']),
+                       ('kamera/', ['zero','mir','custom','fast'])]:
+        p = page(path)
+        if path:
+            p.locator('#normalization').evaluate('d=>d.open=true')
+        else:
+            p.click('#studio summary')
+        for mode in modes:
+            p.click('#'+mode)
+            for name in ['strength','brightness','ev','gain','gamma','color','contrast','accelerator']:
+                expect(p.locator('#'+name)).to_be_visible()
+            dynamic = mode in ['mir','mirnet'] or (path and mode=='zero')
+            assert p.is_visible('#quality') == bool(dynamic)
+            assert p.is_visible('#manualNorm') == (mode in ['mir','mirnet','custom'])
+            if path:
+                expect(p.locator('#previewSize')).to_be_visible()
+            if mode=='custom':
+                p.set_input_files('#file' if path else '#localModel',
+                                  dict(name='fixture.tflite',mimeType='application/octet-stream',buffer=graph))
+                expect(p.locator('#spec' if path else '#chosen')).to_contain_text('96')
+                for name in ['inRange','outRange','order']:
+                    expect(p.locator('#'+name)).to_be_visible()
+        p.close()
     # Protect the complete list and the link from the visible controls to the export.
     sizes = [32,48,64,96,128,160,192,256,320,384,400]
     for path,button,default,side in [('', '#mirnet',128,192), ('kamera/','#mir',64,48)]:
@@ -31,8 +55,11 @@ def storage(browser, url, graph, offline):
         p.click(button)
         expect(p.locator('#quality')).to_have_value(str(default))
         assert p.locator('#quality option').evaluate_all('(xs)=>xs.map(o=>Number(o.value))') == sizes
-        expect(p.locator('.resolutionGrid button')).to_have_count(len(sizes))
-        p.locator('.resolutionGrid').get_by_text(str(side),exact=True).click()
+        box = '#qualityBox' if path else '#mirSize'
+        expect(p.locator(box+' select')).to_have_count(1)
+        expect(p.locator(box+' button')).to_have_count(0)
+        expect(p.locator('#quality')).to_be_visible()
+        p.select_option('#quality',str(side))
         expect(p.locator('#quality')).to_have_value(str(side))
         assert p.evaluate('document.body.scrollWidth <= innerWidth')
         if not path:
@@ -43,12 +70,45 @@ def storage(browser, url, graph, offline):
         p.click(button)
         expect(p.locator('#quality')).to_have_value(str(side))
         p.select_option('#quality','400')
-        expect(p.locator('.resolutionGrid [aria-pressed=true]')).to_have_text('400')
+        expect(p.locator('#quality')).to_have_value('400')
         p.click('#custom')
-        expect(p.locator('.resolutionGrid')).to_be_hidden()
+        expect(p.locator('#quality')).to_be_hidden()
+        if path:
+            p.click('#zero')
+            assert p.locator('#quality option').evaluate_all('(xs)=>xs.map(o=>Number(o.value))') == [0,64,128,192,256,512]
+            p.select_option('#quality','128')
+            p.select_option('#previewSize','480')
+            p.select_option('#accelerator','webnn')
+        else:
+            p.select_option('#labBackend','webgpu')
+            p.click('#movie summary')
+            p.select_option('#videoSize','256')
+            p.click('#more > summary')
+            p.select_option('#srScale','mp')
+            p.fill('#srMP','1.25')
+            p.locator('#srMP').blur()
         p.close()
+    p = page('kamera/')
+    p.click('#zero')
+    expect(p.locator('#quality')).to_have_value('128')
+    expect(p.locator('#previewSize')).to_have_value('480')
+    expect(p.locator('#accelerator')).to_have_value('webnn')
+    p.click('#mir')
+    expect(p.locator('#accelerator')).to_have_value('wasm')
+    expect(p.locator('#quality')).to_have_value('400')
+    p.close()
     p = page()
+    expect(p.locator('#labBackend')).to_have_value('webgpu')
+    expect(p.locator('#videoSize')).to_have_value('256')
+    expect(p.locator('#srScale')).to_have_value('mp')
+    expect(p.locator('#srMP')).to_have_value('1.25')
+    p.click('#mirnet')
+    expect(p.locator('#labBackend')).to_have_value('')
+    p.click('#custom')
+    expect(p.locator('#labBackend')).to_have_value('webgpu')
+    p.select_option('#labBackend','')
     choose('sqrt.tflite', graph)
+    p.select_option('#labBackend','webnn')
     action('Uložit model')
     expect(p.locator('#library small')).to_contain_text('Uloženo')
     p.click('#studio summary')
@@ -64,6 +124,7 @@ def storage(browser, url, graph, offline):
     # Different graph name inside the FlatBuffer, identical filename on disk.
     choose('duplicate.tflite', graph.replace(b'main', b'test'))
     expect(p.locator('#gamma')).to_have_value('1')
+    expect(p.locator('#labBackend')).to_have_value('')
     expect(p.locator('#manualNorm')).not_to_be_checked()
     p.close()
     p = page('kamera/')
@@ -75,6 +136,7 @@ def storage(browser, url, graph, offline):
     p = page()
     action('Načíst')
     expect(p.locator('#library small')).to_contain_text('Načteno')
+    expect(p.locator('#labBackend')).to_have_value('webnn')
     expect(p.locator('#gamma')).to_have_value('3')
     expect(p.locator('#brightness')).to_have_value('1')
     expect(p.locator('#manualNorm')).to_be_checked()

@@ -26,7 +26,7 @@ Přenosnou kopii webu vygeneruješ příkazem `python scripts/build.py --offline
 
 1. Vyber režim a případně model. Pro první pokus bez vah zvol Fast Retinex. U Zero-DCE se bez místního souboru stáhnou váhy od autora. Vlastní fotografii nepotřebuješ.
 2. V části **Výkon a diagnostika** zvol **Najít nejlepší výkon**. Pro Real-ESRGAN zvol po výběru ONNX **Změřit výkon zvětšení**. Nech kartu viditelnou.
-3. Jediná volba **Výpočet** pod modely řídí náhled, fotografii, uložené video a zvětšení. **Automaticky** použije vítěze pro aktuální model. Pro zvětšení použije vlastní měření Real-ESRGAN. Bez záznamu se použije CPU. Ruční výběr má přednost. Kamera má vlastní nastavení a měření.
+3. **Výpočet** řídí náhled a výchozí způsob exportu. **Export** můžeš nastavit zvlášť pro celou fotografii a video. Real-ESRGAN přebírá volbu exportu, dokud v jeho sekci nezvolíš vlastní backend. **Automaticky** použije vítěze pro aktuální model. Pro zvětšení použije vlastní měření Real-ESRGAN. Bez záznamu se použije CPU. Ruční výběr má přednost. Kamera má vlastní nastavení a měření.
 4. Výsledek lze stáhnout jako JSON. Před sdílením jej zkontroluj. Obsahuje nastavení testu, časy, rozměry, údaje o dostupných rozhraních a u vlastního modelu jeho otisk. Neobsahuje fotografii, cestu k souboru ani váhy.
 5. Pro porovnání dvou zařízení opakuj test třikrát se stejnou verzí modelu, prohlížečem a nastavením. Uveď napájení a teplotní podmínky. Po změně ovladačů změř výkon znovu.
 

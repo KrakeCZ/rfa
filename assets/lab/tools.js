@@ -5,6 +5,7 @@ import {layout,render} from './large.js?v=2'
 import {canvas,ctx,tiled} from './tiles.js?v=4'
 import {session,labels} from './session.js?v=5'
 
+import {preference} from '../live/preferences.js?v=1'
 const el=id=>document.getElementById(id)
 const dims=img=>[img.naturalWidth||img.width,img.naturalHeight||img.height]
 function fits(files,signal,status) {
@@ -28,7 +29,7 @@ function fits(files,signal,status) {
   })
 }
 
-export function tools({select,use,onPhoto,onDiscard,onZero,preview}) {
+export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend}) {
   let original,sample,input,result,url,controller,step=0
   function report(text,progress,error=false){
     el('labStatus').textContent=text
@@ -37,7 +38,8 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview}) {
     else el('labMeter').value=progress
   }
   const canWrite=typeof window.showSaveFilePicker==='function'
-  el('diskOption').hidden=!canWrite
+  el('toDisk').disabled=!canWrite
+  el('diskHint').hidden=canWrite
   const device={webgpu:!!navigator.gpu,webnn:!!navigator.ml,video:!!(window.VideoEncoder&&window.VideoDecoder),
     wake:!!navigator.wakeLock,disk:canWrite,threads:navigator.hardwareConcurrency}
   el('deviceInfo').textContent='Dostupná rozhraní · '+['WebGPU','WebNN','WebCodecs','Wake Lock','zápis na disk']
@@ -45,6 +47,8 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview}) {
     '. PNG do 64 Mpx, větší výstup do BigTIFF. Skutečný limit závisí na paměti.'
   el('awake').checked=device.wake
   el('awake').disabled=!device.wake
+  const saveSR=preference(el('srBackend'),'lab:srBackend')
+  for(const id of ['awake','videoSize','srScale','srMP'])preference(el(id),'lab:'+id)
   let benchUrl
   function results(c,record){
     el('benchTitle').textContent=c.title+' · '+c.w+' × '+c.h+' px'
@@ -90,9 +94,14 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview}) {
   el('upscale').onclick=()=>run('sr')
   el('srTone').addEventListener('adjust',()=>describe())
   el('labBackend').onchange=describe
+  el('videoSize').onchange=el('srBackend').onchange=describe
+  function videoBounds(c){
+    const limit=Number(el('videoSize').value)
+    return {w:Math.min(c.w,limit),h:Math.min(c.h,limit)}
+  }
   function settings(sr=false,exporting=false){
     const c=select()
-    const choice=((exporting||sr)&&el('labBackend').value)||el('accelerator').value
+    const choice=(sr&&el('srBackend').value)||((exporting||sr)&&el('labBackend').value)||el('accelerator').value
     if(sr){
       const value=el('srScale').value
       const target=value==='fit'?'fit':value==='mp'?el('srMP').valueAsNumber:undefined
@@ -123,7 +132,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview}) {
     describe()
   }
   el('srMP').oninput=describe
-  el('fitPng').onclick=()=>{el('srScale').value='fit';el('srScale').onchange()}
+  el('fitPng').onclick=()=>{el('srScale').value='fit';el('srScale').dispatchEvent(new Event('change'))}
   el('toDisk').onchange=describe
   function describe(){
     if(!input)return
@@ -140,11 +149,12 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview}) {
     const selection=auto?(best?'Podle měření · '+target:'Bez měření · CPU'):
       (target==='CPU'?'CPU':target+' se zálohou CPU')
     el('method').textContent=full?estimate(config):'PNG · rychlý náhled do 512 px'
-    el('videoBackend').textContent=config.title+' · '+target+' · nejvýše '+Math.min(config.w,512)+' × '+Math.min(config.h,512)+' px.'
+    const video=videoBounds(config)
+    el('videoBackend').textContent=config.title+' · '+target+' · nejvýše '+video.w+' × '+video.h+' px.'
     const sr=settings(true)
     el('backendInfo').textContent=el('labBackend').value?
       'Náhled · '+labels[settings().accelerator]+' · fotka a video · '+target+
-      ' · Real-ESRGAN · '+labels[sr.accelerator]+' (Výkon a diagnostika).':selection+(sr.accelerator===config.accelerator?
+      ' · Real-ESRGAN · '+labels[sr.accelerator]+' (Export).':selection+(sr.accelerator===config.accelerator?
       ' · pro náhled, fotku, video i zvětšení.':
       ' pro náhled, fotku a video. Real-ESRGAN · '+labels[sr.accelerator]+'.')
     el('bestInfo').textContent=config.title+' · '+(best?'uloženo '+labels[best]:'bez uloženého měření')
@@ -252,7 +262,13 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview}) {
           throw Error('Chybí spolehlivý výsledek. Zkontroluj měření.')
         }
         const stored=remember(profile(c),record.winner)
-        el('accelerator').value=stored?'auto':record.winner
+        if(task==='srBench'){
+          el('srBackend').value=stored?'auto':record.winner
+          saveSR()
+        }else{
+          el('accelerator').value=stored?'auto':record.winner
+          saveBackend()
+        }
         describe()
         status('Vybráno · '+labels[record.winner]+(stored?' · automaticky pro tento model':' · pouze pro tuto relaci'),1)
         return
@@ -261,8 +277,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview}) {
       if(task==='video'){
         const {video}=await import('./video.js?v=2')
         signal.throwIfAborted()
-        c.w=Math.min(c.w,512)
-        c.h=Math.min(c.h,512)
+        Object.assign(c,videoBounds(c))
         const data=await video(el('clip').files[0],c,engine.process,signal,(n,p)=>
           status(c.title+' · snímek '+n+' · '+Math.floor(100*p)+' % · '+engine.backend,p))
         signal.throwIfAborted()

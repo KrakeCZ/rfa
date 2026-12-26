@@ -3,7 +3,8 @@ import {backendLabel} from './lab/session.js?v=5'
 import {setupTuning,tuning,tone} from './live/controls.js?v=lab6'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
 import {readCustom} from './live/custom.js?v=studio1'
-import {resolution} from './live/resolution.js?v=1'
+import {modelBackends} from './live/preferences.js?v=1'
+import {resolution} from './live/resolution.js?v=2'
 import {readWeights,MIR} from './live/models.js?v=mir2'
 const $=q=>document.querySelector(q)
 const $$=q=>[...document.querySelectorAll(q)]
@@ -27,8 +28,10 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=8'
+import {tools} from './lab/tools.js?v=9'
+const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
+  saveBackend:backends.save,
   select(){
     const settings=tuning(mode)
     if(mode==='custom')settings.ranges={inRange:$('#inRange').value,outRange:$('#outRange').value,order:$('#order').value}
@@ -154,7 +157,9 @@ for(const [id,full] of [['nativeSize',true],['quickSize',false]]){
 $('#accelerator').onchange=()=>show(mode)
 function show(next,sample=false) {
   mode=next
-  profiles.select(mode,mode==='custom'?spec?.hash:astroHashes.get(files[mode]),mode==='custom'?spec:null)
+  const modelHash=mode==='custom'?spec?.hash:astroHashes.get(files[mode])
+  backends.select(mode,modelHash)
+  profiles.select(mode,modelHash,mode==='custom'?spec:null)
   refresh()
   lab.describe()
   clear()

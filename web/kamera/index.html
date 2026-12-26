@@ -109,7 +109,14 @@
    <div id="qualityBox">
     <label for="quality">Rozlišení výpočtu</label>
     <select id="quality"></select>
-    <small id="mirHelp" hidden>Velikost vstupu MIRNet DR. Rozměry náhledu nastavíš zvlášť v části Obraz a výkon.</small>
+    <small id="mirHelp" hidden>Velikost vstupu MIRNet DR. Rozměry náhledu se nastavují zvlášť.</small>
+   </div>
+   <p id="shapeInfo"></p>
+   <div id="liveCompute">
+     <label id="backendBox">Výpočet<select id="accelerator"><option value="wasm">CPU · výchozí</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option><option value="webnn">WebNN · experiment · záloha CPU</option></select></label>
+     <p id="backendStatus" role="status"></p>
+     <label for="previewSize">Delší strana náhledu</label>
+     <select id="previewSize"><option value="0">Auto · podle modelu</option><option value="640">640 px · detail</option><option value="480">480 px · vyváženě</option><option value="360">360 px · úsporně</option></select>
    </div>
    <div id="fileBox">
     <h3>Model v zařízení</h3>
@@ -132,7 +139,7 @@
        <dt>Výstup</dt><dd id="outputSpec"></dd>
       </dl>
       <p id="heavy" hidden>Větší model může počítat snímek i desítky sekund. Začni kresbou. Pro rychlejší náhled známých modelů zkus předvolbu Zero-DCE nebo MIRNet.</p>
-      <details>
+      <details open>
        <summary>Barvy a rozsah hodnot</summary>
        <p>Řiď se nastavením při trénování. U float32 začínáme na 0 až 1. U osmibitových modelů je výchozí rozsah odhad.</p>
        <div class="ranges">
@@ -154,7 +161,7 @@
    </div>
    <div id="studio">
     <details id="imagePanel" open>
-     <summary>Obraz a výkon</summary>
+     <summary>Obraz · barvy, jas, expozice, kontrast a gama</summary>
      <label for="color">Zpracování barev</label>
      <select id="color">
       <option value="rgb">RGB · všechny kanály</option>
@@ -168,13 +175,6 @@
      <small id="profileState"></small><button id="restore">Obnovit nastavení obrazu</button>
      <label class="toggle">Automatický kontrast<input type="checkbox" role="switch" id="contrast"></label>
      <p>Zvýrazní rozdíly v jasu. V šeru může zvýraznit i šum.</p>
-     <label id="backendBox">Výpočet<select id="accelerator"><option value="wasm">CPU · výchozí</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option><option value="webnn">WebNN · experiment · záloha CPU</option></select></label>
-     <p>WebNN žádá přednostně NPU. Zařízení vybírá prohlížeč. Při chybě se zkusí CPU.</p>
-     <p>WebGPU může zrychlit model i filtr. Skutečný způsob výpočtu uvidíš po spuštění. Pro srovnání vyber pevné rozlišení a stejnou kresbu.</p>
-     <p id="backendStatus" role="status"></p>
-     <label for="previewSize">Delší strana náhledu</label>
-     <select id="previewSize"><option value="0">Auto · podle modelu</option><option value="640">640 px · detail</option><option value="480">480 px · vyváženě</option><option value="360">360 px · úsporně</option></select>
-     <p>Auto použije až 640 px, u většího vlastního vstupu až jeho delší stranu. Rozlišení sítě se volí zvlášť.</p>
     </details>
     <details id="normalization">
      <summary>Normalizace modelu</summary>
@@ -199,6 +199,9 @@
     </details>
     <details id="compat">
      <summary>Co umí tento prohlížeč?</summary>
+     <p>WebNN žádá přednostně NPU. Zařízení vybírá prohlížeč. Při chybě se zkusí CPU.</p>
+     <p>WebGPU může zrychlit model i filtr. Skutečný způsob výpočtu uvidíš po spuštění. Pro srovnání vyber pevné rozlišení a stejnou kresbu.</p>
+     <p>Auto použije až 640 px, u většího vlastního vstupu až jeho delší stranu. Rozlišení sítě se volí zvlášť.</p>
      <dl id="features"></dl>
      <p>Po spuštění doplníme možnosti zvolené kamery. Dostupnost WebGPU se potvrdí až při výpočtu.</p>
      <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KOMPATIBILITA.md">Přehled testů a návod ↗</a>

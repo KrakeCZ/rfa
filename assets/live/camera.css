@@ -232,7 +232,7 @@ footer.wrap{padding:8px 0 32px;flex-wrap:wrap;font-size:14px;gap:12px}
 #zeroSource p{margin:6px 0}
 #previewSize,#accelerator,#color{font-size:15px}
 #settings .hfLink{font-size:14px}
-#studio #backendStatus{color:var(--blue)}
+#liveCompute #backendStatus{color:var(--blue)}
 #metrics{font-size:14px}
 @media(min-width:981px) and (min-height:780px){#lab:not(.expanded){position:sticky;top:10px;max-height:calc(100dvh - 20px);overflow:auto;scrollbar-width:thin}}
 
@@ -277,3 +277,8 @@ footer.wrap{padding:8px 0 32px;flex-wrap:wrap;font-size:14px;gap:12px}
  #lab.expanded #light{display:none}
  #lab.expanded #direct{width:100%}
 }
+#liveCompute{margin:12px 0 20px}
+#liveCompute label{display:block;font-weight:650;font-size:16px}
+#liveCompute select{display:block;width:100%;margin:6px 0 12px;min-width:0}
+#shapeInfo,#liveCompute #backendStatus{font-size:14px;color:var(--soft)}
+#shapeInfo:empty,#liveCompute #backendStatus:empty{display:none}

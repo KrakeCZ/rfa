@@ -73,6 +73,12 @@
      <option value="webgpu">WebGPU</option><option value="webnn">WebNN · experiment</option>
     </select>
    </div>
+   <div id="exportBox"><label for="labBackend">Export</label>
+     <select id="labBackend">
+       <option value="">Podle hlavní volby</option><option value="auto">Automaticky podle modelu</option>
+       <option value="wasm">CPU</option><option value="webgpu">WebGPU</option><option value="webnn">WebNN · experiment</option>
+     </select>
+   </div>
    <div id="mirSize" hidden>
     <label for="quality">MIRNet DR · velikost dlaždice</label>
     <select id="quality"></select>
@@ -101,7 +107,7 @@
    <small id="astroHint" hidden>Experiment pro fotografie. Vyber jeden ze <a href="#modely">šesti modelů Cosmic Clarity</a>. Vstup i výstup mají 256 × 256 px. Výpočet na CPU může chvíli trvat.</small>
    <small id="photoLimit" hidden>Model může detaily přidat i potlačit. RTG a PET/CT patří k posouzení odborníkovi s původními daty.</small>
    <details class="library" id="library"></details>
-   <details id="studio"><summary>Upravit obraz a model <svg><use href="#plus"/></svg></summary>
+   <details id="studio"><summary>Obraz a model · barvy, jas, expozice, kontrast a gama <svg><use href="#plus"/></svg></summary>
      <label for="color">Zpracování barev</label>
      <select id="color">
       <option value="rgb">RGB · všechny kanály</option>
@@ -146,12 +152,6 @@
      <details id="performanceBox">
        <summary>Výkon a diagnostika <svg><use href="#plus"/></svg></summary>
        <p>Automatická volba používá měření pro daný model, jinak CPU. Při chybě akcelerace přebírá výpočet CPU. WebNN nezaručuje použití NPU.</p>
-       <label>Výpočet pro celou fotku, video a Real-ESRGAN
-         <select id="labBackend">
-           <option value="">Podle hlavní volby</option><option value="auto">Automaticky podle modelu</option>
-           <option value="wasm">CPU</option><option value="webgpu">WebGPU</option><option value="webnn">WebNN · experiment</option>
-         </select>
-       </label>
        <p id="deviceInfo"></p>
        <p>Test vybraného modelu na umělém obrazci. Po zahřátí změříme pět průchodů včetně přenosu dat. U Zero-DCE se bez místního souboru stáhnou váhy od autora. Výběr se uloží na 30 dní v tomto prohlížeči.</p>
        <div class="labbuttons"><button id="findBest">Najít nejlepší výkon</button><button id="forgetBest">Zapomenout volbu</button></div>
@@ -165,12 +165,20 @@
      </details>
      <label><input id="awake" type="checkbox" checked> Při výpočtu neuspávat displej</label><br>
      <label id="diskOption"><input type="checkbox" id="toDisk"> Ukládat fotky rovnou jako BigTIFF</label>
+     <small id="diskHint" hidden>Prohlížeč nenabízí přímý zápis souboru. Pro BigTIFF zkus Chrome nebo Edge na počítači.</small>
      <div class="labbuttons">
        <button id="chain" hidden>Použít náhled jako vstup</button>
        <button id="undoInput" hidden>Vrátit originál</button>
      </div>
      <details id="more"><summary>Real-ESRGAN · 2× až 32× <svg><use href="#plus"/></svg></summary>
        <p>Vyber <a href="https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/488e5dda07333179f229a6205d92135eea4c25e9/realesr-general-x4v3.onnx?download=true" rel="noopener noreferrer" target="_blank">x4v3.onnx · 4,9 MB ↗</a>. <a href="https://huggingface.co/Heliosoph/realesrgan-onnx">Převod Heliosoph</a> z <a href="https://github.com/xinntao/Real-ESRGAN">Real-ESRGAN</a>. Má vlastní nastavení obrazu v RGB. Model počítá 4×. Ostatní velikosti vzniknou přepočtem. Model může domyslet detaily.</p>
+       <label>Výpočet pro Real-ESRGAN
+         <select id="srBackend">
+           <option value="">Podle exportu</option><option value="auto">Automaticky podle měření</option>
+           <option value="wasm">CPU</option><option value="webgpu">WebGPU</option><option value="webnn">WebNN · experiment</option>
+         </select>
+       </label>
+       <small>Vstup sítě 128 × 128 px, výstup 512 × 512 px.</small>
        <label>Výsledné zvětšení<select id="srScale"><option value="2">2×</option><option value="3">3×</option><option value="4" selected>4× · původní model</option><option value="5">5×</option><option value="6">6×</option><option value="7">7×</option><option value="8">8×</option><option value="16">16×</option><option value="24">24×</option><option value="32">32×</option><option value="mp">Podle Mpx · PNG</option><option value="fit">Maximum pro PNG</option></select></label>
        <label id="mpBox" hidden>Cíl v Mpx · nejvýše 64<input id="srMP" type="number" step="any" min="0.001" max="64" inputmode="decimal" value="16"></label>
        <div class="labbuttons"><button id="fitPng">Využít maximum PNG</button></div>
@@ -182,7 +190,9 @@
        <details class="library" id="srLibrary"></details>
      </details>
      <details id="movie"><summary>Video se zvukem <svg><use href="#plus"/></svg></summary>
-       <p>Zvol model nahoře. <span id="videoBackend"></span> Video se zpracuje po snímcích do velikosti vstupu modelu, nejvýš 512 px. Zachová se hlavní zvuková stopa, podle kodeku se může převést. Limit 5 minut a 256 MiB. Začni krátkým klipem a nech stránku otevřenou.</p>
+       <p><a href="#foto">Model a rozlišení</a> · <a href="#studio">Nastavení obrazu</a></p>
+       <label>Delší strana videa<select id="videoSize"><option value="512">Podle modelu · nejvýše 512 px</option><option value="480">480 px</option><option value="360">360 px</option><option value="256">256 px</option><option value="128">128 px</option></select></label>
+       <p><span id="videoBackend"></span> Menší zdroj se nezvětšuje. Zachová se hlavní zvuková stopa, podle kodeku se může převést. Limit 5 minut a 256 MiB. Začni krátkým klipem a nech stránku otevřenou.</p>
        <div class="labbuttons"><label class="pick">Vybrat video<input id="clip" type="file" accept="video/*,.webm,.mov,.mp4"></label><button id="convert" disabled>Zpracovat video</button></div><small id="clipName"></small>
      </details>
      <details id="offline"><summary>Offline balíček · V1 <svg><use href="#plus"/></svg></summary>

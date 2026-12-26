@@ -67,8 +67,9 @@ $('#report').onclick=()=>{
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
   download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
 }
-import {resolution,mirSizes} from './resolution.js?v=1'
-const mirResolution=resolution(select,'camera',64)
+import {preference,modelBackends} from './preferences.js?v=1'
+import {resolution,mirSizes} from './resolution.js?v=2'
+const mirResolution=resolution(select,'camera',64,()=>mode==='mir')
 const config={
   zero:{name:'Zero-DCE',url:ZERO_URL,model:'Zero-DCE · Epoch99.pth · 320 kB',
     desc:'Síť odhadne úpravu jasu na menším obrazu. Vypočtené křivky použije na stejný snímek ve vyšším rozlišení.',
@@ -83,7 +84,14 @@ const config={
     info:'Používej jen vlastní nebo důvěryhodné soubory. Původ vlastního modelu web neověřuje.'},
   fast:{name:'Fast Retinex',sizes:[],desc:'Používá barevnou matici z AiChatu. Nevyžaduje žádný model. Zvýší kontrast a sytost, nejtmavší odstíny ale můžou zmizet.'}
 }
-const choices={zero:0,mir:mirResolution.value,fast:640}
+const choices={zero:0,mir:mirResolution,fast:640}
+const backends=modelBackends('camera',$('#accelerator'))
+const savePreview=preference($('#previewSize'),'camera:preview')
+const zeroKey='rfa:choice:1:camera:zero'
+try{
+  const side=Number(localStorage.getItem(zeroKey))
+  if(config.zero.sizes.some(([n])=>n===side))choices.zero=side
+}catch{}
 const buffer=document.createElement('canvas'), small=document.createElement('canvas')
 const context=canvas=>canvas.getContext('2d',{alpha:false,willReadFrequently:true})
 const safeStop=s=>s?.getTracks().forEach(t=>t.stop())
@@ -148,6 +156,7 @@ $('#strengthSlot').addEventListener('adjust',showPreset)
 $('#toneSlot').addEventListener('adjust',showPreset)
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
 function profile(){
+  backends.select(mode,mode==='custom'?customSpec?.hash:null)
   const preset=mode==='zero'&&choices.zero===64&&$('#previewSize').value==='360'
   profiles.select(mode,mode==='custom'?customSpec?.hash:preset?'lowlight':null,mode==='custom'?customSpec:null)
 }
@@ -160,6 +169,9 @@ function settings() {
   $('#description').textContent=cfg.desc
   const custom=mode==='custom'
   $('#qualityBox').hidden=!cfg.sizes.length
+  $('#shapeInfo').textContent=custom?(customSpec?
+    'Pevný vstup · '+customSpec.input.w+' × '+customSpec.input.h+' px. Velikost náhledu lze měnit.':
+    'Rozměr výpočtu určí vybraný soubor TFLite.'):mode==='fast'?'Fast Retinex počítá přímo v rozlišení náhledu.':''
   const lite=custom||mode==='mir'
   $('#normalization').hidden=mode==='fast'
   $('#manualBox').hidden=!lite
@@ -183,7 +195,6 @@ function settings() {
   else $('#file').removeAttribute('accept')
   select.replaceChildren(...cfg.sizes.map(([n,s])=>new Option(s,String(n))))
   select.value=String(choices[mode])
-  mirResolution.show(mode==='mir')
   $('#mirHelp').hidden=mode!=='mir'
   $('#useMir').hidden=!custom||customSpec?.hash!==MIR
   if(mode!=='fast') {
@@ -712,6 +723,9 @@ for(const button of controls)button.onclick=()=>{if(mode!==button.dataset.mode)c
 $('#previewSize').addEventListener('change',()=>{profile();showPreset()})
 select.onchange=()=>{
   choices[mode]=Number(select.value)
+  if(mode==='zero'){
+    try{localStorage.setItem(zeroKey,select.value)}catch{}
+  }
   profile()
   if(session?.test)return stop('Rozlišení se změnilo. Spusť zkoušku znovu.')
   if(session&&mode==='zero'){
@@ -853,7 +867,7 @@ function quick() {
 }
 $('#quickOff').onclick=()=>{
   if(session?.test||frozen||mode!=='zero')return
-  if($('#previewSize').value==='360')$('#previewSize').value='0'
+  if($('#previewSize').value==='360'){$('#previewSize').value='0';savePreview()}
   select.value='0'
   select.onchange()
   const url=new URL(location.href)
@@ -871,7 +885,7 @@ $('#quick').onclick=()=>{
   $('#start').focus({preventScroll:true})
 }
 function openSection() {
-  if(['#vlastni','#benchmark'].includes(location.hash))$(location.hash).open=true
+  if(['#vlastni','#benchmark','#imagePanel','#normalization','#exposure','#compat'].includes(location.hash))$(location.hash).open=true
 }
 window.addEventListener('hashchange',openSection)
 openSection()
