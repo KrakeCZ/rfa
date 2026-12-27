@@ -1,4 +1,4 @@
-import {nnStatus} from './nn-support.js?v=1'
+import {nnStatus} from './nn-support.js?v=nn3'
 // The browser may advertise a control without granting write access to it.
 // Keep requested values separate from the settings exposed by the track.
 const $=id=>document.getElementById(id)

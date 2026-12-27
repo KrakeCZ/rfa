@@ -11,6 +11,32 @@ from browser import ROOT, Handler, VIDEO
 from webgpu import select_weights
 
 
+def check_worker_rejection(browser, url):
+    for error, via_page in [('NotSupportedError', True), ('NotAllowedError', False)]:
+        page = browser.new_page()
+
+        def reject_context(route):
+            response = route.fetch()
+            body = "navigator.ml.createContext=async()=>{throw new DOMException('private','" + error + "')}\n"
+            route.fulfill(response=response, body=body + response.text())
+
+        page.route('**/rt/camera-worker.js*', reject_context)
+        page.goto(url)
+        result = page.evaluate("""async()=>{
+          const {session}=await import('./assets/lab/session.js')
+          const engine=session({kind:'fast',edge:16,accelerator:'webnn',strict:true,
+            frameTuning:{color:'rgb'}},new AbortController().signal,()=>{})
+          try{
+            await engine.process(new Uint8ClampedArray(16*16*4),16,16)
+            return engine.backend
+          }catch(e){return e.message}
+          finally{engine.close()}
+        }""")
+        assert ('přes stránku' in result if via_page else 'zamítl přístup' in result), result
+        page.close()
+    print('Worker context failure can use the page, access denial cannot')
+
+
 def check(browser, url, filename, page_only):
     page = browser.new_page()
     errors = []
@@ -61,6 +87,7 @@ def check(browser, url, filename, page_only):
         }""")
         page.locator('#hwManager').evaluate('d=>d.open=true')
         page.select_option('#nnFallback','cpu')
+        page.select_option('#nnTarget','npu')
         page.select_option('#accelerator','webnn')
         page.click('#start')
         state=page.locator('#state')
@@ -75,7 +102,7 @@ def check(browser, url, filename, page_only):
         expect(page.locator('#accelerator')).to_have_value('webnn')
         page.click('#retryBackend')
         expect(state).to_have_text('Živě',timeout=20000)
-        expect(page.locator('#backendStatus')).to_have_text('WebNN · přes stránku')
+        expect(page.locator('#backendStatus')).to_contain_text('WebNN · přes stránku · ')
         assert page.evaluate('calls===1 && contexts.length===3')
         page.locator('#benchmark').evaluate('d=>d.open=true')
         with page.expect_download() as save:
@@ -84,7 +111,8 @@ def check(browser, url, filename, page_only):
         assert report['webnnPage'] == 'available'
         assert report['workerSupport']['nnState'] == 'absent'
         assert report['workerSupport']['pageContext'] is True
-        assert report['engine'] == 'WebNN · přes stránku'
+        assert report['engine'].startswith('WebNN · přes stránku · ')
+        assert report['workerSupport']['request']=='npu'
         page.click('#stopCam')
         assert not errors, errors
         print('Context loss, recovery, bounded fallback and manual return on one stream OK')
@@ -102,5 +130,6 @@ if __name__ == '__main__':
                                      args=['--enable-features=WebMachineLearningNeuralNetwork'])
         for page_only in (False, True):
             check(browser, url, options.zero, page_only)
+        check_worker_rejection(browser, url)
         browser.close()
         srv.shutdown()

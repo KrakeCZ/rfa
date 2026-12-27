@@ -1,8 +1,54 @@
-import {openNN,nnError,nnReasons} from './nn-support.js?v=1'
+import {openNN,nnError,nnReasons,graphDevices} from './nn-support.js?v=nn3'
 // Fixed NHWC graphs. Only called with verified Zero-DCE weights or no weights.
 // deviceType is a preference. The browser may choose a different device.
-export async function nnEngine(weights,onLost) {
-  const {context:ctx,route}=await openNN()
+export async function nnEngine(weights,onLost,target='auto'){
+  let active,closed=false
+  async function create(route){
+    let engine
+    engine=await createEngine(weights,()=>{
+      if(engine&&active===engine&&!closed)onLost?.()
+    },route)
+    if(closed){engine.close();throw Error(nnReasons.lost)}
+    return engine
+  }
+  active=await create(target)
+  // Probe at most once. Some browsers accept an NPU request and compile
+  // on CPU. Keep that working graph if the GPU alternative fails.
+  let negotiate=target==='auto'&&active.route==='npu'
+  const run=async(pixels,w,h,edge)=>{
+    if(closed)throw Error(nnReasons.lost)
+    if(negotiate){
+      negotiate=false
+      let cpu=false
+      try{
+        cpu=(await active.prepare(w,h,edge)).join()==='cpu'
+        if(!cpu)return active(pixels,w,h,edge)
+      }catch(e){
+        if(![nnReasons.graph,nnReasons.tensor].includes(e.message))throw e
+        active.close()
+      }
+      if(closed)throw Error(nnReasons.lost)
+      let next
+      try{
+        next=await create('gpu')
+        const devices=await next.prepare(w,h,edge)
+        if(closed)throw Error(nnReasons.lost)
+        if(!cpu||devices.some(d=>d==='gpu'||d==='npu')){
+          active.close()
+          active=next
+        }else next.close()
+      }catch(e){
+        next?.close()
+        if(!cpu||closed||e.message===nnReasons.denied)throw e
+      }
+    }
+    return active(pixels,w,h,edge)
+  }
+  run.close=()=>{closed=true;active.close()}
+  return run
+}
+async function createEngine(weights,onLost,target) {
+  const {context:ctx,route}=await openNN(target)
   let closed=false,lost=false,stage
   ctx.lost?.then(()=>{
     if(closed)return
@@ -12,6 +58,7 @@ export async function nnEngine(weights,onLost) {
   const desc=shape=>({dataType:'float32',shape})
   let graph,input,output,key
   async function prepare(w,h,nw,nh) {
+    key=null
     for(const obj of [graph,input,output])obj?.destroy?.()
     stage='graph'
     const b=new MLGraphBuilder(ctx)
@@ -45,10 +92,11 @@ export async function nnEngine(weights,onLost) {
     stage='tensor'
     input=await ctx.createTensor({...frame,writable:true})
     output=await ctx.createTensor({...frame,readable:true})
+    if(weights)small=await ctx.createTensor({...desc([1,nh,nw,3]),writable:true})
     key=[w,h,nw,nh].join()
   }
-  let small,rgb,reduced
-  async function frame(pixels,w,h,edge){
+  let small,rgb,reduced,reducedHeight,reducedWidth,devices
+  async function ensure(w,h,edge){
     const ratio=weights?edge/Math.max(w,h):1
     const nw=Math.max(1,Math.round(w*ratio)),nh=Math.max(1,Math.round(h*ratio))
     if(key!==[w,h,nw,nh].join()) {
@@ -56,8 +104,14 @@ export async function nnEngine(weights,onLost) {
       rgb=new Float32Array(w*h*3)
       reduced=nw===w&&nh===h?rgb:new Float32Array(nw*nh*3)
       await prepare(w,h,nw,nh)
-      if(weights)small=await ctx.createTensor({...desc([1,nh,nw,3]),writable:true})
+      reducedHeight=nh
+      reducedWidth=nw
+      devices=graphDevices(graph)
     }
+  }
+  async function frame(pixels,w,h,edge){
+    await ensure(w,h,edge)
+    const nh=reducedHeight,nw=reducedWidth
     stage='compute'
     for(let i=0,j=0;i<pixels.length;i+=4)for(let k=0;k<3;k++)rgb[j++]=pixels[i+k]/255
     ctx.writeTensor(input,rgb)
@@ -84,7 +138,7 @@ export async function nnEngine(weights,onLost) {
       if(!Number.isFinite(v))throw Error('Neplatný výstup WebNN.')
       pixels[i+k]=255*v
     }
-    return {pixels,w,h}
+    return {pixels,w,h,devices,route}
   }
   const run=async(...args)=>{
     if(lost||closed)throw Error(nnReasons.lost)
@@ -93,6 +147,12 @@ export async function nnEngine(weights,onLost) {
       if(lost||closed)throw Error(nnReasons.lost)
       return out
     }catch(e){throw Error(lost?nnReasons.lost:nnError(e,stage||'compute'))}
+  }
+  run.prepare=async(w,h,edge)=>{
+    try{
+      await ensure(w,h,edge)
+      return devices
+    }catch(e){throw Error(lost?nnReasons.lost:nnError(e,stage||'graph'))}
   }
   run.route=route
   run.close=()=>{

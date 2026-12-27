@@ -132,6 +132,12 @@ Posuvníky fungují během živého náhledu od dalšího vstupu. Zmrazená dvoj
 4. Klepni na **Spustit kameru**. Po prvním zpracovaném snímku se objeví **Živě**. Pokud prohlížeč nabídne víc videovstupů, najdeš pod ovládáním seznam **Kamera**. Ve zvětšeném náhledu ho zobrazíš návratem do běžného pohledu. Vybraná kamera musí být dostupná prohlížeči. Přepnutí obnoví výpočet a začne nové měření.
 5. Zvol **Zmrazit** a ulož si dvojici PNG nebo v části s modelem vyber **Uložit výsledky měření (JSON)**. Export je k dispozici i během zpracování. Vypnutí, změna režimu nebo nový výpočet vymaže předchozí měření ze stránky. Tlačítko **Uvolnit model** odstraní výběr. Obnovením stránky se výběr také zruší.
 
+### Porovnání Zero-DCE za šera
+
+Vedle náhledu lze za běhu přepínat mezi uloženým nastavením, samotným Zero-DCE v RGB a dvěma variantami s gamou 1,55. **Světlejší stíny · jen jas** zpracuje jas a přidá původní barevné rozdíly před úpravou gama. Pomůže při barevném nádechu ve stínech, může utlumit sytost. Gama zvýrazní i šum. Černá bez signálu zůstane černá.
+
+Srovnávací režimy dočasně vynechají nastavení obrazu i filtry a limit snímků Nočního studia. Volba **Moje nastavení** vrátí uložený profil. Přepnutí nemění expozici snímače. Při srovnání s Androidem použij stejný objektiv, osvětlení, expozici a model. Web odhaduje křivky na zmenšeném snímku a přenáší je na náhled. Pro opakovatelný test použij stejnou fotografii nebo po sestavení spusť `python tests/zero_controls.py cesta/k/zerodce_512_FP16_FALLBACK.tflite`.
+
 ### Jak ověřit WebNN
 
 V **Úprava obrazu → Výpočet živého náhledu** zvol WebNN, vyber pevnou velikost a proveď zkoušku na kresbě. V protokolu porovnej požadovaný a skutečný způsob výpočtu. U MIRNetu může LiteRT využít jen částečnou akceleraci. Pokud LiteRT nepotvrdí celý graf na WebNN, pokračuje se podle volby v [Hardware a zálohy výpočtu](https://krakecz.github.io/rfa/kamera/#hwManager). [Podporované grafy a limity](WEB.md#webnn-a-výběr-zařízení)

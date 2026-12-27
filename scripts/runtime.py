@@ -42,7 +42,15 @@ def install(dest):
                 for flavor in ('','compat_','jspi_'):
                     for ext in ('js','wasm'):
                         file='litert_wasm_'+flavor+'internal.'+ext
-                        (dest/file).write_bytes(pack.extractfile('package/wasm/'+file).read())
+                        data=pack.extractfile('package/wasm/'+file).read()
+                        if file=='litert_wasm_jspi_internal.js':
+                            # Read-only observer in our isolated worker. The pinned
+                            # distribution is verified before this local change.
+                            hook=b'const graph = await graph_builder.build(named_operands);'
+                            if data.count(hook)!=1:
+                                raise ValueError('Recheck LiteRT WebNN graph diagnostics')
+                            data=data.replace(hook,hook+b'\n    // Vision Lab modification: report compiled devices.\n    globalThis.visionGraphReady?.(graph);')
+                        (dest/file).write_bytes(data)
             target='index.js' if name=='core' else 'utils.js'
             (dest/target).write_bytes(content)
     shutil.copyfile(Path(__file__).resolve().parents[1]/'vendor/LiteRT-LICENSE.txt',dest/'LICENSE.txt')

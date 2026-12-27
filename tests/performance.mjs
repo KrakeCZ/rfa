@@ -144,10 +144,10 @@ navigator.ml={async createContext(options){
 assert.equal(nnStatus(),'partial')
 globalThis.MLGraphBuilder=class {}
 assert.equal((await openNN()).route,'default')
-assert.deepEqual(opts,[{accelerated:true,deviceType:'npu'},{accelerated:true}])
+assert.deepEqual(opts,[{accelerated:true,deviceType:'npu'},{accelerated:true,deviceType:'gpu'},{accelerated:true}])
 navigator.ml.createContext=async()=>{opts.push(null);throw new DOMException('private','SecurityError')}
 await assert.rejects(openNN(),{message:nnReasons.denied})
-assert.equal(opts.length,3)
+assert.equal(opts.length,4)
 assert.equal(fallbackReason(nnReasons.graph),nnReasons.graph)
 assert.equal(fallbackReason('private-driver-path').includes('private'),false)
 delete globalThis.MLGraphBuilder
@@ -183,3 +183,64 @@ for(const [strict,losses,expected] of [
   task.close()
 }
 console.log('WebNN legacy preferences, denied API, single context recovery and strict benchmark OK')
+
+// Exercise WebNN routing without assuming hardware on the CI runner.
+import {nnEngine} from '../assets/live/webnn.js'
+import {graphDevices,inspectNN} from '../assets/live/nn-support.js'
+assert.deepEqual(graphDevices({devices:['gpu','gpu','cpu']}),['gpu','cpu'])
+assert.deepEqual(graphDevices({devices:['private']}),[])
+assert.deepEqual(graphDevices({}),[])
+const paths=[],disposed=[]
+let rejectGraph=false,second='gpu'
+Object.defineProperty(globalThis,'navigator',{configurable:true,value:{ml:{
+  async createContext({deviceType}){
+    paths.push(deviceType)
+    return {deviceType,createTensor:()=>({}),writeTensor(){},dispatch(){},
+      readTensor:()=>new Float32Array([0,0,0]).buffer,destroy(){disposed.push(deviceType)}}
+  }
+}}})
+globalThis.MLGraphBuilder=class {
+  constructor(context){this.request=context.deviceType}
+  input(){}
+  constant(){}
+  conv2d(){}
+  async build(){
+    if(rejectGraph&&this.request==='npu')throw Error('driver detail')
+    return {devices:[this.request==='gpu'?second:'cpu']}
+  }
+}
+for(const [target,reject,device,want,route] of [
+  ['auto',false,'gpu',['npu','gpu'],'gpu'],
+  ['auto',true,'gpu',['npu','gpu'],'gpu'],
+  ['auto',false,'cpu',['npu','gpu'],'npu'],
+  ['gpu',false,'gpu',['gpu'],'gpu'],
+  ['npu',false,'gpu',['npu'],'npu']
+]){
+  rejectGraph=reject
+  second=device
+  paths.length=disposed.length=0
+  const run=await nnEngine(null,null,target)
+  for(let i=0;i<3;i++){
+    const result=await run(new Uint8ClampedArray(4),1,1,1)
+    assert.equal(result.route,route)
+    assert.deepEqual(result.devices,[route==='gpu'?device:'cpu'])
+  }
+  run.close()
+  assert.deepEqual(paths,want)
+  assert.deepEqual(disposed.sort(),[...want].sort())
+}
+rejectGraph=false
+const incorrect=await inspectNN()
+assert.deepEqual(incorrect.checks.map(x=>x.error),Array(3).fill(nnReasons.compute))
+delete globalThis.MLGraphBuilder
+if(previous)Object.defineProperty(globalThis,'navigator',previous)
+else delete globalThis.navigator
+const cpuOnly=await benchmark(config,new AbortController().signal,()=>{},({accelerator:id})=>({
+  backend:id,close(){},async process(pixels,w,h){
+    time+=id==='webnn'?1:10
+    return {pixels,w,h,devices:id==='webnn'?['cpu']:undefined}
+  }
+}),()=>time)
+assert.equal(cpuOnly.rows[2].ms,1)
+assert.notEqual(cpuOnly.winner,'webnn')
+console.log('WebNN routing, graph devices, readback validation and CPU-only timing OK')

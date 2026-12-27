@@ -35,8 +35,17 @@ async function compile(bytes,options) {
     throw Error('WebNN v LiteRT vyžaduje JSPI a relaxed SIMD.')
   await rt.loadLiteRt(new URL('./',self.location.href).href,{jspi})
   const gpu=options.accelerator==='webgpu'&&rt.getWebGpuDevice()
-  const model=await rt.loadAndCompile(new Uint8Array(bytes),options.accelerator==='webnn'?
-    {accelerator:'webnn',webNNOptions:{devicePreference:'npu'}}:{accelerator:gpu?'webgpu':'wasm'})
+  const nn=options.accelerator==='webnn',target=options.target==='gpu'?'gpu':'npu'
+  const graphs=[]
+  if(nn){
+    const {graphDevices}=await import('../live/nn-support.js?v=nn3')
+    self.visionGraphReady=graph=>graphs.push(graphDevices(graph))
+  }
+  let model
+  try{
+    model=await rt.loadAndCompile(new Uint8Array(bytes),nn?
+      {accelerator:'webnn',webNNOptions:{devicePreference:target}}:{accelerator:gpu?'webgpu':'wasm'})
+  }finally{if(nn)delete self.visionGraphReady}
   // A partial graph can have *zero* accelerated ops. Do not rank it
   // as a confirmed device in the automatic selector.
   const active=model.options?.accelerator
@@ -46,6 +55,10 @@ async function compile(bytes,options) {
     confirmed=model.isFullyAccelerated
     backend='LiteRT · '+(active==='webnn'?'WebNN':'WebGPU')
     if(active==='webnn'&&!confirmed)throw Error('WebNN · Modul nepotvrdil akceleraci.')
+    if(active==='webnn'){
+      const devices=graphs.every(g=>g.length)?[...new Set(graphs.flat())]:[]
+      liteNN={devices,route:target}
+    }
     if(!confirmed)backend+=' požadováno / CPU · akcelerace nepotvrzena'
   }
   return {rt,model}
@@ -97,8 +110,8 @@ async function customEngine(file,options) {
   if(spec.hash!==options.hash)throw Error('Soubor se změnil. Vyber ho znovu.')
   if(spec.profile?.edge){
     note('Sestavuji profil · '+spec.profile.name)
-    const {familyEngine}=await import('./family.js?v=hw1')
-    const engine=await familyEngine(bytes,spec,options.accelerator,api,options.threads)
+    const {familyEngine}=await import('./family.js?v=nn3')
+    const engine=await familyEngine(bytes,spec,options.accelerator,api,options.threads,options.target)
     confirmed=engine.confirmed
     backend=engine.backend
     return engine.run
@@ -134,16 +147,24 @@ async function customEngine(file,options) {
     }
   }
 }
-let pageContext=false
-async function nn(weights) {
-  if(pageContext){
-    const {windowEngine}=await import('../live/nn-window.js?v=1')
-    runner=await windowEngine(weights,onLost)
-  }else{
-    const {nnEngine}=await import('../live/webnn.js?v=nn2')
-    runner=await nnEngine(weights,onLost)
+let pageContext=false, liteNN
+async function nn(weights,{target,pageNN}) {
+  if(!pageContext){
+    const {nnEngine}=await import('../live/webnn.js?v=nn3')
+    const {nnReasons}=await import('../live/nn-support.js?v=nn3')
+    try{runner=await nnEngine(weights,onLost,target)}
+    catch(e){
+      // A worker can expose the interface but reject context creation.
+      // Never retry access denied by policy on a different global.
+      if(pageNN!=='available'||e.message!==nnReasons.context)throw e
+      pageContext=true
+    }
   }
-  backend='WebNN'+(pageContext?' · přes stránku':'')+(runner.route==='default'?' · výběr prohlížeče':'')
+  if(pageContext){
+    const {windowEngine}=await import('../live/nn-window.js?v=nn3')
+    runner=await windowEngine(weights,onLost,target)
+  }
+  backend='WebNN'+(pageContext?' · přes stránku':'')
 }
 async function gpu(weights) {
   note('Připravuji WebGPU…')
@@ -153,7 +174,7 @@ async function gpu(weights) {
 }
 async function init({kind,file,edge,options={}}) {
   effects=await import('../live/effects.js?v=studio2')
-  const {nnStatus,nnReasons}=await import('../live/nn-support.js?v=1')
+  const {nnStatus,nnReasons}=await import('../live/nn-support.js?v=nn3')
   const nnState=nnStatus()
   if(options.accelerator==='webnn'&&nnState!=='available'){
     if(!['absent','partial'].includes(nnState))throw Error(nnReasons[nnState])
@@ -166,7 +187,7 @@ async function init({kind,file,edge,options={}}) {
   limit=edge
   if(kind==='fast') {
     if(options.accelerator==='webgpu')await gpu()
-    else if(options.accelerator==='webnn')await nn()
+    else if(options.accelerator==='webnn')await nn(null,options)
     else {runner=matrix;backend='CPU · RGB'}
   } else if(kind==='custom') {
     runner=await customEngine(file,options)
@@ -185,7 +206,7 @@ async function init({kind,file,edge,options={}}) {
     // Keep the verified model in parent memory while switching modes.
     postMessage({type:'verified',kind,file})
     if(kind==='zero'&&options.accelerator==='webgpu')await gpu(bytes)
-    else if(kind==='zero'&&options.accelerator==='webnn')await nn(bytes)
+    else if(kind==='zero'&&options.accelerator==='webnn')await nn(bytes,options)
     else runner=kind==='zero'?await zeroEngine(bytes):await mirEngine(bytes,edge,api,options)
   }
   const support={webgpu:!!navigator.gpu?.requestAdapter,webnn:nnState==='available',nnState,pageContext}
@@ -219,6 +240,11 @@ self.onmessage=async({data})=>{
       ms=performance.now()-start
       if(i===0)firstMs=ms
       else samples.push(ms)
+    }
+    if(liteNN)Object.assign(result,liteNN)
+    if(result.devices){
+      const names=result.devices.map(d=>d.toUpperCase()).join(' + ')
+      result.backend=backend+' · '+(names||'zařízení nezjištěno')
     }
     postMessage({type:'frame',...result,number,ms,firstMs,samples,tracking},[result.pixels.buffer])
   } catch(e) {

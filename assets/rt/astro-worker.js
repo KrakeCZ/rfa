@@ -2,7 +2,7 @@
 // No external data or user-provided graph is executed before the hash check.
 let session,ort,codec,effects,title,verify
 let shape,outCodec,upscale
-async function setup(file,accelerator,sr,threads) {
+async function setup(file,accelerator,sr,threads,target) {
   const gpu=accelerator==='webgpu',nn=accelerator==='webnn'
   upscale=sr
   shape=sr?[1,3,128,128]:[1,3,256,256]
@@ -27,8 +27,8 @@ async function setup(file,accelerator,sr,threads) {
   postMessage({type:'note',message:'Ověřeno · '+title+' · spouštím ONNX Runtime…'})
   const api=await import('../live/custom.js?v=studio1')
   effects=await import('../live/effects.js?v=studio2')
-  const {openGraph}=await import('./onnx.js?v=1')
-  const graph=await openGraph(bytes,accelerator,threads)
+  const {openGraph}=await import('./onnx.js?v=nn3')
+  const graph=await openGraph(bytes,accelerator,threads,target)
   ;({ort,session,verify}=graph)
   const image=api.imageSpec(shape,'float32')
   codec=api.codec({input:image,output:image},{inRange:'unit',outRange:'unit',order:'rgb'})
@@ -40,7 +40,7 @@ async function setup(file,accelerator,sr,threads) {
 }
 self.onmessage=async({data})=>{
   try {
-    if(data.type==='init')return await setup(data.file,data.options?.accelerator,data.kind==='sr',data.options?.threads)
+    if(data.type==='init')return await setup(data.file,data.options?.accelerator,data.kind==='sr',data.options?.threads,data.options?.target)
     let {rgba,w,h,tuning}=data
     const start=performance.now()
     const source=effects.beforeModel(rgba,tuning)

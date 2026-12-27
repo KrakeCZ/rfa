@@ -1,5 +1,5 @@
-import {nnStatus} from '../live/nn-support.js?v=1'
-import {session,labels} from './session.js?v=nn2'
+import {nnStatus} from '../live/nn-support.js?v=nn3'
+import {session,labels} from './session.js?v=nn3'
 
 export function eta(seconds,part){
   if(seconds<2||part<=0||part>=1)return ''
@@ -42,17 +42,18 @@ export function keepAwake(signal,display,doc=document,api=navigator.wakeLock){
 export function profile(c){
   // Zero-DCE, MIRNet and SR accept only pinned weights. Other files use their digest.
   return 'vision-v1.3:'+JSON.stringify([c.kind,c.hash,c.w,c.h,c.tuning.color,c.tuning.manual,c.tuning.ranges,
-    navigator.userAgent,navigator.hardwareConcurrency,!!navigator.gpu,nnStatus()==='available',...(c.policy?.threads>1?[c.policy.threads]:[])])
+    navigator.userAgent,navigator.hardwareConcurrency,!!navigator.gpu,nnStatus()==='available',...(c.policy?.target?[c.policy.target]:[]),...(c.policy?.threads>1?[c.policy.threads]:[])])
 }
 export function saved(key){
   try{
     const x=JSON.parse(localStorage.getItem(key))
+    if(x?.id==='webnn'&&x.nnRevision!==2)return
     if(x&&Object.hasOwn(labels,x.id)&&Date.now()-x.time<30*86400000)return x.id
   }catch{}
 }
 export function remember(key,id){
   try{
-    if(id)localStorage.setItem(key,JSON.stringify({id,time:Date.now()}))
+    if(id)localStorage.setItem(key,JSON.stringify({id,time:Date.now(),...(id==='webnn'?{nnRevision:2}:{})}))
     else localStorage.removeItem(key)
     return true
   }catch{return false}
@@ -89,6 +90,10 @@ export async function benchmark(config,signal,notify,create=session,now=()=>perf
         const scale=c.kind==='sr'?4:1
         if(result.w!==w*scale||result.h!==h*scale||result.pixels?.length!==4*result.w*result.h)
           throw Error('Neplatné rozměry')
+        if(result.devices){
+          row.devices=result.devices
+          row.request=result.route
+        }
         return result.pixels
       }
       const warm=await run()
@@ -119,6 +124,6 @@ export async function benchmark(config,signal,notify,create=session,now=()=>perf
       if(!reference)break
     }finally{engine.close()}
   }
-  const winner=rows.filter(r=>!r.error).sort((a,b)=>a.ms-b.ms)[0]?.accelerator
+  const winner=rows.filter(r=>!r.error&&r.devices?.join()!=='cpu').sort((a,b)=>a.ms-b.ms)[0]?.accelerator
   return {winner,rows}
 }

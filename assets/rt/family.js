@@ -17,12 +17,12 @@ export async function materialize(bytes,hash){
   return graph
 }
 
-export async function familyEngine(bytes,spec,accelerator,api,threads){
+export async function familyEngine(bytes,spec,accelerator,api,threads,target){
   const gpu=accelerator==='webgpu',nn=accelerator==='webnn'
   if(gpu&&!navigator.gpu)throw Error('WebGPU není k dispozici.')
   const graph=spec.profile.hvi&&!gpu&&!nn?new Uint8Array(bytes):await materialize(bytes,spec.hash)
-  const {openGraph}=await import('./onnx.js?v=1')
-  const {ort,session,backend,verify}=await openGraph(graph,accelerator,threads)
+  const {openGraph}=await import('./onnx.js?v=nn3')
+  const {ort,session,backend,verify}=await openGraph(graph,accelerator,threads,target)
   const names=spec.profile.hvi?['input','alpha_s','alpha_i','gamma']:['input']
   if(session.inputNames.join()!==names.join()||session.outputNames.join()!=='output')
     throw Error('Nečekané rozhraní modelu.')

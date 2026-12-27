@@ -1,6 +1,13 @@
 <details id="hwManager">
   <summary>Hardware a zálohy výpočtu</summary>
   <div class="hwSettings">
+    <label>Požadavek ve WebNN
+      <select id="nnTarget" aria-describedby="nnHint">
+        <option value="auto">Automaticky</option>
+        <option value="gpu">Preferovat GPU</option>
+        <option value="npu">Preferovat NPU</option>
+      </select>
+    </label>
     <label>Když WebNN selže
       <select id="nnFallback">
         <option value="gpu">WebNN → WebGPU → CPU</option>
@@ -13,6 +20,7 @@
       </select>
     </label>
   </div>
+  <p id="nnHint">U Zero-DCE a Fast Retinexu automatika zkusí po NPU také GPU, pokud prohlížeč požadavek odmítne nebo ohlásí jen CPU. U LiteRT a ONNX automatika žádá NPU. WebGPU je samostatná záloha.</p>
   <small id="threadInfo"></small>
   <p>Volby platí pro další spuštění v laboratoři i kameře. U WebNN vybírá zařízení prohlížeč. Použití NPU nelze zaručit.</p>
   <p>Pokud má WebNN jen stránka, Zero-DCE a Fast Retinex ho mohou využít přes ni. LiteRT a ONNX vyžadují podporu ve výpočetním vlákně.</p>
@@ -21,7 +29,9 @@
   <button type="button" class="btn" id="hardwareTest">Otestovat hardware</button>
   <p role="status" id="hwStatus"></p>
   <dl id="hwResults"></dl>
+  <p id="nnAdvice" hidden></p>
   <dl id="hwFeatures"></dl>
+  <small>Testy WebNN ověří malou konvoluci od sestavení až po přečtení výsledku. Vlevo je požadavek, vpravo zařízení hlášené grafem. U jiného modelu se může lišit.</small>
   <small>Instrukce procesoru vybírá prohlížeč. Podpora funkce sama o sobě nepotvrzuje zrychlení modelu.</small>
   <a id="hwSave" download="Vision-Lab-HW.json" hidden>Stáhnout výsledky JSON</a>
 </details>

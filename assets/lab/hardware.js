@@ -1,15 +1,15 @@
-import {nnReasons,nnStatus} from '../live/nn-support.js?v=1'
+import {nnReasons,nnStatus,inspectNN} from '../live/nn-support.js?v=nn3'
 import {preference} from '../live/preferences.js?v=1'
-import {policy,threadLimit} from './policy.js?v=1'
-import {benchmark} from './performance.js?v=nn2'
-import {labels,fallbackReason} from './session.js?v=nn2'
+import {policy,threadLimit} from './policy.js?v=nn3'
+import {benchmark} from './performance.js?v=nn3'
+import {labels,fallbackReason} from './session.js?v=nn3'
 
 const el=id=>document.getElementById(id)
 let current
 export function cancelHardware(){current?.abort()}
 function probe(signal){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('../rt/probe.js?v=nn2',import.meta.url))
+    const worker=new Worker(new URL('../rt/probe.js?v=nn3',import.meta.url))
     const timer=setTimeout(()=>end(null),10000)
     const abort=()=>end(null)
     function end(data){
@@ -53,6 +53,12 @@ function capabilities(f){
     add('hwFeatures','Kontext ve vlákně',route)
     if(n.layout)add('hwFeatures','Rozložení WebNN',n.layout.toUpperCase())
     if(n.maxBytes)add('hwFeatures','Limit jednoho tenzoru',Math.floor(n.maxBytes/1048576)+' MiB')
+    const probe=f.nnPageTest||n
+    if(f.nnPageTest)add('hwFeatures','Test přes stránku',probe.status==='available'?'proveden':probe.reason||'nedokončen')
+    for(const check of probe.checks||[]){
+      const value=check.error||('výpočet OK · '+(check.devices.map(d=>d.toUpperCase()).join(' + ')||'zařízení nezjištěno'))
+      add('hwFeatures','WebNN žádá '+check.route.toUpperCase(),value)
+    }
     if(n.lossEvent!=null)flag('Hlášení ztráty kontextu',n.lossEvent)
   }
 }
@@ -68,7 +74,7 @@ export function mountHardware(change,busy){
   el('threadInfo').textContent=threads.disabled?
     'Více vláken vyžaduje izolovanou stránku se sdílenou pamětí a alespoň dva logické procesory.':
     'Vyšší počet vláken nemusí být rychlejší. Zkus měření se stejným modelem.'
-  for(const input of [fallback,threads]){
+  for(const input of [fallback,threads,el('nnTarget')]){
     preference(input,'hw:'+input.id)
     if(input.selectedOptions[0]?.disabled)input.value='1'
     input.addEventListener('change',change)
@@ -89,21 +95,45 @@ export function mountHardware(change,busy){
     button.textContent='Zastavit test'
     if(save.href)URL.revokeObjectURL(save.href)
     save.hidden=true
+    const advice=el('nnAdvice')
+    advice.hidden=true
     el('hwFeatures').replaceChildren()
     el('hwResults').replaceChildren()
     try{
       status.textContent='Ověřuji podporu ve výpočetním vlákně…'
       const features=await probe(signal)
       signal.throwIfAborted()
-      if(features)capabilities(features)
+      if(features){
+        if(features.nnWindow==='available'&&(['absent','partial'].includes(features.nnWorker?.status)||features.nnWorker?.reason===nnReasons.context)){
+          const controller=new AbortController()
+          const abort=()=>controller.abort()
+          signal.addEventListener('abort',abort,{once:true})
+          let timer
+          try{
+            features.nnPageTest=await Promise.race([inspectNN(controller.signal),new Promise(resolve=>{
+              timer=setTimeout(()=>{resolve({status:'timeout'});abort()},6000)
+            })])
+          }finally{clearTimeout(timer);signal.removeEventListener('abort',abort)}
+          signal.throwIfAborted()
+        }
+        capabilities(features)
+      }
       const config={kind:'fast',edge:256,w:256,h:192,policy:settings,frameTuning:{color:'rgb'}}
       const {rows}=await benchmark(config,signal,t=>status.textContent=t)
       signal.throwIfAborted()
       for(const row of rows){
         if(row.error)row.error=safeError(row.error)
         const timing=row.ms?(row.backend?.includes('přes stránku')?'přes stránku · ':'')+row.ms.toFixed(2).replace('.',',')+' ms · odchylka '+row.mae.toFixed(2).replace('.',',')+' / 255':''
-        add('hwResults',labels[row.accelerator],[timing,row.error].filter(Boolean).join(' · '))
+        add('hwResults',labels[row.accelerator],[timing,row.devices?.map(d=>d.toUpperCase()).join(' + '),row.error].filter(Boolean).join(' · '))
       }
+      const nn=rows.find(row=>row.accelerator==='webnn')
+      if(nn?.error===nnReasons.absent){
+        advice.textContent='Prohlížeč neposkytl WebNN. Změna preference NPU ani počtu vláken ho nezapne. '+
+          (rows.some(row=>row.accelerator==='webgpu'&&row.ms&&!row.error)?'Pro daný model porovnej WebGPU a CPU.':'Tady můžeš použít CPU.')
+      }else if(nn?.devices?.join()==='cpu'){
+        advice.textContent='WebNN funguje, ale graf pro Fast Retinex hlásí pouze CPU. Pro konkrétní model spusť vlastní měření.'
+      }else advice.textContent=''
+      advice.hidden=!advice.textContent
       const result={version:1,test:'Fast Retinex 256x192',settings,features,rows}
       save.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}))
       save.hidden=false

@@ -497,8 +497,10 @@ def hardware(browser, url):
     expect(p.locator('#nnFallback')).to_have_value('gpu')
     expect(p.locator('#cpuThreads')).to_be_disabled()
     p.select_option('#nnFallback','cpu')
+    p.select_option('#nnTarget','gpu')
     p.goto(url + 'kamera/#hwManager')
     expect(p.locator('#nnFallback')).to_have_value('cpu')
+    expect(p.locator('#nnTarget')).to_have_value('gpu')
     p.evaluate(VIDEO)
     p.evaluate("document.getElementById('hardwareTest').click();document.getElementById('hardwareTest').click()")
     expect(p.locator('#hwStatus')).to_have_text('Test zastaven.')
@@ -508,7 +510,7 @@ def hardware(browser, url):
     with p.expect_download() as save:
         p.click('#hwSave')
     data = json.loads(save.value.path().read_text(encoding='utf-8'))
-    assert data['settings'] == {'gpu':False,'threads':1}
+    assert data['settings'] == {'gpu':False,'threads':1,'target':'gpu'}
     assert data['features']['isolated'] is False
     assert data['features']['nnWindow'] in ('available','absent','partial','denied')
     assert data['features']['nnWorker']['status'] in ('available','absent','partial','denied','failed','timeout')

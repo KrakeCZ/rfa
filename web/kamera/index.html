@@ -76,6 +76,16 @@
    </div>
    <button id="tryDrawing" hidden>Otestovat model bez kamery</button>
    <div id="cameraTools" hidden>
+    <div id="zeroCompare" hidden>
+     <label for="zeroLook">Porovnání Zero-DCE</label>
+     <select id="zeroLook" aria-describedby="zeroInfo">
+      <option value="saved">Moje nastavení</option>
+      <option value="clean">Jen Zero-DCE · RGB 100 %</option>
+      <option value="shadows">Zero-DCE · světlejší stíny</option>
+      <option value="luma">Světlejší stíny · jen jas</option>
+     </select>
+     <p id="zeroInfo" role="status"></p>
+    </div>
     <div id="zoomSlot"></div>
     <details id="exposure">
      <summary>Expozice a ISO</summary>

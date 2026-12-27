@@ -1,12 +1,12 @@
-import {computeWorker} from './nn-window.js?v=1'
-import {nnReasons,nnStatus} from './nn-support.js?v=1'
-import {policy,nextBackend,transition} from '../lab/policy.js?v=1'
-import {mountHardware,cancelHardware} from '../lab/hardware.js?v=nn2'
+import {computeWorker} from './nn-window.js?v=nn3'
+import {nnReasons,nnStatus} from './nn-support.js?v=nn3'
+import {policy,nextBackend,transition} from '../lab/policy.js?v=nn3'
+import {mountHardware,cancelHardware} from '../lab/hardware.js?v=nn3'
 import {catalog} from './catalog.js?v=1'
 catalog(document.querySelector('#families'))
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
 import {connect,cameras} from './devices.js?v=rear2'
-import {attachCamera,setupTuning,tuning} from './controls.js?v=nn2'
+import {attachCamera,setupTuning,tuning} from './controls.js?v=nn3'
 import {readWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=mir2'
 
 const $=q=>document.querySelector(q)
@@ -82,7 +82,7 @@ $('#report').onclick=()=>{
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
   download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
 }
-import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=nn2'
+import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=nn3'
 import {preference,modelBackends} from './preferences.js?v=1'
 import {resolution,mirSizes} from './resolution.js?v=2'
 const mirResolution=resolution(select,'camera',64,()=>mode==='mir')
@@ -154,12 +154,62 @@ function labelCamera() {
   $('#turn span').textContent=labels[facing]
   $('#turn').setAttribute('aria-label','Přepnout na '+next+' kameru')
 }
+// Compare the model without overwriting the user's tone or shared Night settings.
+const zeroLook=$('#zeroLook')
+function comparison(){
+  return mode==='zero'&&zeroLook.value!=='saved'?zeroLook.value:null
+}
+function imageSettings(){
+  const look=comparison()
+  if(!look)return tuning(mode)
+  return {color:look==='luma'?'yuv':'rgb',strength:100,contrast:false,manual:null,
+    tone:{brightness:0,ev:0,gain:100,gamma:look==='clean'?1:1.55}}
+}
+function adjustments(){
+  const {color,strength,contrast,tone}=tuning(mode)
+  const n=night.options()
+  return [
+    color==='gray'?'černobíle':color==='yuv'?'jen jas':null,
+    strength!==100&&'síla '+strength+' %',contrast&&'automatický kontrast',
+    tone.brightness&&'jas '+tone.brightness+' %',tone.ev&&tone.ev+' EV',
+    tone.gain!==100&&'kontrast '+tone.gain+' %',tone.gamma!==1&&'gama '+tone.gamma,
+    n?.autoLight&&'digitální zisk',n?.noise&&'odšumování',n?.steady&&'stabilizace',
+    n?.flicker&&'tlumení blikání',night.rate&&'limit '+night.rate+' sn./s'
+  ].filter(Boolean)
+}
+function showComparison(){
+  const box=$('#zeroCompare')
+  box.hidden=mode!=='zero'
+  if(mode!=='zero')return
+  // Keep the selected override visible before startup and beside the live camera.
+  const host=session&&!session.test?$('#cameraTools'):$('#liveCompute')
+  if(box.parentNode!==host)host.prepend(box)
+  zeroLook.disabled=!!session?.test||frozen
+  const look=comparison(), active=adjustments()
+  $('#zeroInfo').textContent=look?
+    (look==='luma'?'Zesvětlí jen jas a přidá původní barevné rozdíly. Gama 1,55 může zvýraznit šum. ':
+      look==='shadows'?'Gama 1,55 zesvětlí stíny i šum. Černá zůstane černá. ':'RGB 100 %. ')+
+    'Další úpravy obrazu a Noční studio jsou pozastavené. Změnou ovladačů se vrátíš ke svému nastavení.':
+    active.length?'Zapnuto · '+active.join(' · '):'RGB 100 % · bez dalších úprav'
+}
+function useSaved(){
+  if(comparison()){
+    zeroLook.value='saved'
+    night.reset()
+  }
+  showPreset()
+}
+zeroLook.onchange=()=>{
+  night.reset()
+  if(session?.direct)$('#direct').click()
+  showPreset()
+}
 // A preset only sets up the next capture. Show its actual settings, including
 // on a deep link, without presenting the selected preset as another Start.
 function showPreset() {
+  showComparison()
   const ready=mode==='zero'&&choices.zero===64&&$('#previewSize').value==='360'&&
-    $('#strength').value==='100'&&!$('#contrast').checked&&$('#color').value==='rgb'&&
-    $('#brightness').value==='0'&&$('#ev').value==='0'&&$('#gain').value==='100'&&$('#gamma').value==='1'
+    (comparison()==='clean'||(!comparison()&&!adjustments().length))
   const fixed=mode==='zero'&&choices.zero===64
   $('#quick').hidden=!!session||frozen||ready
   $('#quickReady').hidden=!!session?.test||frozen||!fixed
@@ -167,9 +217,11 @@ function showPreset() {
   $('#quickOff').textContent=ready?'Vypnout šero':'Vypnout 64 px'
   $('#quickInfo').textContent=ready?'Zero-DCE 64 px · náhled 360 px':'Zero-DCE · vlastní nastavení'
 }
-$('#studio').addEventListener('change',showPreset)
-$('#strengthSlot').addEventListener('adjust',showPreset)
-$('#toneSlot').addEventListener('adjust',showPreset)
+$('#imagePanel').addEventListener('change',useSaved)
+$('#imagePanel').addEventListener('adjust',useSaved)
+$('#nightTools').addEventListener('input',useSaved)
+$('#nightTools').addEventListener('change',useSaved)
+$('#resetNight').addEventListener('click',useSaved)
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
 function profile(){
   backends.select(mode,mode==='custom'?customSpec?.hash:null)
@@ -378,7 +430,7 @@ function save() {
   c.font='bold 17px sans-serif'
   const otherX=stack?0:w,otherY=stack?h+40:0
   c.fillText($('#left').textContent,12,26)
-  const title=mode==='custom'?(customSpec.profile?.name||'TFLite')+' '+customSpec.hash.slice(0,8):config[mode].name
+  const title=mode==='custom'?(customSpec.profile?.name||'TFLite')+' '+customSpec.hash.slice(0,8):$('#right').textContent
   c.fillText(title+'  ·  '+$('#size').textContent,otherX+12,otherY+26,w-24)
   c.drawImage(src,0,40)
   c.drawImage(dst,otherX,otherY+40)
@@ -428,7 +480,7 @@ function waitFrame(s) {
 function submitLatest(s) {
   try {
     s.fresh=false
-    const cap=night.rate
+    const cap=comparison()?0:night.rate
     if(cap&&s.frameAt!=null&&s.sourceAt-s.frameAt<1000/cap-1){s.skippedRate++;return}
     s.frameAt=s.sourceAt
     submit(s)
@@ -535,11 +587,13 @@ function sendFrame(s) {
   if(!s.test){
     s.levels=levels(rgba)
     night.histogram(rgba,s.frameAt)
-    s.night=night.options()
+    s.night=comparison()?null:night.options()
   }
-  s.tuning=tuning(mode)
+  s.nightRate=comparison()?0:night.rate
+  s.tuning=imageSettings()
   if(mode==='custom')s.tuning.ranges=customOptions()
   s.model={kind:mode}
+  if(mode==='zero')s.model.look=comparison()||'saved'
   if(mode==='custom')Object.assign(s.model,s.tuning.ranges)
   if(mode==='mir'||mode==='zero'){
     s.model.hash=mode==='mir'?MIR:files.zero.size===336156?LOCAL_FP32:ZERO
@@ -593,7 +647,11 @@ function draw(s,data) {
   }
   s.count++
   s.switching=false
-  if(!s.lastResult)$('#right').textContent=mode==='custom'?customSpec.profile?.name||'TFLite':config[mode].name
+  if(mode==='zero'){
+    const title=s.model.look==='luma'?'Jas · γ':s.model.look==='shadows'?'Zero-DCE · γ':s.model.look==='clean'?'Jen Zero-DCE':
+      s.tuning.color==='gray'?'Zero-DCE · Y':s.tuning.color==='yuv'?'Zero-DCE · YUV':'Zero-DCE'
+    if($('#right').textContent!==title)$('#right').textContent=title
+  }else if(!s.lastResult)$('#right').textContent=mode==='custom'?customSpec.profile?.name||'TFLite':config[mode].name
   if(!s.lastResult&&!s.test) {
     $('#device').textContent=s.cameraName+' · '+s.backend+(s.reason?' (záloha)':'')
     $('#retryBackend').hidden=!s.reason
@@ -611,7 +669,7 @@ function draw(s,data) {
   else s.durations.push(data.ms)
   if(s.durations.length>30)s.durations.shift()
   const fps=(s.times.length-1)*1000/(now-s.times[0])
-  s.lastResult={night:s.night?{...s.night,rate:night.rate}:{rate:night.rate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
+  s.lastResult={night:{...s.night,rate:s.nightRate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
     callbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,discarded:s.discarded,
     policy:s.policy,nnPage:s.nnPage,retries:s.retries,retryReason:s.retryReason,support:s.support,
     frameMs:now-s.frameAt,levels:s.levels,gaps:s.gaps,slowFrames:s.slowFrames,
@@ -762,7 +820,7 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=nn2',accelerator,mode)
+    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=nn3',accelerator,mode)
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
@@ -813,11 +871,17 @@ function boot(s,accelerator,reason) {
         return
       }
       if(data.type==='frame') {
+        if(data.devices&&accelerator==='webnn'&&s.backend!==data.backend){
+          s.backend=data.backend
+          s.support={...s.support,devices:data.devices,request:data.route}
+          $('#backendStatus').textContent=s.backend+(s.retries?' · nový pokus po přerušení':'')
+          if(!s.test)$('#device').textContent=s.cameraName+' · '+s.backend
+        }
         try {draw(s,data)} catch {stop('Zobrazení selhalo. Zkus jinou velikost náhledu.',true)}
       }
     }
     worker.onerror=worker.onmessageerror=()=>{fail('Výpočet se přerušil. Zkus jej spustit znovu s menším náhledem.')}
-    worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{accelerator,threads:s.policy.threads,live:!s.test,hash:customSpec?.hash}})
+    worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{accelerator,target:s.policy.target,threads:s.policy.threads,live:!s.test,hash:customSpec?.hash}})
   } catch {
     if(accelerator==='wasm')return stop('Prohlížeč nespustil výpočet. Zkus aktuální Chrome nebo Safari.',true)
     boot(s,nextBackend(accelerator,s.policy),transition(reason,accelerator,fallbackReason()))
@@ -825,6 +889,7 @@ function boot(s,accelerator,reason) {
 }
 function change(next) {
   const active=!!session&&!session.test
+  if(mode!==next)zeroLook.value='saved'
   mode=next
   profile()
   if(mode==='custom')return stop(files.custom?'Klepni na zkoušku kresby nebo spusť kameru.':'Kresba bez úprav. Vyber vlastní TFLite nebo soubor z nabídky.')
@@ -932,7 +997,7 @@ $('.support').onclick=()=>{$('#vlastni').open=true}
 $('#restore').onclick=()=>{
   night.reset()
   profiles.reset()
-  showPreset()
+  useSaved()
   if(session?.benchmark||frozen)stop('Nastavení obnoveno. Spusť zkoušku znovu.')
 }
 $('#studio').addEventListener('adjust',()=>{
@@ -979,11 +1044,12 @@ function quick() {
   $('#previewSize').value='360'
   change('zero')
   night.reset()
-  profiles.reset()
+  zeroLook.value='clean'
   showPreset()
 }
 $('#quickOff').onclick=()=>{
   if(session?.test||frozen||mode!=='zero')return
+  useSaved()
   if($('#previewSize').value==='360'){$('#previewSize').value='0';savePreview()}
   select.value='0'
   select.onchange()

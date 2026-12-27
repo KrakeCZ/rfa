@@ -1,4 +1,4 @@
-import {nnStatus,nnReasons,nnError} from './nn-support.js?v=1'
+import {nnStatus,nnReasons,nnError} from './nn-support.js?v=nn3'
 
 // Only the two native, fixed graphs can ask for a page context. The worker
 // verifies weights and retains capture, preprocessing and postprocessing.
@@ -31,9 +31,9 @@ export function computeWorker(url,accelerator,kind){
       return port.postMessage({error:nnReasons[key]})
     }
     try{
-      const {nnEngine}=await import('./webnn.js?v=nn2')
+      const {nnEngine}=await import('./webnn.js?v=nn3')
       if(closed)return
-      run=await nnEngine(e.data.weights,()=>port.postMessage({lost:true}))
+      run=await nnEngine(e.data.weights,()=>port.postMessage({lost:true}),e.data.target)
       if(closed)return run.close()
       port.onmessage=async({data:{pixels,w,h,edge}})=>{
         try{
@@ -41,14 +41,14 @@ export function computeWorker(url,accelerator,kind){
           if(!closed)port.postMessage(result,[result.pixels.buffer])
         }catch(err){if(!closed)port.postMessage({error:nnError(err,'compute')})}
       }
-      port.postMessage({ready:true,route:run.route})
+      port.postMessage({ready:true})
     }catch(err){if(!closed)port.postMessage({error:nnError(err,'context')})}
   }
   return client
 }
 
 // One request in flight. A lost context also rejects a pending read.
-export async function windowEngine(weights,onLost){
+export async function windowEngine(weights,onLost,target){
   const {port1,port2}=new MessageChannel()
   let pending,lost=false
   port1.onmessage=({data})=>{
@@ -61,13 +61,12 @@ export async function windowEngine(weights,onLost){
   }
   const receive=()=>new Promise((resolve,reject)=>{pending={resolve,reject}})
   const init=receive()
-  postMessage({type:'nnWindow',status:nnStatus(),weights,port:port2},[port2])
-  const ready=await init
+  postMessage({type:'nnWindow',status:nnStatus(),target,weights,port:port2},[port2])
+  await init
   const run=async(pixels,w,h,edge)=>{
     if(lost)throw Error(nnReasons.lost)
     port1.postMessage({pixels,w,h,edge},[pixels.buffer])
     return receive()
   }
-  run.route=ready.route
   return run
 }
