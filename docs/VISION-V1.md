@@ -20,7 +20,9 @@ V [laboratoři](https://krakecz.github.io/rfa/#labTools) zvol **Offline balíče
 
 [Sestavení](../scripts/build.py) připraví seznam cest a otisků. [Instalátor](../assets/lab/offline.js) přepne na novou verzi po kontrole všech souborů. [Service worker](../web/offline-worker.js) zkusí nejdřív síť a při výpadku použije lokální kopii. Po vydání nové verze aktualizuj balíček ručně. Součástí jsou statické ukázky, web i výpočetní knihovny. Fotky, videa ani váhy se do něj nepřidávají. Offline služba neobnovuje rozpracovaný výpočet.
 
-Pro soubor v telefonu zvol [Stáhnout ZIP](https://krakecz.github.io/rfa/AiChat-Vision-Lab-V1.zip). Přímé stažení vyžaduje síť a je nezávislé na místním uložení webu. Volba **Po uložení do prohlížeče stáhnout také ZIP** spustí stažení po ověření instalace. Pokud ho prohlížeč zablokuje, použij přímý odkaz. Umístění a dialog pro uložení řídí prohlížeč.
+Pro přenos na jiný počítač otevři [Vydání](https://github.com/KrakeCZ/rfa/releases) a v části **Assets** stáhni **AiChat-Vision-Lab-V1.zip**. Obsahuje sestavenou aplikaci včetně výpočetních knihoven. Automatické archivy **Source code** obsahují zdrojové soubory. [ZIP z Pages](https://krakecz.github.io/rfa/AiChat-Vision-Lab-V1.zip) sleduje každé úspěšné nasazení a může být novější než poslední vydání.
+
+Pro soubor v telefonu zvol **Stáhnout ZIP**. Přímé stažení vyžaduje síť a je nezávislé na místním uložení webu. Volba **Po uložení do prohlížeče stáhnout také ZIP** spustí stažení po ověření instalace. Pokud ho prohlížeč zablokuje, použij přímý odkaz. Umístění a dialog pro uložení řídí prohlížeč.
 
 Přenosnou kopii webu vygeneruješ příkazem `python scripts/build.py --offline-zip`. Rozbal `AiChat-Vision-Lab-V1.zip` do samostatné složky a v ní spusť `python -m http.server 8080 --bind 127.0.0.1`. Otevři http://127.0.0.1:8080/ na stejném zařízení. Samotné otevření HTML ze souborového systému nestačí. Pro jiné zařízení použij HTTPS.
 
@@ -64,7 +66,9 @@ python -m playwright install chromium
 python tests/browser.py chromium
 ```
 
-[Pages](../.github/workflows/pages.yml) spouští přes `tests/camera.mjs` také `lab.mjs` a `controls.mjs`. Kontrolují limity Mpx, BigTIFF, FITS a tónové korekce. `performance.mjs` ověřuje volbu backendu, návrat na CPU, přerušení a ochranu displeje. [Matice prohlížečů](../.github/workflows/compatibility.yml) přes `tests/browser.py` spouští [knihovnu a profily](../tests/storage.py), dlaždice, [laboratoř](../tests/vision.py), vlastní TFLite a simulovanou kameru. V Chromiu na Linuxu navíc ověřuje offline start, chybnou aktualizaci, odstranění balíčku, zápis BigTIFF a video se zvukem. Matice běží samostatně vedle publikace Pages.
+[Pages](../.github/workflows/pages.yml) spouští přes `tests/camera.mjs` také `lab.mjs` a `controls.mjs`. Kontrolují limity Mpx, BigTIFF, FITS a tónové korekce. `performance.mjs` ověřuje volbu backendu, návrat na CPU, přerušení a ochranu displeje. [Matice prohlížečů](../.github/workflows/compatibility.yml) přes `tests/browser.py` spouští [knihovnu a profily](../tests/storage.py), dlaždice, [laboratoř](../tests/vision.py), vlastní TFLite a simulovanou kameru. V Chromiu na Linuxu navíc ověřuje offline start, chybnou aktualizaci, odstranění balíčku, zápis BigTIFF a video se zvukem. Publikace Pages čeká na sestavení a všech šest testů prohlížečů.
+
+Pro nové vydání použij v hlavní větvi `main` přesný předmět commitu ve tvaru `Release v1.2.3` s novým číslem verze. Po nasazení ověří GitHub Actions otisk ZIPu z Pages a připojí soubor k vydání pro daný commit. Běžné commity nové vydání nevytvářejí.
 
 Chromium vyžaduje FFmpeg i ffprobe v PATH. [Testy](../tests/vision.py) používají generované expozice, tón, malý klip a náhradu dialogu pro ukládání. Testují také skutečný export bajtů BigTIFF. Automatické testy bez vah nepokrývají přesnost trénovaných sítí. Skripty litert.py, mirnet.py, lowlight.py a webgpu.py vyžadují externí uživatelské soubory. Před vydáním pro konkrétní hardware ještě proveď test se skutečnými modely a fyzickou kamerou. WebKit na Linuxu ani emulace telefonu nenahrazují Safari na iOS.
 

@@ -1,6 +1,10 @@
 # AiChat Vision Lab V1 · Noční režim
 
-[Stáhnout offline ZIP](https://krakecz.github.io/rfa/AiChat-Vision-Lab-V1.zip) · [Dávky, RAW a HDR](docs/VISION-V1.md#dávka-fotografií-a-vyvolání-raw) · [Měření výkonu, diagnostika a další etapy](docs/VISION-V1.md) · [Audit nasazení a omezení](docs/PRODUKCE.md)
+**[Spustit aplikaci](https://krakecz.github.io/rfa/)** · [Uložit do telefonu pro práci bez sítě](https://krakecz.github.io/rfa/#offline) · [Vydání](https://github.com/KrakeCZ/rfa/releases) · **[Stáhnout offline ZIP z posledního vydání](https://github.com/KrakeCZ/rfa/releases/latest/download/AiChat-Vision-Lab-V1.zip)**
+
+V sekci **Vydání → Assets** vyber `AiChat-Vision-Lab-V1.zip`. Obsahuje sestavenou aplikaci pro místní webový server. Archivy **Source code** a **Code → Download ZIP** slouží vývojářům. [Návod ke spuštění](docs/VISION-V1.md#offline-balíček-v1) · [ZIP aktuálního webu](https://krakecz.github.io/rfa/AiChat-Vision-Lab-V1.zip)
+
+[Dávky, RAW a HDR](docs/VISION-V1.md#dávka-fotografií-a-vyvolání-raw) · [Měření výkonu, diagnostika a další etapy](docs/VISION-V1.md) · [Audit nasazení a omezení](docs/PRODUKCE.md)
 
 **[Spustit živou kameru](https://krakecz.github.io/rfa/kamera/)** · [Návod ke kameře](docs/KAMERA.md) · **[Otevřít interaktivní ukázku](https://krakecz.github.io/rfa/)** · [Návod pro Android](docs/ANDROID.md) · [Mapa 19 souborů](docs/SOUBORY.md) · [Integrace](docs/INTEGRACE.md) · [6 promptů pro AI](docs/PROMPTY.md)
 

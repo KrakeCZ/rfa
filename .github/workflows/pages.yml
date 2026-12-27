@@ -19,6 +19,9 @@ jobs:
     name: Ověření souborů a sestavení webu
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    outputs:
+      release_tag: ${{ steps.package.outputs.tag }}
+      zip_sha256: ${{ steps.package.outputs.digest }}
     steps:
       - name: Načíst repozitář
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,6 +46,17 @@ jobs:
           test -f _site/assets/rt/litert_wasm_internal.wasm
           test -s _site/assets/rt/litert_wasm_jspi_internal.js
           test -s _site/assets/rt/litert_wasm_jspi_internal.wasm
+      - name: Zkontrolovat označení vydání a otisk ZIPu
+        id: package
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          subject=$(head -n 1 <<< "$MESSAGE")
+          if [[ "$subject" =~ ^Release\ (v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "tag=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+            echo "digest=$(sha256sum AiChat-Vision-Lab-V1.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          fi
       - name: Uložit přenosnou verzi bez modelů
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -78,3 +92,42 @@ jobs:
       - name: Nasadit ověřený web
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  release:
+    name: Vydání offline ZIPu na GitHubu
+    needs: [build, deploy]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.outputs.release_tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      ZIP: AiChat-Vision-Lab-V1.zip
+      TAG: ${{ needs.build.outputs.release_tag }}
+      DIGEST: ${{ needs.build.outputs.zip_sha256 }}
+    steps:
+      - name: Porovnat stažený ZIP s otestovaným sestavením
+        run: |
+          for attempt in {1..10}; do
+            if curl -fsSL --max-time 20 -o "$ZIP" "https://krakecz.github.io/rfa/$ZIP?build=$GITHUB_SHA-$attempt" &&
+               echo "$DIGEST  $ZIP" | sha256sum --check; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::ZIP na Pages se neshoduje se sestavením."
+          exit 1
+      - name: Publikovat vydání s přílohou
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'END'
+          **Stáhni soubor AiChat-Vision-Lab-V1.zip v přílohách níže.** Obsahuje sestavenou laboratoř, kameru a výpočetní knihovny. Archivy „Source code“ obsahují zdrojové soubory.
+
+          * **Telefon** – otevři [offline režim](https://krakecz.github.io/rfa/#offline) a zvol **Uložit do prohlížeče nebo aktualizovat**. ZIP k tomu nepotřebuješ.
+          * **Počítač s Pythonem 3** – rozbal ZIP do samostatné složky, v ní spusť `python -m http.server 8080 --bind 127.0.0.1` a otevři http://127.0.0.1:8080/ ve stejném zařízení. Samotné otevření HTML dvojklikem nestačí.
+          * **Modely** – váhy ulož zvlášť do místní knihovny. Fast Retinex funguje bez vah.
+          END
+          printf '\nSHA-256 `%s`\n' "$DIGEST" >> notes.md
+          gh release create "$TAG" "$ZIP" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "AiChat Vision Lab $TAG · Offline ZIP" --notes-file notes.md
