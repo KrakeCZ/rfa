@@ -113,12 +113,12 @@ function filters(bytes,l) {
   return dst
 }
 
-export async function gpuEngine(weights) {
+export async function gpuEngine(weights,onLost) {
   const adapter=await navigator.gpu?.requestAdapter()
   if(!adapter)throw Error('WebGPU není k dispozici.')
   const device=await adapter.requestDevice()
   let failed=false
-  device.lost.then(()=>{failed=true})
+  device.lost.then(()=>{failed=true;onLost?.()})
   device.onuncapturederror=()=>{failed=true}
   const U=GPUBufferUsage
   const pipeline=code=>device.createComputePipelineAsync({

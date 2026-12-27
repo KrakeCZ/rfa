@@ -1,7 +1,8 @@
 // Fixed NHWC graphs. Only called with verified Zero-DCE weights or no weights.
 // deviceType is a preference. The browser may choose a different device.
-export async function nnEngine(weights) {
+export async function nnEngine(weights,onLost) {
   const ctx=await navigator.ml.createContext({deviceType:'npu'})
+  if(onLost)ctx.lost?.then(onLost)
   const desc=shape=>({dataType:'float32',shape})
   let graph,input,output,key
   async function prepare(w,h,nw,nh) {
@@ -38,21 +39,22 @@ export async function nnEngine(weights) {
     output=await ctx.createTensor({...frame,readable:true})
     key=[w,h,nw,nh].join()
   }
-  let small
+  let small,rgb,reduced
   return async(pixels,w,h,edge)=>{
     const ratio=weights?edge/Math.max(w,h):1
     const nw=Math.max(1,Math.round(w*ratio)),nh=Math.max(1,Math.round(h*ratio))
     if(key!==[w,h,nw,nh].join()) {
       small?.destroy()
+      rgb=new Float32Array(w*h*3)
+      reduced=nw===w&&nh===h?rgb:new Float32Array(nw*nh*3)
       await prepare(w,h,nw,nh)
       if(weights)small=await ctx.createTensor({...desc([1,nh,nw,3]),writable:true})
     }
-    const rgb=new Float32Array(w*h*3)
     for(let i=0,j=0;i<pixels.length;i+=4)for(let k=0;k<3;k++)rgb[j++]=pixels[i+k]/255
     ctx.writeTensor(input,rgb)
     const feeds={rgb:input}
     if(weights) {
-      const data=nw===w&&nh===h?rgb:new Float32Array(nw*nh*3)
+      const data=reduced
       if(data!==rgb)for(let y=0;y<nh;y++)for(let x=0;x<nw;x++) {
         const l=Math.floor(x*w/nw),r=Math.max(l+1,Math.floor((x+1)*w/nw))
         const t=Math.floor(y*h/nh),d=Math.max(t+1,Math.floor((y+1)*h/nh))

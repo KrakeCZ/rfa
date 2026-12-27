@@ -107,3 +107,20 @@ if(process.argv[1]?.endsWith('/custom.mjs')) {
     console.log(s.hash,s.input.dtype,s.input.shape,'->',s.output.dtype,s.output.shape)
   }
 }
+
+// Live float32 RGB path must match generic manual normalization exactly,
+// also after changing aspect ratio and reusing a formerly full tensor.
+for(const order of ['rgb','bgr']){
+  const opts={inRange:'unit',outRange:'unit',order}
+  const fast=codec(spec,opts)
+  const ref=codec(spec,{...opts,manual:{inScale:255,inOffset:0,outScale:255,outOffset:0}})
+  for(const [w,h] of [[48,32],[17,32],[48,19]]){
+    const rgba=Uint8ClampedArray.from({length:w*h*4},(_,i)=>(i*31)%256)
+    const values=fast.pack(rgba,w,h)
+    assert.deepEqual(values,ref.pack(rgba,w,h))
+    const result=Float32Array.from(values,(_,i)=>(i%513-100)/255)
+    assert.deepEqual(fast.unpack(rgba.slice(),w,h,result),ref.unpack(rgba.slice(),w,h,result))
+    result.fill(NaN)
+    assert.throws(()=>fast.unpack(rgba,w,h,result),/neplatné hodnoty/)
+  }
+}

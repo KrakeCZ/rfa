@@ -508,6 +508,8 @@ def main():
             from storage import storage
             storage(browser, url, sqrt_graph(), name == 'chromium')
             if name == 'chromium':
+                from camera_recovery import recovery
+                recovery(browser, url, VIDEO)
                 from night import night
                 night(browser,url,VIDEO)
                 from batch import batch_test

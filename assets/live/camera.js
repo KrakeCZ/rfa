@@ -41,9 +41,11 @@ function measure(s) {
   const n=sorted.length
   const mid=(sorted[(n-1)>>1]+sorted[n>>1])/2
   const round=x=>Number(x.toFixed(2))
+  const p95=sorted[Math.ceil(.95*n)-1]
   const dimensions=s.cameraSettings
   measurement={
-    setupMs:round(s.setupMs),firstInferenceMs:round(s.firstMs),benchmark:s.benchmark,
+    workerSupport:s.support,acceleratorRetries:s.retries,retryReason:s.retryReason,
+    p95Ms:round(p95),setupMs:round(s.setupMs),firstInferenceMs:round(s.firstMs),benchmark:s.benchmark,
     source:s.test?'pred.png':'camera',engine:s.backend,
     model:s.model,inputShape:input?.shape,inputType:input?.dtype,
     outputShape:output?.shape,outputType:output?.dtype,
@@ -51,6 +53,8 @@ function measure(s) {
     camera:dimensions?{...dimensions,facing:dimensions.facingMode}:null,
     preview:s.preview,frames:s.count,
     ...(s.test?{}:{browserFrameMs:round(s.frameMs),inputLevels:s.levels,
+      sourceCallbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,
+      discardedResults:s.discarded,
       previewState:session?.phase||'frozen',sourceGaps:s.gaps,slowFrames:s.slowFrames}),
     previewFps:Number.isFinite(fps)&&!['late','missing','waiting'].includes(session?.phase)?round(fps):null,
     lastMs:round(ms),medianMs:round(mid),samplesMs:s.durations.map(round)
@@ -61,7 +65,10 @@ function measure(s) {
   $('#timing').hidden=!s.benchmark
   if(s.benchmark)$('#timing').textContent=s.backend+' · příprava '+fmt(s.setupMs)+' · první výpočet '+fmt(s.firstMs)
   $('#median').textContent=s.benchmark?'Medián '+n+' běhů · '+fmt(mid):s.test?'Kresba · '+round(ms).toLocaleString('cs-CZ')+' ms':
-    'Medián · '+round(mid).toLocaleString('cs-CZ')+' ms · počet snímků '+n
+    'Medián '+fmt(mid)+' · P95 '+fmt(p95)+' · posledních '+n+' měření'
+  $('#flow').hidden=s.test
+  if(!s.test)$('#flow').textContent='Přijato '+s.callbacks+' · přeskočeno při výpočtu '+s.skippedBusy+
+    ' · kvůli limitu '+s.skippedRate+' · výpadky kamery '+s.gaps
 }
 $('#report').onclick=()=>{
   if(session?.lastResult)measure({...session.lastResult,gaps:session.gaps})
@@ -69,7 +76,7 @@ $('#report').onclick=()=>{
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
   download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
 }
-import {backendLabel,fallbackReason,matches} from '../lab/session.js?v=7'
+import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=7'
 import {preference,modelBackends} from './preferences.js?v=1'
 import {resolution,mirSizes} from './resolution.js?v=2'
 const mirResolution=resolution(select,'camera',64,()=>mode==='mir')
@@ -235,16 +242,21 @@ function layout(w,h) {
   sizeCanvas(dst,w,h)
   view.style.setProperty('--ratio',w/h)
 }
-function wipe() {
+function clearMetrics() {
+  $('#retryBackend').hidden=true
+  $('#report').disabled=true
   measurement=null
   $('#backendStatus').textContent=''
   $('#metrics').hidden=true
   $('#median').textContent=''
   $('#timing').hidden=true
-  view.classList.toggle('single',mode==='custom')
-  for(const c of [buffer,small,src,dst]) {c.width=1;c.height=1}
   $('#durationLabel').textContent='výpočet'
   $('#rate').textContent=$('#duration').textContent=$('#size').textContent='—'
+}
+function wipe() {
+  clearMetrics()
+  view.classList.toggle('single',mode==='custom')
+  for(const c of [buffer,small,src,dst]) {c.width=1;c.height=1}
   $('#device').textContent='Kamera vypnutá'
   $('#left').textContent='Originál'
   $('#right').textContent='Úprava'
@@ -279,6 +291,7 @@ async function demo() {
 }
 function release() {
   night.close()
+  $('#retryBackend').hidden=true
   const old=session
   session=null
   $('#monitor').hidden=$('#frameFlag').hidden=true
@@ -295,6 +308,7 @@ function release() {
     clearInterval(old.pulse)
     if(old.track)old.track.onended=old.track.onmute=old.track.onunmute=null
     old.camera?.dispose()
+    clearTimeout(old.playTimer)
     clearTimeout(old.timeout)
     clearTimeout(old.watch)
     if(old.vfc!=null) video.cancelVideoFrameCallback?.(old.vfc)
@@ -393,7 +407,13 @@ function waitFrame(s) {
     s.time=video.currentTime
     s.sourceAt=performance.now()
     if(s.phase==='missing')monitor(s)
-    if(s.count!==s.sent){s.fresh=true;return}
+    if(!s.backend)return
+    s.callbacks++
+    if(s.count!==s.sent){
+      if(s.fresh)s.skippedBusy++
+      s.fresh=true
+      return
+    }
     submitLatest(s)
   }
   if(video.requestVideoFrameCallback)s.vfc=video.requestVideoFrameCallback(capture)
@@ -403,7 +423,7 @@ function submitLatest(s) {
   try {
     s.fresh=false
     const cap=night.rate
-    if(cap&&s.frameAt!=null&&s.sourceAt-s.frameAt<1000/cap-1)return
+    if(cap&&s.frameAt!=null&&s.sourceAt-s.frameAt<1000/cap-1){s.skippedRate++;return}
     s.frameAt=s.sourceAt
     submit(s)
   } catch {stop('Čtení obrazu se nezdařilo. Zkus kameru znovu.',true)}
@@ -442,11 +462,11 @@ function monitor(s,force=false) {
     $('#light').textContent=''
   }
   if(!changed&&!force)return
-  const direct=s.direct
+  const direct=s.direct||s.switching
   night.availability(!direct&&!missing&&s.resultAt!=null,direct?'direct':phase)
   if(phase!=='on')$('#rate').textContent='—'
   $('#hold').disabled=direct||missing||s.resultAt==null
-  $('#direct').disabled=missing
+  $('#direct').disabled=missing||s.switching
   $('#divider').disabled=direct||missing
   view.classList.toggle('missing',missing)
   view.classList.toggle('direct',direct)
@@ -456,6 +476,8 @@ function monitor(s,force=false) {
     phase==='late'?'Opožděný výsledek':phase==='waiting'?'Čekám na výpočet':''
   if(missing) {
     displayState('missing','Výpadek','Kamera nedodává nový obraz. Čekám na obnovení.')
+  } else if(s.switching) {
+    displayState('direct','Přepínám','Přímý obraz během přípravy výpočtu. Kamera zůstává zapnutá.')
   } else if(direct) {
     displayState('direct','Kamera',s.warning+'Přímý obraz bez digitálního výřezu. Úprava dál běží na pozadí.')
   } else if(phase==='waiting') {
@@ -468,7 +490,7 @@ function monitor(s,force=false) {
 }
 $('#direct').onclick=()=>{
   const s=session
-  if(!s?.track||s.phase==='missing')return
+  if(!s?.track||s.switching||s.phase==='missing')return
   s.direct=!s.direct
   $('#direct').setAttribute('aria-pressed',String(s.direct))
   $('#direct').textContent=s.direct?'Porovnat':'Přímý obraz'
@@ -494,11 +516,13 @@ function sendFrame(s) {
   let input=buffer
   if(mode==='mir'||mode==='custom') {
     const k=mode==='mir'?s.edge/Math.max(width,height):Math.min(customSpec.input.w/width,customSpec.input.h/height)
-    sizeCanvas(small,Math.max(1,Math.round(width*k)),Math.max(1,Math.round(height*k)))
-    const c=context(small)
-    c.imageSmoothingQuality='high'
-    c.drawImage(buffer,0,0,small.width,small.height)
-    input=small
+    if(k!==1){
+      sizeCanvas(small,Math.max(1,Math.round(width*k)),Math.max(1,Math.round(height*k)))
+      const c=context(small)
+      c.imageSmoothingQuality='high'
+      c.drawImage(buffer,0,0,small.width,small.height)
+      input=small
+    }
   }
   const w=input.width,h=input.height
   const rgba=context(input).getImageData(0,0,w,h).data
@@ -523,10 +547,13 @@ function sendFrame(s) {
     s.lastStats=-Infinity
   }
   const options=s.night?{...s.night,time:s.frameAt,epoch:s.gaps+'|'+s.key}:null
+  // Only an outstanding inference can time out. Capture gaps are handled by monitor().
+  if(!s.test)s.watch=setTimeout(s.fail,s.frameLimit,'Výpočet trvá příliš dlouho.',true)
   s.worker.postMessage({type:'frame',rgba,w,h,night:options,benchmark:s.benchmark,number:++s.sent,edge:s.edge,tuning:s.tuning},[rgba.buffer])
 }
 function draw(s,data) {
   if(data.number!==s.sent || data.number<=s.count)return
+  clearTimeout(s.watch)
   const now=performance.now()
   if(!s.test&&(data.number<=s.invalidThrough||s.track.muted||s.muted||now-s.sourceAt>=SOURCE_LIMIT)) {
     s.count++
@@ -559,11 +586,12 @@ function draw(s,data) {
     out.globalAlpha=1
   }
   s.count++
-  clearTimeout(s.watch)
-  if(!s.test)s.watch=setTimeout(()=>{s.fail('Další snímek trvá příliš dlouho. Zkus menší model nebo rozlišení.')},s.frameLimit)
+  s.switching=false
   if(!s.lastResult)$('#right').textContent=config[mode].name
   if(!s.lastResult&&!s.test) {
-    $('#device').textContent=s.cameraName+' · '+s.backend
+    $('#device').textContent=s.cameraName+' · '+s.backend+(s.reason?' (záloha)':'')
+    $('#retryBackend').hidden=!s.reason
+    $('#retryBackend').textContent='Zkusit znovu '+engines[s.requested]
     if(mode==='custom')$('#modelInfo').textContent='Model právě zpracovává obraz z kamery.'
   }
   if(!s.test){
@@ -578,6 +606,8 @@ function draw(s,data) {
   if(s.durations.length>30)s.durations.shift()
   const fps=(s.times.length-1)*1000/(now-s.times[0])
   s.lastResult={night:s.night?{...s.night,rate:night.rate}:{rate:night.rate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
+    callbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,discarded:s.discarded,
+    retries:s.retries,retryReason:s.retryReason,support:s.support,
     frameMs:now-s.frameAt,levels:s.levels,gaps:s.gaps,slowFrames:s.slowFrames,
     setupMs:s.setupMs,firstMs:s.firstMs,benchmark:s.benchmark,
     backend:s.backend,requested:s.requested,reason:s.reason,test:s.test,durations:s.durations.slice(),preview:[w,h]}
@@ -637,9 +667,9 @@ async function camera(s) {
     displayState('loading','Připojuji','Čekám na obraz z kamery…')
     video.muted=true
     video.srcObject=stream
-    s.watch=setTimeout(()=>{if(session===s)stop('Kamera neposlala obraz. Zkus jinou kameru nebo samostatný prohlížeč.',true)},15000)
+    s.playTimer=setTimeout(()=>{if(session===s)stop('Kamera neposlala obraz. Zkus jinou kameru nebo samostatný prohlížeč.',true)},15000)
     await video.play()
-    clearTimeout(s.watch)
+    clearTimeout(s.playTimer)
     if(session!==s)return
     // Several drivers expose exposure controls only once video is flowing.
     s.camera=attachCamera(track)
@@ -652,9 +682,8 @@ async function camera(s) {
     track.onmute=()=>{s.muted=true;monitor(s)}
     track.onunmute=()=>{s.muted=false}
     s.pulse=setInterval(()=>monitor(s),125)
-    $('#device').textContent=s.cameraName+' · '+s.backend
+    $('#device').textContent=s.cameraName+' · '+(s.backend||'Příprava')
     monitor(s)
-    s.watch=setTimeout(()=>{s.fail('První snímek trvá příliš dlouho. Zkus menší model nebo rozlišení.')},s.frameLimit)
     waitFrame(s)
   } catch(e) {
     if(session!==s)return
@@ -665,19 +694,19 @@ async function camera(s) {
     stop(camError(e),true)
   }
 }
-async function testDrawing(s) {
+async function testDrawing(s,worker) {
   try {
     displayState('loading','Zpracování','Počítám testovací kresbu…')
     const img=new Image()
     img.src='../assets/pred.png'
     await img.decode()
-    if(s!==session)return
+    if(s!==session||worker!==s.worker)return
     sizeCanvas(buffer,img.naturalWidth,img.naturalHeight)
     context(buffer).drawImage(img,0,0)
     sendFrame(s)
-  } catch {if(s===session)stop('Testovací kresbu se nepodařilo načíst.',true)}
+  } catch {if(s===session&&worker===s.worker)stop('Testovací kresbu se nepodařilo načíst.',true)}
 }
-function start(test=false,cpuRetry=false,benchmark=false,reason) {
+function start(test=false,benchmark=false) {
   if((mode==='mir'||mode==='custom')&&!files[mode]) {$('#file').click();return}
   if(!isSecureContext || (!test&&!navigator.mediaDevices?.getUserMedia))
     return stop('Kamera vyžaduje HTTPS a samostatný prohlížeč. Otevři odkaz v Chrome nebo Safari.',true)
@@ -686,56 +715,99 @@ function start(test=false,cpuRetry=false,benchmark=false,reason) {
   release()
   frozen=false
   wipe()
-  const s={test,benchmark,gaps:0,discarded:0,slowFrames:0,invalidThrough:0,direct:false,initStart:performance.now(),frameLimit:mode==='mir'||mode==='custom'?120000:30000,times:[],durations:[],count:0,sent:0,edge:choices[mode]||128,lastStats:0,changed:0}
+  const s={test,benchmark,gaps:0,direct:false,frameLimit:mode==='mir'||mode==='custom'?120000:30000}
   session=s
-  s.requested=$('#accelerator').value
-  s.reason=reason
-  let accelerator=cpuRetry?'wasm':s.requested
-  const fail=s.fail=text=>{
-    if(s!==session)return
-    if(accelerator!=='wasm')start(test,true,benchmark,fallbackReason(text,!!s.backend))
-    else stop(text,true)
-  }
   ui(true)
   // Mobile WebKit can defer playback of offscreen media. A lens change or
   // a keyboard can leave the whole preview above the current viewport.
   if(!test&&!expanded)view.scrollIntoView({block:'nearest',behavior:'instant'})
   if(mode==='custom')$('#modelInfo').textContent='Připravuji vlastní model…'
   displayState('loading','Příprava','Spouštím '+config[mode].name+'…')
+  selectBackend(s)
+}
+function selectBackend(s) {
+  s.requested=$('#accelerator').value
+  s.retries=0
+  s.retryReason=undefined
+  s.edge=choices[mode]||128
+  boot(s,s.requested)
+}
+// Replace only the compute worker. Keep the stream, camera constraints and
+// single capture loop alive. Never publish frames from a retired worker.
+function boot(s,accelerator,reason) {
+  clearTimeout(s.timeout)
+  clearTimeout(s.watch)
+  s.worker?.terminate()
+  clearMetrics()
+  Object.assign(s,{initStart:performance.now(),reason,backend:null,frameAt:null,resultAt:null,
+    lastResult:null,fresh:false,switching:!!s.track,avg:undefined,changed:0,lastStats:-Infinity,
+    discarded:0,slowFrames:0,invalidThrough:0,times:[],durations:[],count:0,sent:0,
+    callbacks:0,skippedBusy:0,skippedRate:0})
+  if(s.track){
+    night.reset()
+    $('#device').textContent=s.cameraName+' · '+engines[accelerator]+'…'
+    $('#age').textContent='Čekám na úpravu'
+    $('#light').textContent=''
+    monitor(s,true)
+    if(session!==s)return
+  }
+  $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    s.worker=new Worker('../assets/rt/camera-worker.js?v=lab9')
-    s.timeout=setTimeout(()=>fail('Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.'),90000)
-    s.worker.onmessage=({data})=>{
-      if(session!==s)return
+    const worker=s.worker=new Worker('../assets/rt/camera-worker.js?v=live10')
+    const current=()=>session===s&&s.worker===worker
+    const fail=s.fail=(text,timedOut=false,lost=false)=>{
+      if(!current())return
+      if(accelerator==='wasm')return stop(text,true)
+      const why=lost?'Prohlížeč oznámil ztrátu zařízení '+engines[accelerator]+'.':fallbackReason(text,!!s.backend)
+      // Retry once only after the accelerator actually delivered live frames.
+      // No FPS threshold, retry loop, or second wait after a timeout.
+      if(s.track&&s.lastResult&&!s.retries&&!timedOut){
+        s.retries++
+        s.retryReason=why
+        return boot(s,accelerator)
+      }
+      boot(s,'wasm',why)
+    }
+    s.timeout=setTimeout(fail,90000,'Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.',true)
+    worker.onmessage=({data})=>{
+      if(!current())return
+      if(data.type==='lost')return fail('Spojení s akcelerátorem se přerušilo.',false,true)
       if(data.type==='error')return fail(data.error)
       if(data.type==='progress'&&s.benchmark) {
         clearTimeout(s.watch)
         s.watch=setTimeout(()=>s.fail('Jeden výpočet trvá příliš dlouho. Zkus menší model.'),s.frameLimit)
         return displayState('loading','Měření','Počítám kresbu · '+data.sample+' z 5')
       }
-      if(data.type==='note')return displayState('loading','Příprava',data.message)
+      if(data.type==='note'&&!s.track)return displayState('loading','Příprava',data.message)
       if(data.type==='verified'){files[mode]=data.file;settings();return}
       if(data.type==='ready') {
         clearTimeout(s.timeout)
         s.setupMs=performance.now()-s.initStart
         s.backend=data.backend
+        s.support=data.support
+        if(s.support)$('#workerSupport').textContent='Výpočetní vlákno · WebGPU '+(s.support.webgpu?'ano':'ne')+
+          ' · WebNN '+(s.support.webnn?'ano':'ne')
         if(!matches(accelerator,s.backend)){
           accelerator='wasm'
           s.reason='Modul zvolil CPU.'
         }
-        $('#backendStatus').textContent=backendLabel(s.requested,s.backend,s.reason)
+        $('#backendStatus').textContent=backendLabel(s.requested,s.backend,s.reason)+
+          (s.retries&&!s.reason?' · nový pokus po přerušení':'')
         if(s.test) {
           s.watch=setTimeout(()=>{s.fail('Výpočet na kresbě trvá příliš dlouho. Zkus menší model.')},s.frameLimit)
-          testDrawing(s)
-        } else camera(s)
+          testDrawing(s,worker)
+        } else if(!s.cameraStarted) {
+          s.cameraStarted=true
+          camera(s)
+        }
         return
       }
       if(data.type==='frame') {
         try {draw(s,data)} catch {stop('Zobrazení selhalo. Zkus jinou velikost náhledu.',true)}
       }
     }
-    s.worker.onerror=()=>{fail('Výpočet se přerušil. Zkus jej spustit znovu s menším náhledem.')}
-    s.worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{accelerator,hash:customSpec?.hash}})
+    worker.onerror=worker.onmessageerror=()=>{fail('Výpočet se přerušil. Zkus jej spustit znovu s menším náhledem.')}
+    worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{accelerator,live:!s.test,hash:customSpec?.hash}})
   } catch {stop('Prohlížeč nespustil výpočet. Zkus aktuální Chrome nebo Safari.',true)}
 }
 function change(next) {
@@ -760,7 +832,7 @@ select.onchange=()=>{
     session.edge=choices.zero||128
     session.changed=session.count
     session.avg=undefined
-  }else if(session)start()
+  }else if(session)selectBackend(session)
   else if(frozen)stop()
   else settings()
 }
@@ -814,7 +886,7 @@ $('#testImage').onclick=$('#tryDrawing').onclick=()=>{
   if(!expanded)$('#lab').scrollIntoView({block:'nearest'})
 }
 $('#benchStart').onclick=()=>{
-  start(true,false,true)
+  start(true,true)
   if(!expanded)$('#lab').scrollIntoView({block:'nearest'})
 }
 $('#start').onclick=()=>start()
@@ -826,9 +898,12 @@ $('#retryLive').onclick=()=>{
   if(mode==='zero')choices.zero=64
   start()
 }
+$('#retryBackend').onclick=()=>{
+  if(session?.track&&session.reason)selectBackend(session)
+}
 $('#accelerator').onchange=()=>{
   if(session?.benchmark)stop('Výpočet se změnil. Spusť zkoušku znovu.')
-  else if(session)start(session.test)
+  else if(session)selectBackend(session)
   else if(frozen)stop('Výpočet se změnil. Spusť zkoušku znovu.')
 }
 for(const id of ['#order','#inRange','#outRange'])$(id).onchange=()=>{

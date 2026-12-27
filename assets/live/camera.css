@@ -278,6 +278,7 @@ footer.wrap{padding:8px 0 32px;flex-wrap:wrap;font-size:14px;gap:12px}
  #lab.expanded #direct{width:100%}
 }
 #liveCompute{margin:12px 0 20px}
+#retryBackend{margin:0 0 14px;padding:10px 14px;border:1px solid currentColor;border-radius:9px;color:var(--blue)}
 #liveCompute label{display:block;font-weight:650;font-size:16px}
 #liveCompute select{display:block;width:100%;margin:6px 0 12px;min-width:0}
 #shapeInfo,#liveCompute #backendStatus{font-size:14px;color:var(--soft)}

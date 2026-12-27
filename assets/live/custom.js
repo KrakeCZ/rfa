@@ -169,12 +169,43 @@ export function codec({input,output},{inRange,outRange,order,manual}) {
   }
   const index=(spec,pos,k)=>spec.layout==='NHWC'?pos*spec.c+k:pos+plane*k
   const red=order==='rgb'?0:2, blue=2-red
+  // Most camera models use this layout. Hoist range conversion out of
+  // the pixel loop and walk contiguous rows, including letterboxed inputs.
+  const unitRGB=!manual&&inRange==='unit'&&outRange==='unit'&&
+    [input,output].every(t=>t.layout==='NHWC'&&t.dtype==='float32'&&t.c===3)
+  const lut=unitRGB?Float32Array.from({length:256},(_,i)=>i/255):null
+  function normalized(image,x,y,w,h,values){
+    let p=0
+    for(let j=0;j<h;j++){
+      let i=((j+y)*W+x)*3
+      const end=i+w*3
+      if(!values){
+        while(i<end){
+          data[i++]=lut[image[p+red]]
+          data[i++]=lut[image[p+1]]
+          data[i++]=lut[image[p+blue]]
+          p+=4
+        }
+      }else{
+        while(i<end){
+          const r=values[i++],g=values[i++],b=values[i++]
+          check(Number.isFinite(r)&&Number.isFinite(g)&&Number.isFinite(b),
+            'Výstup obsahuje neplatné hodnoty. Zkontroluj rozsah nebo export modelu.')
+          image[p+red]=r*255
+          image[p+1]=g*255
+          image[p+blue]=b*255
+          p+=4
+        }
+      }
+    }
+  }
   function process(image,w,h,values) {
     check(w>=1&&h>=1&&w<=W&&h<=H&&image.length===w*h*4)
     const x=(W-w)>>1,y=(H-h)>>1
     if(values)check(values instanceof arrays[output.dtype]&&values.length===plane*output.c,
       'Výstup neodpovídá očekávanému obrazu.')
-    else data.fill(encode(0))
+    else if(w!==W||h!==H)data.fill(encode(0))
+    if(unitRGB)return normalized(image,x,y,w,h,values)
     let p=0
     for(let j=0;j<h;j++) {
       let pos=(j+y)*W+x

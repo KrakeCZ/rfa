@@ -103,7 +103,7 @@ Pod filtrem je jedna roleta rozlišení pro Zero-DCE a MIRNet DR. Vlastní TFLit
 | Síla úpravy | Míchá původní a zpracovaný obraz ze stejného okamžiku. Při 0 % vidíš originál, výpočet pro měření dál běží. |
 | Automatický kontrast | V každém snímku odhadne 1. a 99. percentil jasu. Zisk je omezený na 3×. Téměř jednobarevnou scénu vynechává. Může zvýraznit šum nebo způsobit kolísání. |
 | Delší strana náhledu | Auto zachová nejvýše 640 px, u většího vlastního vstupu až jeho delší stranu. Volba 360 nebo 480 px sníží objem přenášených obrazových dat. Pevný rozměr vlastního grafu se nezmenší. |
-| Výpočet živého náhledu | CPU je výchozí. WebGPU a WebNN lze vyzkoušet ve všech čtyřech režimech kamery. Při nedostupnosti, chybě nebo vypršení limitu GPU se web pokusí o tentýž model na CPU. Pod volbou uvidíš skutečný způsob výpočtu. |
+| Výpočet živého náhledu | CPU je výchozí. WebGPU a WebNN lze vyzkoušet ve všech čtyřech režimech kamery. Při přerušení fungující akcelerace proběhne jeden pokus o obnovu. Při další chybě, nedostupnosti nebo vypršení limitu se zkusí CPU. Pod volbou uvidíš skutečný způsob výpočtu. |
 
 Web vychází z RGB pixelů videa. Nepřistupuje k RAW datům senzoru ani přímo k rovinám YUV jako Android CameraX. Označení YUV popisuje oddělení jasu od barvy ve webové úpravě. Výsledek se může lišit od Androidu. U modelu trénovaného na RGB vždy porovnej i výchozí režim.
 
@@ -136,7 +136,7 @@ V **Úprava obrazu → Výpočet živého náhledu** zvol WebNN, vyber pevnou ve
 
 ### Jak ověřit WebGPU
 
-V **Úprava obrazu → Výpočet živého náhledu** zvol **Vyzkoušet WebGPU**. U živé kamery se při změně výpočet i kamera znovu spustí. Samotná dostupnost rozhraní v diagnostice nestačí. Sleduj označení při zpracování a v uloženém JSON. `requestedBackend` vyjadřuje volbu, `engine` výsledek hlášený modulem a `fallbackReason` případný důvod přechodu na CPU. Volba `wasm` označuje výchozí větev CPU, která u Fast Retinexu používá JavaScript.
+V **Úprava obrazu → Výpočet živého náhledu** zvol **Vyzkoušet WebGPU**. Při změně výpočtu nebo obnově po chybě zůstává otevřená stejná kamera se stejným nastavením. Do první nové úpravy uvidíš přímý obraz bez digitálního výřezu. Rozpracovaná série se zruší. Při přechodu na CPU se uložená volba zachová a můžeš použít **Zkusit znovu**. Samotná dostupnost rozhraní v diagnostice nestačí. Sleduj označení při zpracování a v uloženém JSON. `requestedBackend` vyjadřuje volbu, `engine` výsledek hlášený modulem a `fallbackReason` případný důvod přechodu na CPU. Volba `wasm` označuje výchozí větev CPU, která u Fast Retinexu používá JavaScript.
 
 | Režim | Cesta přes WebGPU | Záloha |
 | --- | --- | --- |
@@ -145,6 +145,8 @@ V **Úprava obrazu → Výpočet živého náhledu** zvol **Vyzkoušet WebGPU**.
 | MIRNet a vlastní TFLite | LiteRT může ponechat část nebo celý graf na CPU. Neurčitou akceleraci označíme jako nepotvrzenou | LiteRT na CPU |
 
 WebGPU se zkouší ve výpočetním vlákně. Ovladač, prohlížeč, dostupná paměť a konkrétní operace mohou způsobit návrat na CPU. Rozhraní může používat i softwarový adaptér. Převody barev, kreslení a další kroky nadále mohou zatěžovat CPU. U malé sítě může přenos dat převážit nad úsporou času. Rozhoduj se podle opakovaného měření stejné velikosti. Web přímo nevolá Android NNAPI.
+
+Zpoždění samo o sobě nemění backend. Při vytížení se vybírá nejnovější dostupný snímek. Živý výpočet má limit 30 sekund, u MIRNetu a vlastního TFLite 120 sekund. Výpadek přísunu obrazu má vlastní kratší limit. Po skrytí stránky se kamera vypne.
 
 ### Jak srovnat dva telefony
 
@@ -157,7 +159,10 @@ Vypni kameru a otevři [Porovnat výkon bez kamery](https://krakecz.github.io/rf
 Měření JSON je dostupné pro všechny režimy. Zkontroluj shodu celého SHA-256 a stejný rozsah vstupu, výstupu a pořadí barev. Začni kresbou, kde výsledek neovlivní expozice, objektiv ani pohyb. Zkus několik běhů. Výsledek jediného snímku může ovlivnit první spuštění. Pro živý test použij stejnou scénu i světlo a pokud to rychlost dovolí, nech doběhnout alespoň 30 snímků.
 
 - `samplesMs` obsahuje posledních nejvýše 30 časů ve workeru včetně převodů pixelů a samotného běhu sítě. `medianMs` je jejich medián. Načítání souboru, sestavení grafu, čekání na kameru a vykreslení do tohoto času nepatří.
-- `previewFps` vychází z časů zobrazení až 12 posledních snímků. U kresby nebo po jediném snímku je hodnota `null`. `frames` počítá všechny výsledky od spuštění. `camera` uvádí dostupnou šířku, výšku a orientaci kamery. `preview` je velikost porovnávaného náhledu. Tvary v JSON odpovídají pořadí os exportu. U dostupných ovladačů se přidá také čas, EV, ISO nebo zoom. Snímek nese poslední údaje prohlížeče při odběru. Při změně nastavení obrazu nebo rozlišení se okno měření obnoví.
+- `previewFps` vychází z časů zobrazení až 12 posledních snímků. U kresby nebo po jediném snímku je hodnota `null`. `frames` počítá výsledky aktuálního výpočetního vlákna. `camera` uvádí dostupnou šířku, výšku a orientaci kamery. `preview` je velikost porovnávaného náhledu. Tvary v JSON odpovídají pořadí os exportu. U dostupných ovladačů se přidá také čas, EV, ISO nebo zoom. Snímek nese poslední údaje prohlížeče při odběru. Při změně nastavení obrazu nebo rozlišení se okno měření obnoví.
+- `p95Ms` je čas, do kterého skončilo alespoň 95 % měření v okně. Porovnej ho s mediánem, abys poznal občasné dlouhé výpočty.
+- `sourceCallbacks` počítá nové snímky zaznamenané stránkou během běhu daného backendu. `skippedBusy` počítá čekající snímky nahrazené novějším, `skippedRate` přeskočení kvůli nastavenému limitu a `discardedResults` výsledky zahozené při výpadku zdroje. Snímky ztracené před doručením stránce nelze takto spočítat.
+- `workerSupport` ukazuje dostupnost rozhraní ve výpočetním vlákně. Úspěch modelu ani použití NPU tím nejsou potvrzené. `acceleratorRetries` a `retryReason` popisují automatickou obnovu od poslední ruční volby. Změnou backendu začíná nové měření.
 - JSON se ukládá do zařízení. Obsahuje celý otisk modelu a zvolená nastavení. Neobsahuje váhy, název souboru, výrobní označení telefonu, ID kamery ani snímky. Typ telefonu a verzi prohlížeče si při porovnávání poznamenej zvlášť.
 
 ### Co připravit při exportu

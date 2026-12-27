@@ -1,0 +1,87 @@
+"""Inject backend failures independently of the host driver or real camera."""
+import json
+import re
+from playwright.sync_api import expect
+
+
+def recovery(browser, url, video):
+    p = browser.new_page(viewport={'width': 390, 'height': 820})
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.goto(url + 'kamera/?mode=fast')
+    p.evaluate(video)
+    p.evaluate("""() => {
+      const Native = Worker
+      window.attempts = []
+      window.Worker = class {
+        constructor(url, options) {
+          if (!String(url).includes('camera-worker')) return new Native(url, options)
+          window.current = this
+        }
+        emit(data) { this.onmessage({data}) }
+        terminate() { window.retired = this }
+        postMessage({type,options,rgba,w,h,number}) {
+          if (type === 'init') {
+            const k = options.accelerator
+            attempts.push(k)
+            const backend = {webgpu:'WebGPU',webnn:'WebNN',wasm:'CPU · RGB'}[k]
+            setTimeout(()=>this.emit({type:'ready',backend}),window.delayInit||5)
+          } else {
+            if(this.busy)throw Error('Concurrent frames')
+            this.busy = true
+            setTimeout(()=>{
+              this.busy = false
+              this.emit({type:'frame',pixels:rgba,w,h,number,ms:12})
+            },window.delayFrame||12)
+          }
+        }
+      }
+      window.fail = () => current.emit({type:'error',error:'private-driver-path'})
+    }""")
+    state = p.locator('#state')
+    p.select_option('#accelerator', 'webgpu')
+    p.click('#start')
+    expect(state).to_have_text('Živě')
+    p.locator('#zoom').evaluate("""el=>{el.value=2;el.dispatchEvent(new Event('change'))}""")
+    p.wait_for_function('videoTrack.getSettings().zoom===2')
+    p.evaluate('window.delayFrame=1050')
+    expect(state).to_have_text('Zpoždění')
+    p.evaluate('window.delayFrame=0')
+    expect(state).to_have_text('Živě')
+    assert p.evaluate('attempts') == ['webgpu']
+    p.evaluate("window.delayInit=250;current.emit({type:'lost'})")
+    expect(p.locator('#view')).to_have_class(re.compile(r'\bdirect\b'))
+    p.evaluate("retired.emit({type:'error',error:'obsolete'})")
+    expect(state).to_have_text('Živě')
+    assert p.evaluate('attempts') == ['webgpu', 'webgpu']
+    p.evaluate('fail()')
+    expect(p.locator('#retryBackend')).to_be_visible()
+    expect(state).to_have_text('Živě')
+    expect(p.locator('#accelerator')).to_have_value('webgpu')
+    assert p.evaluate('attempts') == ['webgpu', 'webgpu', 'wasm']
+    p.locator('#benchmark').evaluate('d=>d.open=true')
+    with p.expect_download() as save:
+        p.click('#report')
+    data = json.loads(save.value.path().read_text(encoding='utf-8'))
+    assert data['acceleratorRetries'] == 1 and data['engine'] == 'CPU · RGB'
+    assert data['p95Ms'] == data['medianMs'] == 12 and data['sourceCallbacks'] >= data['frames']
+    assert 'ztrátu zařízení WebGPU' in data['retryReason']
+    assert data['fallbackReason'] and 'private-driver-path' not in str(data)
+    p.click('#retryBackend')
+    expect(state).to_have_text('Živě')
+    expect(p.locator('#backendStatus')).to_have_text('WebGPU')
+    p.select_option('#accelerator', 'webnn')
+    expect(state).to_have_text('Živě')
+    p.evaluate('fail()')
+    expect(state).to_have_text('Živě')
+    expect(p.locator('#device')).to_contain_text('WebNN')
+    assert p.evaluate('attempts.slice(-3)') == ['webgpu', 'webnn', 'webnn']
+    assert p.evaluate("calls===1 && videoTrack.readyState==='live' && videoTrack.getSettings().zoom===2")
+    p.evaluate('window.delayInit=500;fail()')
+    p.click('#stopCam')
+    p.evaluate("retired.emit({type:'ready',backend:'obsolete'})")
+    expect(state).to_have_text('Ukázka')
+    assert p.evaluate("calls===1 && videoTrack.readyState==='ended'")
+    assert not errors, errors
+    p.close()
+    print('Slow frames, worker recovery, bounded fallback, retry and stop passed', flush=True)

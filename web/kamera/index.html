@@ -156,6 +156,7 @@
    <div id="liveCompute">
      <label id="backendBox">Výpočet živého náhledu<select id="accelerator"><option value="wasm">CPU · výchozí</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option><option value="webnn">WebNN · experiment · záloha CPU</option></select></label>
      <p id="backendStatus" role="status"></p>
+     <button id="retryBackend" type="button" hidden>Zkusit znovu</button>
      <label for="previewSize">Delší strana náhledu</label>
      <select id="previewSize"><option value="0">Auto · podle modelu</option><option value="640">640 px · detail</option><option value="480">480 px · vyváženě</option><option value="360">360 px · úsporně</option></select>
    </div>
@@ -244,12 +245,14 @@
      <p>WebGPU může zrychlit model i filtr. Skutečný způsob výpočtu uvidíš po spuštění. Pro srovnání vyber pevné rozlišení a stejnou kresbu.</p>
      <p>Auto použije až 640 px, u většího vlastního vstupu až jeho delší stranu. Rozlišení sítě se volí zvlášť.</p>
      <dl id="features"></dl>
+     <p id="workerSupport">Dostupnost rozhraní ve výpočetním vlákně ověříme při spuštění modelu.</p>
      <p>Po spuštění doplníme možnosti zvolené kamery. Dostupnost WebGPU se potvrdí až při výpočtu.</p>
      <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KOMPATIBILITA.md">Přehled testů a návod ↗</a>
     </details>
    </div>
       <div id="metrics" hidden>
        <p id="median"></p>
+       <p id="flow" hidden></p>
        <p id="timing" hidden></p>
        <button id="report">Uložit výsledky měření (JSON)</button>
        <small>Obsahuje nastavení a u modelů i otisk. Bez názvu souboru, ID kamery a obrázků.</small>

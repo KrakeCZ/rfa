@@ -1,6 +1,6 @@
 // Classic worker for the LiteRT Emscripten loader. Images stay in this worker
 // and its parent. All runtime code is served from the Pages origin.
-let night
+let night,onLost
 let runner, backend, limit, family, effects, confirmed=true
 const note=message=>postMessage({type:'note',message})
 const clamp=v=>Math.max(0,Math.min(255,Math.round(v)))
@@ -42,6 +42,7 @@ async function compile(bytes,options) {
   const active=model.options?.accelerator
   backend='LiteRT · CPU'
   if(active==='webnn'||(gpu&&active==='webgpu')){
+    if(gpu&&onLost)gpu.lost?.then(onLost)
     confirmed=model.isFullyAccelerated
     backend='LiteRT · '+(active==='webnn'?'WebNN':'WebGPU')
     if(!confirmed)backend+=' požadováno / CPU · akcelerace nepotvrzena'
@@ -90,7 +91,7 @@ async function mirEngine(weights,n,api,options) {
   }
 }
 async function customEngine(file,options) {
-  const api=await import('../live/custom.js?v=studio1')
+  const api=await import('../live/custom.js?v=live2')
   const {bytes,spec}=await api.readCustom(file)
   if(spec.hash!==options.hash)throw Error('Soubor se změnil. Vyber ho znovu.')
   let adapter,adapterKey
@@ -125,19 +126,20 @@ async function customEngine(file,options) {
   }
 }
 async function nn(weights) {
-  const {nnEngine}=await import('../live/webnn.js?v=1')
-  runner=await nnEngine(weights)
+  const {nnEngine}=await import('../live/webnn.js?v=2')
+  runner=await nnEngine(weights,onLost)
   backend='WebNN'
 }
 async function gpu(weights) {
   note('Připravuji WebGPU…')
-  const {gpuEngine}=await import('../live/webgpu.js?v=1')
-  runner=await gpuEngine(weights)
+  const {gpuEngine}=await import('../live/webgpu.js?v=2')
+  runner=await gpuEngine(weights,onLost)
   backend='WebGPU'
 }
 async function init({kind,file,edge,options={}}) {
   effects=await import('../live/effects.js?v=studio2')
   if(options.accelerator==='webnn'&&(!navigator.ml?.createContext||typeof self.MLGraphBuilder!=='function'))throw Error('WebNN není dostupné ve výpočetním vlákně.')
+  if(options.live)onLost=()=>postMessage({type:'lost'})
   family=kind
   limit=edge
   if(kind==='fast') {
@@ -164,7 +166,8 @@ async function init({kind,file,edge,options={}}) {
     else if(kind==='zero'&&options.accelerator==='webnn')await nn(bytes)
     else runner=kind==='zero'?await zeroEngine(bytes):await mirEngine(bytes,edge,api,options)
   }
-  postMessage({type:'ready',backend,confirmed})
+  const support={webgpu:!!navigator.gpu?.requestAdapter,webnn:!!navigator.ml?.createContext&&typeof self.MLGraphBuilder==='function'}
+  postMessage({type:'ready',backend,confirmed,support})
 }
 self.onmessage=async({data})=>{
   try {
