@@ -51,7 +51,7 @@ export function session(config,signal,report) {
     signal.throwIfAborted()
     try {
       if(!ready){
-        worker=new Worker(onnx?'./assets/rt/astro-worker.js?v=lab7':'./assets/rt/camera-worker.js?v=families1')
+        worker=new Worker(onnx?'./assets/rt/astro-worker.js?v=lab7':'./assets/rt/camera-worker.js?v=families2')
         const msg=await ask({type:'init',kind:config.kind,edge:config.edge,file:config.file,
           options:{hash:config.hash,accelerator}})
         backend=msg.backend

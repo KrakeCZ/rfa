@@ -1,4 +1,4 @@
-"""Optional Chromium check for a built _site with a local Zero-DCE or Real-ESRGAN file."""
+"""Optional Chromium check with local Zero-DCE, Real-ESRGAN or catalog weights."""
 import argparse
 import os
 import threading
@@ -57,36 +57,44 @@ def check(page, url, filename):
     }""")
 
 
-def check_sr(page, url, filename):
+def check_onnx(page, url, filename, family):
     # No fetching, patching or rebundling weights in this test. Exercise
     # the actual worker and fail if the GPU run silently selected the CPU.
     page.goto(url)
     select_weights(page, filename)
-    return page.evaluate("""async() => {
+    return page.evaluate("""async family => {
       const {session}=await import('./assets/lab/session.js')
       const {difference,pattern}=await import('./assets/lab/performance.js')
       const file=document.querySelector('#testWeights').files[0]
-      const input=pattern(128,128)
+      const {readCustom}=await import('./assets/live/custom.js')
+      const spec=family?(await readCustom(file)).spec:null
+      if(family&&!spec.profile?.edge)throw Error('Select an ONNX or PT/PTH catalog profile')
+      const edge=family?spec.profile.edge:128
+      const out=family?edge:512
+      const input=pattern(edge,edge)
       async function run(accelerator){
-        const c={kind:'sr',edge:128,file,accelerator,frameTuning:{color:'rgb'}}
+        const c={kind:family?'custom':'sr',edge,file,accelerator,hash:spec?.hash,strict:true,
+          frameTuning:{color:'rgb',ranges:{order:'rgb',inRange:'unit',outRange:'unit'}}}
         const engine=session(c,new AbortController().signal,()=>{})
         try{
-          const frame=await engine.process(input,128,128)
-          if(frame.w!==512||frame.h!==512||frame.pixels.length!==512*512*4)
-            throw Error('Unexpected x4 shape')
+          const frame=await engine.process(input,edge,edge)
+          if(frame.w!==out||frame.h!==out||frame.pixels.length!==out*out*4)
+            throw Error('Unexpected output shape')
           if(accelerator==='webgpu'&&engine.backend!=='ONNX · WebGPU')
             throw Error(engine.backend)
           return frame.pixels
         }finally{engine.close()}
       }
       return difference(await run('wasm'),await run('webgpu'))
-    }""")
+    }""", family)
 
 
 if __name__ == '__main__':
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument('weights', type=Path)
-    args.add_argument('--sr', action='store_true', help='Check pinned Real-ESRGAN x4v3 ONNX instead of Zero-DCE')
+    modes = args.add_mutually_exclusive_group()
+    modes.add_argument('--sr', action='store_true', help='Check pinned Real-ESRGAN x4v3 ONNX instead of Zero-DCE')
+    modes.add_argument('--family', action='store_true', help='Check a catalog PT, PTH or ONNX model')
     args.add_argument('--swiftshader', action='store_true', help='Use software WebGPU for correctness only')
     options = args.parse_args()
     flags = ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
@@ -96,9 +104,9 @@ if __name__ == '__main__':
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.getenv('BROWSER_PATH'), args=flags)
             url = f'http://127.0.0.1:{server.server_port}/'
-            if options.sr:
-                mae = check_sr(browser.new_page(), url, options.weights)
-                print('Real-ESRGAN 128x128 -> 512x512, WebGPU vs CPU RGB MAE:', mae)
+            if options.sr or options.family:
+                mae = check_onnx(browser.new_page(), url, options.weights, options.family)
+                print(options.weights.name, 'WebGPU vs CPU RGB MAE:', mae)
                 assert mae <= 2
             else:
                 for row in check(browser.new_page(), url+'kamera/', options.weights):

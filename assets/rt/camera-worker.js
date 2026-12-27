@@ -96,7 +96,7 @@ async function customEngine(file,options) {
   if(spec.hash!==options.hash)throw Error('Soubor se změnil. Vyber ho znovu.')
   if(spec.profile?.edge){
     note('Sestavuji profil · '+spec.profile.name)
-    const {familyEngine}=await import('./family.js?v=1')
+    const {familyEngine}=await import('./family.js?v=2')
     const engine=await familyEngine(bytes,spec,options.accelerator,api)
     confirmed=engine.confirmed
     backend=engine.backend

@@ -18,7 +18,7 @@ V [laboratoři](https://krakecz.github.io/rfa/#foto) nebo [kameře](https://krak
 
 Výběr souboru je místní. Stažení kontaktuje příslušného hostitele. Ověř podmínky autorů a převodníků pro zamýšlené použití. Pro shodu souborů slouží [seznam URL a SHA-256](../assets/rt/profiles.js). Nezaměňuj původní Zero-DCE a Zero-DCE++, oba soubory se jmenují Epoch99.pth.
 
-Vlastní TFLite nadále přijímá jeden obrazový vstup a výstup do 1024 px na stranu. Pro PT, PTH a ONNX jsou podporovány výhradně uvedené soubory. Prohlížeč kontroluje otisk i uvnitř výpočetního vlákna. U dvanácti checkpointů čte jen číselné rozsahy z ověřených pozic. Doplní je do předem připravené struktury ONNX, znovu ověří celý výsledný graf a až poté ho spustí. Neprovádí Python ani načítání pickle. Šablony mají všechny pozice parametrů vynulované. Váhy si uživatel obstarává samostatně. HVI používá přímo ověřený ONNX se čtyřmi vstupy. Astro ONNX a Real-ESRGAN si ponechávají samostatné předvolby.
+Vlastní TFLite nadále přijímá jeden obrazový vstup a výstup do 1024 px na stranu. Pro PT, PTH a ONNX jsou podporovány výhradně uvedené soubory. Prohlížeč kontroluje otisk i uvnitř výpočetního vlákna. U dvanácti checkpointů čte jen číselné rozsahy z ověřených pozic. Doplní je do předem připravené struktury ONNX, znovu ověří celý výsledný graf a až poté ho spustí. Neprovádí Python ani načítání pickle. Šablony mají všechny pozice parametrů vynulované. Váhy si uživatel obstarává samostatně. HVI na CPU používá přímo ověřený ONNX se čtyřmi vstupy. Pro akceleraci přebírá z ověřeného souboru celou část s parametry a kontroluje také otisk upraveného grafu. Astro ONNX a Real-ESRGAN si ponechávají samostatné předvolby.
 
 ## Volba režimu
 
@@ -36,6 +36,7 @@ RetinexNet potřebuje převod obou fází. FastLLVE vyžaduje interpolaci nauče
 
 Běžné sestavení přes scripts/build.py pracuje bez vah a bez PyTorche. Pro nezávislé ověření lze do složky mimo Git připravit soubory s názvy a otisky dle slovníku files v [generátoru](../scripts/adapters.py). Zdrojové soubory stáhni ze stejných revizí jako příslušné váhy. Všechny vstupy se ověřují SHA-256.
 
+- HVI-CIDNet Generalization z katalogu ulož jako `hvi.onnx`. Referencí pro porovnání je původní ONNX.
 - Multinex používá soubory basicsr/models/archs/Multinex_arch.py a MultinexNano_arch.py s lomítky nahrazenými podtržítky. Konfigurace Options/Multinex_LOL-v1.yaml a Options/MultinexNano_LOLv1.yaml ulož bez cesty s příponou .yml.
 - Z MobileIE-6Ch ulož model/lle_6channel.py jako model_lle_6channel.py a model/utils_IWO.py jako utils.py.
 - SCI používá CVPR/model.py jako CVPR_model.py. Zero-DCE++ používá Zero-DCE++/model.py jako Zero-DCE++_model.py.
@@ -46,7 +47,12 @@ Použité prostředí zahrnuje Python 3.12, torch 2.16.0 CPU, onnx 1.24.0, onnxr
 ```sh
 python scripts/adapters.py /path/to/inputs
 cmp /path/to/inputs/recipes.js assets/rt/recipes.js
-node tests/families.mjs /path/to/inputs/*.pt /path/to/inputs/*.pth
+node tests/families.mjs /path/to/inputs/*.pt /path/to/inputs/*.pth /path/to/inputs/hvi.onnx
+python tests/webgpu.py --family /path/to/inputs/CVPR_weights_medium.pt --swiftshader
 ```
+
+Od v1.1.1 probíhá převod konstant na float32 už při přípravě grafu. Tím u SCI, Multinexu, HVI a Retinexformeru odpadá požadavek na převod z float64 v prohlížeči. Po aktualizaci zopakuj měření pro používaný model. Ruční nastavení zůstávají zachována.
+
+Poslední příkaz vyžaduje sestavený web, Playwright a Chromium. Porovnává RGB z CPU a WebGPU pro stejnou kresbu. Při přechodu na CPU v testu WebGPU skončí chybou. S volbou `--swiftshader` jde o softwarovou kontrolu správnosti. Pro měření na skutečném GPU ji vynech.
 
 Generátor ověřuje každou rekonstrukci proti plnému binárnímu grafu a porovnává CPU výstup s PyTorchem na černém, tmavém a náhodném vstupu s absolutní tolerancí 1/255. Změna verze exportéru může změnit serializaci. Pro vydání znovu ověř všechny profily i na skutečném zařízení.

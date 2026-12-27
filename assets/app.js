@@ -1,7 +1,7 @@
 import {catalog} from './live/catalog.js?v=1'
 catalog(document.querySelector('#families'))
 import './lab/offline.js?v=2'
-import {backendLabel,fallbackReason,matches} from './lab/session.js?v=families1'
+import {backendLabel,fallbackReason,matches} from './lab/session.js?v=families2'
 import {setupTuning,tuning,tone} from './live/controls.js?v=lab6'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
 import {readCustom} from './live/custom.js?v=families1'
@@ -34,7 +34,7 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=families1'
+import {tools} from './lab/tools.js?v=families2'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -343,7 +343,7 @@ function run(retryFrom=null,reason) {
   const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+
     backendLabel(retryFrom||accelerator,backend,reason)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=lab7':'./assets/rt/camera-worker.js?v=families1')
+    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=lab7':'./assets/rt/camera-worker.js?v=families2')
     pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return

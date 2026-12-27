@@ -1,6 +1,6 @@
 // The checkpoint is only a byte source. Never deserialize pickle, ZIP or user code.
 export async function materialize(bytes,hash){
-  const {templates,recipes}=await import('./recipes.js?v=1')
+  const {templates,recipes}=await import('./recipes.js?v=2')
   const record=recipes[hash]
   if(!record)throw Error('Chybí ověřený profil.')
   const {template,digest,slots}=record
@@ -20,7 +20,7 @@ export async function materialize(bytes,hash){
 export async function familyEngine(bytes,spec,accelerator,api){
   const gpu=accelerator==='webgpu',nn=accelerator==='webnn'
   if(gpu&&!navigator.gpu)throw Error('WebGPU není k dispozici.')
-  const graph=spec.profile.hvi?new Uint8Array(bytes):await materialize(bytes,spec.hash)
+  const graph=spec.profile.hvi&&!gpu&&!nn?new Uint8Array(bytes):await materialize(bytes,spec.hash)
   const ort=nn?await import('../ort/ort.all.min.mjs'):gpu?await import('../ort/ort.webgpu.min.mjs'):await import('../ort/ort.wasm.min.mjs')
   ort.env.wasm.numThreads=1
   ort.env.wasm.wasmPaths=new URL('../ort/',self.location.href).href

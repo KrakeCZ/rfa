@@ -1,4 +1,4 @@
-import {session,labels} from './session.js?v=families1'
+import {session,labels} from './session.js?v=families2'
 
 export function eta(seconds,part){
   if(seconds<2||part<=0||part>=1)return ''

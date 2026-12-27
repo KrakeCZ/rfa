@@ -7,6 +7,7 @@ import {readCustom} from '../assets/live/custom.js'
 import {materialize} from '../assets/rt/family.js'
 
 assert.equal(profiles.length,15)
+assert.deepEqual(new Set(Object.keys(recipes)),new Set(profiles.filter(p=>p.edge).map(p=>p.hash)))
 for(const [hash,{template,slots,digest}] of Object.entries(recipes)){
   assert(profiles.some(p=>p.hash===hash&&p.edge))
   assert.match(digest,/^[0-9a-f]{64}$/)
@@ -25,7 +26,7 @@ for(const file of (process.argv[1].endsWith('families.mjs')?process.argv.slice(2
   const data=readFileSync(file)
   const {bytes,spec}=await readCustom(new Blob([data]))
   assert(spec.profile)
-  if(spec.profile.edge&&!spec.profile.hvi){
+  if(spec.profile.edge){
     await materialize(bytes,spec.hash)
     new Uint8Array(bytes).fill(0)
     await assert.rejects(materialize(bytes,spec.hash),/nesouhlasí/)

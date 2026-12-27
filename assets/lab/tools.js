@@ -1,9 +1,9 @@
 import {library} from '../live/library.js?v=1'
 import {setupSR} from '../live/controls.js?v=lab6'
-import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=families1'
+import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=families2'
 import {layout,render} from './large.js?v=3'
 import {canvas,ctx,tiled,tileCount} from './tiles.js?v=5'
-import {session,labels} from './session.js?v=families1'
+import {session,labels} from './session.js?v=families2'
 
 import {preference} from '../live/preferences.js?v=1'
 const el=id=>document.getElementById(id)
