@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {benchmark,eta,keepAwake,pattern,difference} from '../assets/lab/performance.js'
+import {remember,saved,benchmark,eta,keepAwake,pattern,difference} from '../assets/lab/performance.js'
 import {session} from '../assets/lab/session.js'
 
 assert.equal(eta(1,.2),'')
@@ -235,12 +235,43 @@ assert.deepEqual(incorrect.checks.map(x=>x.error),Array(3).fill(nnReasons.comput
 delete globalThis.MLGraphBuilder
 if(previous)Object.defineProperty(globalThis,'navigator',previous)
 else delete globalThis.navigator
-const cpuOnly=await benchmark(config,new AbortController().signal,()=>{},({accelerator:id})=>({
-  backend:id,close(){},async process(pixels,w,h){
-    time+=id==='webnn'?1:10
-    return {pixels,w,h,devices:id==='webnn'?['cpu']:undefined}
-  }
-}),()=>time)
-assert.equal(cpuOnly.rows[2].ms,1)
-assert.notEqual(cpuOnly.winner,'webnn')
-console.log('WebNN routing, graph devices, readback validation and CPU-only timing OK')
+// A confirmed WebNN graph on CPU is distinct from a silent CPU fallback.
+// Simulate the relative timings measured on DPRNet and Zero-DCE.
+async function rankCPU(ms,backend='LiteRT · WebNN · CPU'){
+  return benchmark(config,new AbortController().signal,()=>{},({accelerator:id,strict})=>{
+    assert.equal(strict,true)
+    let n=0
+    return {
+      backend:id==='webnn'?backend:id,
+      close(){},
+      async process(pixels,w,h){
+        time+=Array.isArray(ms[id])?ms[id][n++]:ms[id]
+        return {pixels,w,h,devices:id==='webnn'?['cpu']:undefined}
+      }
+    }
+  },()=>time)
+}
+const timing={wasm:392.8,webgpu:1236,webnn:186.1}
+const cpuOnly=await rankCPU(timing)
+assert.equal(cpuOnly.winner,'webnn')
+assert.deepEqual(cpuOnly.rows[2].devices,['cpu'])
+assert.equal(cpuOnly.rows[2].error,undefined)
+assert.equal((await rankCPU({wasm:73.7,webgpu:18.3,webnn:35.5})).winner,'webgpu')
+assert.equal((await rankCPU(timing,'WebNN požadováno / CPU')).winner,'wasm')
+assert.equal((await rankCPU({...timing,webnn:[1,1,1,1,1,99]})).winner,'wasm')
+const storage=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+const cache=new Map()
+Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+  setItem:(k,v)=>cache.set(k,v),getItem:k=>cache.get(k),removeItem:k=>cache.delete(k)
+}})
+try{
+  assert.ok(remember('model',cpuOnly.winner))
+  assert.equal(saved('model'),'webnn')
+  assert.equal(saved('other'),undefined)
+  remember('model',null)
+  assert.equal(saved('model'),undefined)
+}finally{
+  if(storage)Object.defineProperty(globalThis,'localStorage',storage)
+  else delete globalThis.localStorage
+}
+console.log('WebNN routing, readback, confirmed CPU ranking and saved choice OK')

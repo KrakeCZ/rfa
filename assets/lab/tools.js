@@ -1,9 +1,9 @@
 import {nnStatus} from '../live/nn-support.js?v=nn3'
-import {cancelHardware} from './hardware.js?v=nn3'
+import {cancelHardware} from './hardware.js?v=rank1'
 import {policy} from './policy.js?v=nn3'
 import {library} from '../live/library.js?v=1'
 import {setupSR} from '../live/controls.js?v=nn3'
-import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=nn3'
+import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=rank1'
 import {layout,render} from './large.js?v=3'
 import {canvas,ctx,tiled,tileCount} from './tiles.js?v=5'
 import {session,labels} from './session.js?v=nn3'
@@ -315,7 +315,9 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
           saveBackend()
         }
         describe()
-        status('Vybráno · '+labels[record.winner]+(stored?' · automaticky pro tento model':' · pouze pro tuto relaci'),1)
+        const best=record.rows.find(row=>row.accelerator===record.winner)
+        const label=record.winner==='webnn'?best.backend:labels[record.winner]
+        status('Vybráno · '+label+(stored?' · automaticky pro tento model':' · pouze pro tuto relaci'),1)
         return
       }
       engine=session({...c,transferFrames:true},signal,status)

@@ -1,7 +1,7 @@
 import {computeWorker} from './live/nn-window.js?v=nn3'
 import {nnReasons} from './live/nn-support.js?v=nn3'
 import {policy,nextBackend,transition} from './lab/policy.js?v=nn3'
-import {mountHardware,cancelHardware} from './lab/hardware.js?v=nn3'
+import {mountHardware,cancelHardware} from './lab/hardware.js?v=rank1'
 import {catalog} from './live/catalog.js?v=1'
 catalog(document.querySelector('#families'))
 import './lab/offline.js?v=2'
@@ -38,7 +38,7 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=nn3'
+import {tools} from './lab/tools.js?v=rank1'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,

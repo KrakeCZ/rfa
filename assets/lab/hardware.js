@@ -1,7 +1,7 @@
 import {nnReasons,nnStatus,inspectNN} from '../live/nn-support.js?v=nn3'
 import {preference} from '../live/preferences.js?v=1'
 import {policy,threadLimit} from './policy.js?v=nn3'
-import {benchmark} from './performance.js?v=nn3'
+import {benchmark} from './performance.js?v=rank1'
 import {labels,fallbackReason} from './session.js?v=nn3'
 
 const el=id=>document.getElementById(id)

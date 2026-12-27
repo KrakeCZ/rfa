@@ -1,7 +1,7 @@
 import {computeWorker} from './nn-window.js?v=nn3'
 import {nnReasons,nnStatus} from './nn-support.js?v=nn3'
 import {policy,nextBackend,transition} from '../lab/policy.js?v=nn3'
-import {mountHardware,cancelHardware} from '../lab/hardware.js?v=nn3'
+import {mountHardware,cancelHardware} from '../lab/hardware.js?v=rank1'
 import {catalog} from './catalog.js?v=1'
 catalog(document.querySelector('#families'))
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'

@@ -124,6 +124,7 @@ export async function benchmark(config,signal,notify,create=session,now=()=>perf
       if(!reference)break
     }finally{engine.close()}
   }
-  const winner=rows.filter(r=>!r.error&&r.devices?.join()!=='cpu').sort((a,b)=>a.ms-b.ms)[0]?.accelerator
+  // WebNN on CPU is a valid execution path. Strict sessions reject silent fallback.
+  const winner=rows.filter(r=>!r.error).sort((a,b)=>a.ms-b.ms)[0]?.accelerator
   return {winner,rows}
 }
