@@ -2,6 +2,8 @@
 
 [Otevřít laboratoř](https://krakecz.github.io/rfa/#labTools) · [Formáty, modely a limity](WEB.md)
 
+[Noční studio V1](KAMERA.md#noční-studio-v1) přidává živé filtry, histogram a průměrování série z kamery. Dvě úpravy stejné fotky porovnáš pomocí tlačítka **Připnout výsledek vlevo**. Ukládá pouze zobrazovanou kopii do 512 px, bez změny vstupu a exportu. **Vrátit vstup** ji uvolní. Rychlý náhled FITS se zapíná před výpočtem.
+
 ## 1. Stabilita a výkon
 
 ### Modely v tomto prohlížeči
@@ -81,7 +83,7 @@ Následující funkce jsou plánované. V současnosti nespoléhej na pokračov�
 | 1 | Obnova BigTIFF. S výslovným souhlasem ukládat dokončené bloky do [OPFS](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API) ve workeru. Předem ověřit kvótu. Po zápisu a flush uložit pořadí, kontrolní součet, otisky vstupu i modelu, verzi a nastavení. | Ukončit kartu uprostřed zápisu. Po opětovném výběru zdroje a modelu přeskočit jen ověřené bloky. Porovnat výstup s nepřerušeným během. Otestovat změnu vstupu, nedostatek místa a smazání rozpracovaných dat. |
 | 2 | Dávky. Vícenásobný výběr je dostupný. Zbývá výběr složky podle podpory. Jedna aktivní úloha, oddělené chyby a výstupní názvy. | Směs platných a vadných souborů, dvě shodná jména, zrušení a návrat paměti po každé fotce. Bez přepsání originálů. |
 | 3 | Video 1080p a poté 4K. Dlaždice s překryvem, omezená fronta [VideoEncoder](https://developer.mozilla.org/en-US/docs/Web/API/VideoEncoder), průběžný zápis kontejneru. Zachovat časová razítka i proměnnou snímkovou frekvenci. | Porovnat počet snímků, rozměry, orientaci, zvuk na začátku i konci a rozdíl synchronizace do délky jednoho snímku. Ověřit paměť po 5 minutách. |
-| 4 | Stabilizace a časové odšumování. [Optický tok](https://docs.opencv.org/4.13.0/db/d7f/tutorial_js_lucas_kanade.html) a odhad globálního pohybu, nízká důvěra vypíná prolínání. | Pohyb osob, střih a rychlé otočení bez přenosu starého obrazu. Uvést ořez a zpoždění. |
+| 4 | Rozšíření stabilizace a časového odšumování na složitější pohyb a uložené video. [Optický tok](https://docs.opencv.org/4.13.0/db/d7f/tutorial_js_lucas_kanade.html) a odhad globálního pohybu, nízká důvěra vypíná prolínání. | Pohyb osob, střih a rychlé otočení bez přenosu starého obrazu. Uvést ořez a zpoždění. |
 | 5 | RAW/DNG. Po prvním experimentálním dekodéru dále prověřit licenční a paměťové nároky [LibRaw](https://www.libraw.org/) ve WASM. Zachovat černou, bílou, barevnou matici, lineární 16bitový či plovoucí mezivýsledek. [HDR](https://docs.opencv.org/3.4.12/javadoc/org/opencv/photo/package-summary.html) po zarovnání a s kontrolou pohybu. | Referenční barevnice, různé expozice, pohyb a saturované oblasti. Oddělit lineární data od 8bitového náhledu a jasně označit převod do modelu. |
 
 Běžný [createWritable](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemFileHandle/createWritable) může zpřístupnit změny až po uzavření souboru. Samotné zapamatování čísla dlaždice nestačí. Velké exporty mohou vyžadovat prostor pro dočasnou i konečnou kopii. Pokud kvóta nestačí, ponechat přímý zápis bez možnosti obnovy.

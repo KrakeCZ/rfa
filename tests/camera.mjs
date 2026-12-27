@@ -1,3 +1,4 @@
+import './night.mjs'
 import './lab.mjs'
 import './controls.mjs'
 import './custom.mjs'

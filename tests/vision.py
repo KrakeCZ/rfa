@@ -21,6 +21,13 @@ def vision(browser, url, video=False):
     p.goto(url)
     p.wait_for_selector('#before[data-ready]')
     p.click('#fast')
+    p.click('#pin')
+    left=p.eval_on_selector('#reference','c=>c.toDataURL()')
+    p.click('#zero')
+    assert left==p.eval_on_selector('#reference','c=>c.toDataURL()')
+    p.click('#fast')
+    p.click('#unpin')
+    expect(p.locator('#reference')).to_be_hidden()
     p.click('#performanceBox summary')
     # A busy runner can invalidate one series. Repeat only a rejected timing
     # sample, still requiring a full valid result with all five measurements.
@@ -91,6 +98,8 @@ def vision(browser, url, video=False):
     p.set_input_files('#fits', [exposure(4), exposure(8)])
     p.click('#stack')
     expect(p.locator('#labStatus')).to_contain_text('počet expozic 2')
+    expect(p.locator('#fitsCount')).to_contain_text('2 / 2')
+    expect(p.locator('#fitsDraft')).to_be_visible()
     expect(p.locator('#nativeDims')).to_have_text('2 × 2 px')
     expect(p.locator('#quickDims')).to_have_text('2 × 2 px')
     with p.expect_download() as save:

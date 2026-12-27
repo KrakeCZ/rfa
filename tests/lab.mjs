@@ -16,6 +16,11 @@ assert.equal(tileCount(3000,4000,128,128),plan(3000,128).length*plan(4000,128).l
 assert.throws(()=>tileCount(3000,4000,32,32),/Příliš mnoho/)
 const a=exposure(4,-32768),b=exposure(8,7)
 const stack=await combine([a,b],()=>{})
+const drafts=[]
+const fast=await combine([a,b],(index,total,preview)=>drafts.push(preview),true)
+assert.equal(drafts.at(-1).width,2)
+assert.deepEqual(stack.fits,fast.fits)
+assert.deepEqual(stack.rgba,fast.rgba)
 assert.equal(stack.fits.byteLength,5760)
 const mean=readFits(stack.fits)
 assert.equal(mean.at(0),22)

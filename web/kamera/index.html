@@ -97,6 +97,47 @@
    <p role="status" id="message">Testovací kresba. Kameru zapneš tlačítkem výše.</p>
    <p class="limits">Experiment pro běžné prostředí. Obraz může mít zpoždění i falešné detaily. Nespoléhej na něj při zásahu nebo v kouři.</p>
   </section>
+  <aside id="night" aria-label="Noční studio">
+   <div class="nightTitle"><h2>Noční studio</h2><button id="resetNight" type="button">Vynulovat</button></div>
+   <div class="scope">
+    <div><b>Jas vstupu</b><span id="nightReadout">Čeká na kameru</span></div>
+    <canvas id="hist" width="384" height="72" aria-label="Histogram od černé po bílou"></canvas>
+    <div><span>0 · stíny</span><span id="nightGain"></span><span>255 · světla</span></div>
+   </div>
+   <div id="miniLive" hidden><canvas id="nightMini" aria-label="Živý upravený obraz"></canvas><a href="#view">Zpět k obrazu ↑</a></div>
+   <details id="nightTools" open>
+    <summary>Živé úpravy</summary>
+    <div class="nightRange"><label for="noise">Odšumování v čase</label><output for="noise"></output><input id="noise" type="range" min="0" max="100" step="5" value="0"></div>
+    <div class="nightRange"><label for="steady">Stabilizace výřezu</label><output for="steady"></output><input id="steady" type="range" min="0" max="100" step="5" value="0"></div>
+    <div class="nightRange"><label for="flicker">Tlumení blikání</label><output for="flicker"></output><input id="flicker" type="range" min="0" max="100" step="5" value="0"></div>
+    <label class="nightCheck"><input type="checkbox" id="autoLight"> Automatický digitální zisk</label>
+    <label for="nightRate">Limit zpracování</label>
+    <select id="nightRate"><option value="0">Podle výkonu</option><option value="5">5 snímků/s · úsporný</option><option value="10">10 snímků/s</option><option value="15">15 snímků/s</option><option value="30">30 snímků/s</option></select>
+    <p>Úpravy se projeví za chodu. Zisk zesvětlí obraz až 2× před modelem. Stabilizace mírně ořízne oba pohledy. Při pohybu může vznikat stopa. Přímý obraz zůstává bez filtrů.</p>
+   </details>
+   <details id="series">
+    <summary>Skládání snímků</summary>
+    <p>Opři telefon nebo použij stativ. Zprůměruje se upravený náhled z kamery. Pohyb zanechá stopu.</p>
+    <div class="nightRange"><label for="frames">Počet snímků</label><output for="frames"></output><input id="frames" type="range" min="2" max="32" value="8"></div>
+    <label class="nightCheck"><input id="draft" type="checkbox" checked> Rychlý náhled během skládání</label>
+    <button id="beginStack" type="button" disabled>Složit snímky</button>
+    <button id="abortStack" type="button" hidden>Zrušit sérii</button>
+    <progress id="stackProgress" hidden aria-label="Průběh skládání"></progress>
+    <p id="stackState" role="status">Nejdřív spusť kameru.</p>
+    <canvas id="stackPreview" hidden aria-label="Průběžný průměr"></canvas>
+    <section id="stackResult" hidden>
+      <h3 id="stackLabel">Poslední výsledek</h3>
+      <canvas id="stackImage" aria-label="Dokončený průměr"></canvas>
+      <div><button id="saveStack" type="button">Uložit PNG</button><button id="dropStack" type="button">Smazat</button></div>
+    </section>
+   </details>
+   <details id="nightGuide">
+    <summary>Jak začít v šeru</summary>
+    <p><b>Z ruky</b> · Zkus Zero-DCE, 64 px, odšumování 40 % a stabilizaci 50 %. Při rychlém pohybu sniž odšumování.</p>
+    <p><b>Ze stativu</b> · Vypni stabilizaci a časové odšumování. Začni s osmi snímky. Pro hvězdy zkus také <a href="../#sky">skládání FITS</a>.</p>
+    <p><b>Experiment</b> · Zakryj objektiv a porovnej různé modely. I samotný šum se může zesvětlit. Obraz neslouží k navigaci ani k rozhodování při zásahu.</p>
+   </details>
+  </aside>
   <section id="settings" aria-label="Nastavení náhledu">
    <h2>Úprava obrazu</h2>
    <div class="modes" role="group" aria-label="Vybrat filtr">

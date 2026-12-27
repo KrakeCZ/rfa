@@ -1,5 +1,6 @@
 // Classic worker for the LiteRT Emscripten loader. Images stay in this worker
 // and its parent. All runtime code is served from the Pages origin.
+let night
 let runner, backend, limit, family, effects, confirmed=true
 const note=message=>postMessage({type:'note',message})
 const clamp=v=>Math.max(0,Math.min(255,Math.round(v)))
@@ -176,11 +177,17 @@ self.onmessage=async({data})=>{
     // unprocessed pixels. No extra copies or warm-ups on the live path.
     const options=family==='zero'?edge:data.tuning
     const samples=[]
+    const preStart=performance.now()
+    let tracking
+    if(data.night&&!data.benchmark){
+      night??=(await import('../live/night.js?v=1')).nightFilter()
+      tracking=night(rgba,w,h,data.night)
+    }else night=null
     let result,ms,firstMs
     for(let i=0;i<=(data.benchmark?5:0);i++) {
       if(i)postMessage({type:'progress',sample:i})
       const input=data.benchmark?rgba.slice():rgba
-      const start=performance.now()
+      const start=tracking?preStart:performance.now()
       const source=effects.beforeModel(input,data.tuning)
       result=await runner(input,w,h,options)
       effects.afterModel(result.pixels,source,data.tuning)
@@ -188,7 +195,7 @@ self.onmessage=async({data})=>{
       if(i===0)firstMs=ms
       else samples.push(ms)
     }
-    postMessage({type:'frame',...result,number,ms,firstMs,samples},[result.pixels.buffer])
+    postMessage({type:'frame',...result,number,ms,firstMs,samples,tracking},[result.pixels.buffer])
   } catch(e) {
     const error=e.name==='CompileError' ? 'Tento prohlížeč nepodporuje potřebné WebAssembly. Vyzkoušej Fast Retinex.' :
       /(fetch|module|wasm|memory|litert|script|abort)/i.test(String(e)) ? 'Modul se nepodařilo spustit. Zkus menší rozlišení, aktuální prohlížeč nebo Fast Retinex.' : e.message

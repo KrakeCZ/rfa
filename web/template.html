@@ -50,6 +50,7 @@
   <p id="photoState" role="status"></p>
   <p class="privacy"><svg><use href="#shield"/></svg> Fotka zůstává ve tvém zařízení.</p>
   <p><a class="underline" href="#modely">Modely ke stažení</a> · <a class="underline" href="#custom">Vlastní TFLite</a></p>
+  <p><a class="underline" href="kamera/#series">Noční studio a skládání</a> · <a class="underline" href="#sky">Astro FITS</a></p>
   <p><a class="underline" href="#labTools">Výkon · Real-ESRGAN · video · FITS</a></p>
   <button id="reset" class="underline" hidden>Vrátit testovací obrázek</button>
  </div>
@@ -59,10 +60,16 @@
   <div class="labbar"><strong id="picture">Testovací obraz</strong><span id="dims">512 × 384 px</span></div>
   <div id="comparison">
     <canvas id="before" width="512" height="384" aria-label="Původní obrázek"></canvas>
+    <canvas id="reference" hidden aria-label="Připnutý náhled"></canvas>
     <canvas id="after" width="512" height="384" aria-label="Výstup vybrané úpravy"></canvas>
     <span class="tag left">Vstup</span><span class="tag" id="right">Zero-DCE</span>
     <div class="rule"><span><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5m8-10 5 5-5 5"/></svg></span></div>
     <input id="split" type="range" min="0" max="100" value="47" aria-label="Podíl původního obrázku" aria-describedby="status">
+  </div>
+  <div class="labbuttons" id="compareTools">
+   <button id="pin" type="button" disabled>Připnout výsledek vlevo</button>
+   <button id="unpin" type="button" hidden>Vrátit vstup</button>
+   <small id="pinInfo" role="status"></small>
   </div>
   <div class="selector" role="group" aria-label="Druh úpravy"><button id="zero" aria-pressed="true">Zero-DCE 512</button><button id="mirnet" aria-pressed="false" aria-describedby="mirHint">MIRNet</button><button id="fast" aria-pressed="false">Fast Retinex</button>
    <button id="custom" aria-pressed="false">Vlastní TFLite</button><button id="astro" aria-pressed="false">Astro ONNX</button></div>
@@ -219,9 +226,11 @@
      </details>
      <details id="sky"><summary>Astro · FITS a skládání <svg><use href="#plus"/></svg></summary>
        <p>Vyber 1 až 64 již zarovnaných 2D expozic stejné velikosti do 8 Mpx. Pro další modely se použije 8bitový náhled se zvýrazněnými stíny. Průměr bez úprav lze uložit jako nový FITS bez původních metadat.</p>
+       <label class="check"><input type="checkbox" id="quickFits" checked> Rychlý náhled při skládání · do 384 px</label>
        <div class="labbuttons"><label class="pick">Vybrat FITS<input type="file" multiple id="fits" accept=".fits,.fit,.fts,application/fits"></label><button id="stack" disabled>Načíst a zprůměrovat</button></div><small id="fitsName"></small>
      </details>
     </div>
+    <figure id="fitsProgress" hidden><canvas id="fitsDraft" aria-label="Průměr načtených expozic"></canvas><figcaption id="fitsCount"></figcaption></figure>
     <div id="labJob" hidden><progress id="labMeter" max="1" aria-label="Zpracování souboru"></progress><button id="halt">Zastavit</button></div>
     <small id="wakeState"></small>
     <p id="labStatus" role="status"></p>

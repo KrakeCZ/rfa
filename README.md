@@ -16,6 +16,12 @@ Prohlédni si, jak se na stejné kresbě liší **Zero-DCE 512**, **MIRNet** a b
 
 Testovací [kresba víčka](assets/target.svg) ukazuje změnu barev a kontrastu. Jasnější skvrna sama nepotvrzuje vlastní svit předmětu. Z obrazu nelze určit radioaktivitu ani dávku. K pokusu stačí obyčejné oranžové víčko, bílý papír a dvě různá osvětlení.
 
+## Noční studio V1
+
+[Živá kamera s histogramem](https://krakecz.github.io/rfa/kamera/#nightTools) · [Série 2 až 32 snímků](https://krakecz.github.io/rfa/kamera/#series) · [Skládání FITS](https://krakecz.github.io/rfa/#sky) · [Návod, testy a zdrojové moduly](docs/KAMERA.md#noční-studio-v1)
+
+Za chodu nastav odšumování, stabilizaci, tlumení blikání, digitální zisk a limit rychlosti. Ze stativu si vyzkoušej průměrování upravených náhledů do PNG. Ve fotolaboratoři zvol **Připnout výsledek vlevo** a přepni model. Vpravo se zpracuje stejný vstup. Připnutý náhled se při změně fotky uvolní. Model může zesílit šum a zakrýt detaily. Při zásahu ani navigaci na něj nespoléhej.
+
 ## Místní modely a offline provoz
 
 **MIRNet DR** má v laboratoři i kameře 11 velikostí od 32 do 400 px. Rozměr dlaždice a rozměr výsledné fotografie jsou dvě různé volby. Fotka i video začínají na 128 px, kamera na 64 px. Obě volby se ukládají samostatně.

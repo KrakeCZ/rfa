@@ -303,3 +303,10 @@ textarea{width:100%;display:block;margin:10px 0}
 
 #photoState:empty{display:none}
 #photoState{font-size:14px;font-weight:600;margin:10px 0;color:var(--blue)}
+#fitsProgress{margin:12px auto;max-width:384px;font-size:13px;text-align:center;color:var(--soft)}
+#fitsDraft{position:static;display:block;width:100%;height:auto;max-height:30vh;object-fit:contain;background:#07101c;border-radius:10px;margin-bottom:6px}
+#compareTools{margin:8px 0;align-items:center}
+#compareTools button{font-size:13px;min-height:40px;padding:7px 12px}
+#compareTools small{width:100%;font-size:13px;color:var(--soft)}
+#compareTools small:empty{display:none}
+#comparison .tag{max-width:45%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

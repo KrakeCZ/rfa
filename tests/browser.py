@@ -508,6 +508,8 @@ def main():
             from storage import storage
             storage(browser, url, sqrt_graph(), name == 'chromium')
             if name == 'chromium':
+                from night import night
+                night(browser,url,VIDEO)
                 from batch import batch_test
                 batch_test(browser, url, sqrt_graph())
             vision(browser, url, name == 'chromium')

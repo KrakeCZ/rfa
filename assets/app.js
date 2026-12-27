@@ -29,7 +29,7 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=12'
+import {tools} from './lab/tools.js?v=13'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -50,8 +50,9 @@ const lab=tools({
     $('#right').textContent=modes[mode]
     statusLine.textContent=text
     $('#saveFull').hidden=false
+    $('#pin').disabled=false
   },
-  onDiscard(){ $('#saveFull').hidden=true },
+  onDiscard(){ $('#saveFull').hidden=true;$('#pin').disabled=!output },
   onZero:rememberZero,
   preview:result
 })
@@ -74,9 +75,30 @@ function notify(message) {
   clearTimeout(notice)
   notice=setTimeout(()=>$('#toast').hidden=true,3200)
 }
+// A reference is display-only, never an input for inference, export or chaining.
+const reference=$('#reference')
+function unpin(){
+  reference.hidden=$('#unpin').hidden=true
+  reference.width=reference.height=1
+  $('.tag.left').textContent='Vstup'
+  $('#pinInfo').textContent=''
+  split()
+}
+$('#unpin').onclick=unpin
+$('#pin').onclick=()=>{
+  if(lab.busy||(!output&&$('#saveFull').hidden))return
+  reference.width=result.width
+  reference.height=result.height
+  context(reference).drawImage(result,0,0)
+  reference.hidden=$('#unpin').hidden=false
+  $('.tag.left').textContent='A · '+modes[mode]
+  $('#pinInfo').textContent='Vlevo je uložený náhled '+modes[mode]+' · '+result.width+' × '+result.height+' px. Vpravo vyzkoušej další úpravu stejného vstupu.'
+  split()
+}
 function split() {
+  divider.setAttribute('aria-label',reference.hidden?'Podíl původního obrázku':'Podíl připnutého náhledu')
   $('#comparison').style.setProperty('--pos',divider.value+'%')
-  divider.setAttribute('aria-valuetext',divider.value+' % původní snímek')
+  divider.setAttribute('aria-valuetext',divider.value+' % '+$('.tag.left').textContent)
   $('.tag.left').hidden=divider.value<21
   $('#right').hidden=divider.value>69
 }
@@ -117,6 +139,7 @@ function blend() {
 function clear() {
   $('#saveFull').hidden=true
   output=null
+  $('#pin').disabled=true
   stop()
   $('#right').textContent='Bez úpravy'
   $('#savePhoto').hidden=true
@@ -124,6 +147,7 @@ function clear() {
 }
 function finish(img,text,label=modes[mode]) {
   output=img
+  $('#pin').disabled=false
   stop()
   $('#right').textContent=label
   statusLine.textContent=text
@@ -217,7 +241,7 @@ function drawInput(img,sample,chain=false) {
   $('#quickDims').textContent=source.width+' × '+source.height+' px'
   setQuality(!sample)
   divider.value='47'
-  split()
+  unpin()
   $('#photoLimit').hidden=demo
   show(mode,true)
 }
@@ -314,7 +338,7 @@ function run(retryFrom=null,reason) {
   const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+
     backendLabel(retryFrom||accelerator,backend,reason)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=lab7':'./assets/rt/camera-worker.js?v=lab8')
+    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=lab7':'./assets/rt/camera-worker.js?v=lab9')
     pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return

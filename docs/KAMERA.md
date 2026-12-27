@@ -4,6 +4,27 @@
 
 [Kompatibilita s prohlížeči a výsledky testů](KOMPATIBILITA.md)
 
+## Noční studio V1
+
+[Otevřít živé úpravy](https://krakecz.github.io/rfa/kamera/#nightTools) · [Skládání snímků](https://krakecz.github.io/rfa/kamera/#series) · [Astro FITS](https://krakecz.github.io/rfa/#sky)
+
+Na velkém displeji jsou vlevo histogram a živé úpravy, uprostřed obraz a vpravo model s nastavením. Na telefonu rozbal pod obrazem **Živé úpravy**. Při posouvání zůstává v této části malý upravený náhled. Pro rychlé porovnání s videem bez filtrů použij **Přímý obraz**. Pro monochromatický výstup vyber v části **Obraz** volbu **Y · černobíle**.
+
+1. Začni s Fast Retinex bez vah nebo se Zero-DCE v šeru. Histogram ukazuje rozložení jasu vzorků na vstupu modelu, před úpravou. Počet vzorků v každém ze 64 sloupců je zobrazen odmocninovou stupnicí. Nejde o měření osvětlení.
+2. Vyzkoušej odšumování 40 % a stabilizaci 50 %. Sleduj okraj pohybujícího se předmětu. Pokud za ním zůstává stopa, stáhni odšumování. Stabilizace kompenzuje drobné posuny výřezem na obou stranách srovnání. Neporadí si s rotací, velkým pohybem, opakujícími se vzory ani chybějící strukturou.
+3. **Tlumení blikání** omezuje kolísání celkového jasu, výkon korekce je nejvýše ±18 %. **Automatický digitální zisk** zesvětlí tmavý obraz nejvýše 2× před modelem. Může zvýšit šum i přepaly. Pruhy od osvětlení mohou zůstat. Tyto volby nemění závěrku ani ISO. Hardwarové ovladače závisejí na prohlížeči a objektivu.
+4. Filtry jsou zpočátku vypnuté. Hodnoty se mění u dalších zpracovaných snímků a pamatují se pro kameru v tomto prohlížeči. **Vynulovat** obnoví živé úpravy a limit rychlosti. Limit omezuje frekvenci zpracování bez fronty starých snímků. Volba modelu, ovladače výpočtu nebo grafu MIRNet může kameru znovu otevřít.
+5. Na stativu vypni stabilizaci a časové odšumování. Vyber **Skládání snímků**, nastav 2 až 32 snímků a spusť sérii. Rychlý náhled lze přepínat během série. Ukládá se průměr upravených 8bitových snímků v rozlišení náhledu jako PNG. Předchozí výsledek zůstane do dokončení nové série nebo ručního smazání. Změna živých úprav, výpadek nebo přepnutí kamery zruší nedokončenou sérii. Pohyb může rozmazat obraz. Po zavření stránky se neuložené snímky ztratí.
+6. Pro astrofotografie použij předem zarovnané FITS. V laboratoři před spuštěním zaškrtni rychlý náhled do 384 px. Zobrazuje jen výběr pixelů s vlastním kontrastem, drobné hvězdy mohou chybět. Uložený FITS obsahuje průměr v plném rozlišení bez této úpravy.
+
+### Pro vývojáře
+
+[Samostatný modul](../assets/live/night.js) nemá závislosti na DOM. Funkce `nightFilter()` vrátí procesor pro jediný proud. Přebírá RGBA, rozměry a nastavení s časem v ms a identifikátorem série. Mění RGB na místě. Vrací digitální zisk a parametry společného výřezu. Při změně geometrie, nastavení, přerušení nebo velkém skoku jasu se historie zahodí. Pohyb odhaduje hledáním posunu podle vzorků jasu. Před přimícháním předchozího výsledku se kontrolují místní rozdíly bloků a barevných kanálů. Výpočet běží před modelem ve stejném workeru. Při pomalém modelu s rozestupem alespoň 750 ms se snímky neprolínají.
+
+[Průměrování série](../assets/live/stack-worker.js) běží ve vlastním workeru s jedním nevyřízeným snímkem a 16bitovým součtem. Při 32 snímcích je nejvyšší součet 8160. [Testy výpočtu](../tests/night.mjs) spustíš příkazem `node tests/night.mjs`. [Prohlížečové testy](../tests/night.py) ověřují i změnu nastavení, zrušení a zachování výsledku. V diagnostickém JSON najdeš volby pod `night` a poslední odhad pod `tracking`.
+
+V Chromiu na Linuxu se Zero-DCE 64 na CPU při náhledu 360 × 200 a odšumování 100 % klesla časová směrodatná odchylka jasu ve statickém výřezu přibližně z 19,6 na 10,6 ze 255. Měření používá tři syntetické série s nezávislým šumem. Slabě kontrastní pohyb o pixel za snímek stále zanechával stopu. Výsledek závisí na senzoru, kompresi a scéně. Náhled má zpoždění a může přidat nebo potlačit detaily. Nespoléhej na něj při záchranném zásahu, navigaci nebo rozhodování o bezpečnosti.
+
 ## Zkouška v šeru
 
 [Rychlý test v šeru](https://krakecz.github.io/rfa/kamera/?profile=lowlight) nastaví Zero-DCE 64 px, náhled 360 px, RGB, sílu 100 % a vypne automatický kontrast. Použije už vybraný ověřený model Zero-DCE nebo při spuštění stáhne původní váhy. **Vypnout šero** vrátí výpočet a náhled z 64 a 360 px na automatiku. Funguje i za chodu bez opětovného otevření kamery. Vlastní barvy, sílu a zvolený procesor zachová. Pokud jsi změnil nastavení nebo vybral 64 px ručně, tlačítko se jmenuje **Vypnout 64 px**. Jinou velikost náhledu než 360 px ponechá beze změny. Po vypnutí předvolby se z adresy odstraní parametr `profile=lowlight`. Automatika může podle výkonu opět zvolit 64 px. Konkrétní velikost nastavíš v **Rozlišení výpočtu**.

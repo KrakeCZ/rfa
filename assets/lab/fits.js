@@ -23,7 +23,31 @@ export function readFits(buffer) {
     return v===blank?NaN:v*scale+zero
   }}
 }
-export async function combine(files,progress) {
+// A sparse display stretch only. The scientific accumulator stays in Float64.
+function thumbnail(mean,count,w,h){
+  const step=Math.ceil(Math.max(w,h)/384)
+  const width=Math.ceil(w/step),height=Math.ceil(h/step)
+  const values=new Float64Array(width*height),samples=[]
+  for(let y=0,k=0;y<h;y+=step)for(let x=0;x<w;x+=step,k++){
+    const i=y*w+x
+    if(count[i]){
+      values[k]=mean[i]
+      samples.push(mean[i])
+    }else values[k]=NaN
+  }
+  if(!samples.length)return
+  samples.sort((a,b)=>a-b)
+  const lo=samples[Math.floor(samples.length*.005)]
+  const range=samples[Math.floor(samples.length*.999)]-lo||samples.at(-1)-samples[0]||1
+  const pixels=new Uint8ClampedArray(width*height*4).fill(255)
+  for(let i=0;i<values.length;i++){
+    const k=4*((height-1-Math.floor(i/width))*width+i%width)
+    pixels[k]=pixels[k+1]=pixels[k+2]=255*Math.asinh(15*(values[i]-lo)/range)/Math.asinh(15)
+  }
+  return {pixels,width,height}
+}
+export async function combine(files,progress,preview=false) {
+  let nextPreview=0
   if(!files.length||files.length>64)throw Error('Vyber 1 až 64 souborů FITS.')
   let w,h,mean,count
   for(let j=0;j<files.length;j++){
@@ -39,7 +63,12 @@ export async function combine(files,progress) {
       const v=img.at(i)
       if(Number.isFinite(v))mean[i]+=(v-mean[i])/++count[i]
     }
-    progress(j+1,files.length)
+    let draft
+    if(preview&&(j===files.length-1||performance.now()>=nextPreview)){
+      draft=thumbnail(mean,count,w,h)
+      nextPreview=performance.now()+200
+    }
+    progress(j+1,files.length,draft)
   }
   const samples=[]
   let valid=0
@@ -69,7 +98,8 @@ export async function combine(files,progress) {
 }
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope)self.onmessage=async({data})=>{
   try {
-    const result=await combine(data.files,(done,total)=>postMessage({done,total}))
+    const result=await combine(data.files,(done,total,draft)=>
+      postMessage({done,total,draft},draft?[draft.pixels.buffer]:[]),data.preview)
     postMessage(result,[result.rgba.buffer,result.fits])
   }catch(e){postMessage({error:e.message})}
 }

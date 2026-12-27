@@ -8,6 +8,8 @@ const video=$('#video'), view=$('#view'), src=$('#original'), dst=$('#processed'
 const state=$('#state'), message=$('#message'), select=$('#quality')
 const controls=[...document.querySelectorAll('[data-mode]')]
 import {library} from './library.js?v=1'
+import {nightPanel} from './night-panel.js?v=1'
+const night=nightPanel(download)
 const profiles=setupTuning()
 const files={zero:null,mir:null,custom:null}
 let customSpec=null
@@ -45,7 +47,7 @@ function measure(s) {
     source:s.test?'pred.png':'camera',engine:s.backend,
     model:s.model,inputShape:input?.shape,inputType:input?.dtype,
     outputShape:output?.shape,outputType:output?.dtype,
-    settings:s.tuning,requestedBackend:s.requested,fallbackReason:s.reason,
+    settings:s.tuning,night:s.night,tracking:s.tracking,requestedBackend:s.requested,fallbackReason:s.reason,
     camera:dimensions?{...dimensions,facing:dimensions.facingMode}:null,
     preview:s.preview,frames:s.count,
     ...(s.test?{}:{browserFrameMs:round(s.frameMs),inputLevels:s.levels,
@@ -244,6 +246,7 @@ function wipe() {
   $('#durationLabel').textContent='výpočet'
   $('#rate').textContent=$('#duration').textContent=$('#size').textContent='—'
   $('#device').textContent='Kamera vypnutá'
+  $('#left').textContent='Originál'
   $('#right').textContent='Úprava'
 }
 const demos={}
@@ -275,6 +278,7 @@ async function demo() {
   } catch { /* The camera can operate without the optional sample. */ }
 }
 function release() {
+  night.close()
   const old=session
   session=null
   $('#monitor').hidden=$('#frameFlag').hidden=true
@@ -353,7 +357,7 @@ function save() {
   c.fillStyle='white'
   c.font='bold 17px sans-serif'
   const otherX=stack?0:w,otherY=stack?h+40:0
-  c.fillText('Originál',12,26)
+  c.fillText($('#left').textContent,12,26)
   const title=mode==='custom'?'TFLite '+customSpec.hash.slice(0,8):config[mode].name
   c.fillText(title+'  ·  '+$('#size').textContent,otherX+12,otherY+26,w-24)
   c.drawImage(src,0,40)
@@ -398,6 +402,8 @@ function waitFrame(s) {
 function submitLatest(s) {
   try {
     s.fresh=false
+    const cap=night.rate
+    if(cap&&s.frameAt!=null&&s.sourceAt-s.frameAt<1000/cap-1)return
     s.frameAt=s.sourceAt
     submit(s)
   } catch {stop('Čtení obrazu se nezdařilo. Zkus kameru znovu.',true)}
@@ -410,6 +416,7 @@ function monitor(s,force=false) {
   const missing=phase==='missing'
   const changed=phase!==s.phase
   if(changed&&missing){
+    night.reset()
     s.gaps++
     s.resultAt=null
     s.fresh=false
@@ -436,6 +443,7 @@ function monitor(s,force=false) {
   }
   if(!changed&&!force)return
   const direct=s.direct
+  night.availability(!direct&&!missing&&s.resultAt!=null,direct?'direct':phase)
   if(phase!=='on')$('#rate').textContent='—'
   $('#hold').disabled=direct||missing||s.resultAt==null
   $('#direct').disabled=missing
@@ -455,7 +463,7 @@ function monitor(s,force=false) {
   } else if(phase==='late') {
     displayState('late','Zpoždění',s.warning+'Obě poloviny zobrazují starší snímek. Pro aktuálnější pohled zvol Přímý obraz.')
   } else {
-    displayState('on','Živě',s.warning+'Obě části jsou ze stejného okamžiku. Přetažením čáry je porovnáš.')
+    displayState('on','Živě',s.warning+'Přetažením čáry porovnáš vstup a úpravu. Odšumování využívá i starší snímky.')
   }
 }
 $('#direct').onclick=()=>{
@@ -494,7 +502,11 @@ function sendFrame(s) {
   }
   const w=input.width,h=input.height
   const rgba=context(input).getImageData(0,0,w,h).data
-  if(!s.test)s.levels=levels(rgba)
+  if(!s.test){
+    s.levels=levels(rgba)
+    night.histogram(rgba,s.frameAt)
+    s.night=night.options()
+  }
   s.tuning=tuning(mode)
   if(mode==='custom')s.tuning.ranges=customOptions()
   s.model={kind:mode}
@@ -504,13 +516,14 @@ function sendFrame(s) {
     s.model.edge=s.edge
   }
   s.cameraSettings=s.camera?.snapshot()
-  const key=JSON.stringify([s.tuning,s.model,width,height,s.cameraSettings?.crop,s.cameraSettings?.zoom])
+  const key=JSON.stringify([s.tuning,s.model,width,height,s.cameraSettings?.crop,s.cameraSettings?.zoom,s.cameraSettings?.exposureMode,s.night,night.epoch])
   if(key!==s.key) {
     s.key=key
     s.durations.length=s.times.length=0
     s.lastStats=-Infinity
   }
-  s.worker.postMessage({type:'frame',rgba,w,h,benchmark:s.benchmark,number:++s.sent,edge:s.edge,tuning:s.tuning},[rgba.buffer])
+  const options=s.night?{...s.night,time:s.frameAt,epoch:s.gaps+'|'+s.key}:null
+  s.worker.postMessage({type:'frame',rgba,w,h,night:options,benchmark:s.benchmark,number:++s.sent,edge:s.edge,tuning:s.tuning},[rgba.buffer])
 }
 function draw(s,data) {
   if(data.number!==s.sent || data.number<=s.count)return
@@ -525,16 +538,24 @@ function draw(s,data) {
   const w=buffer.width,h=buffer.height
   layout(w,h)
   view.classList.remove('single')
-  context(src).drawImage(buffer,0,0)
+  const crop=data.tracking?.crop
+  const render=(ctx,input)=>{
+    if(!crop){ctx.drawImage(input,0,0,w,h);return}
+    const {width:iw,height:ih}=input
+    const margin=Math.max(crop.borderX,crop.borderY)
+    ctx.drawImage(input,(margin+crop.x)*iw,(margin+crop.y)*ih,iw*(1-2*margin),ih*(1-2*margin),0,0,w,h)
+  }
+  render(context(src),buffer)
+  $('#left').textContent=crop?'Výřez':'Originál'
   const image=new ImageData(data.pixels,data.w,data.h)
-  if(data.w===w&&data.h===h&&s.tuning.strength===100) context(dst).putImageData(image,0,0)
+  if(!crop&&data.w===w&&data.h===h&&s.tuning.strength===100) context(dst).putImageData(image,0,0)
   else {
     sizeCanvas(small,data.w,data.h)
     context(small).putImageData(image,0,0)
     const out=context(dst)
-    if(s.tuning.strength<100)out.drawImage(buffer,0,0)
+    if(s.tuning.strength<100)out.drawImage(src,0,0)
     out.globalAlpha=s.tuning.strength/100
-    out.drawImage(small,0,0,w,h)
+    render(out,small)
     out.globalAlpha=1
   }
   s.count++
@@ -556,7 +577,7 @@ function draw(s,data) {
   else s.durations.push(data.ms)
   if(s.durations.length>30)s.durations.shift()
   const fps=(s.times.length-1)*1000/(now-s.times[0])
-  s.lastResult={model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
+  s.lastResult={night:s.night?{...s.night,rate:night.rate}:{rate:night.rate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
     frameMs:now-s.frameAt,levels:s.levels,gaps:s.gaps,slowFrames:s.slowFrames,
     setupMs:s.setupMs,firstMs:s.firstMs,benchmark:s.benchmark,
     backend:s.backend,requested:s.requested,reason:s.reason,test:s.test,durations:s.durations.slice(),preview:[w,h]}
@@ -584,7 +605,8 @@ function draw(s,data) {
     } else displayState('frozen','Test kresby','Vpravo je výsledek tvého modelu. Kamera zůstala vypnutá.')
     return
   }
-  if(mode==='zero'&&!choices.zero) {
+  night.frame(s,dst,config[mode].name,data.tracking)
+  if(mode==='zero'&&!choices.zero&&!night.active) {
     s.avg=s.avg===undefined?data.ms:.72*s.avg+.28*data.ms
     if(s.count-s.changed>=5 && (s.avg>115&&s.edge>64 || s.avg<25&&s.edge<192)) {
       s.edge+=s.avg>115?-64:64
@@ -681,7 +703,7 @@ function start(test=false,cpuRetry=false,benchmark=false,reason) {
   if(mode==='custom')$('#modelInfo').textContent='Připravuji vlastní model…'
   displayState('loading','Příprava','Spouštím '+config[mode].name+'…')
   try {
-    s.worker=new Worker('../assets/rt/camera-worker.js?v=lab8')
+    s.worker=new Worker('../assets/rt/camera-worker.js?v=lab9')
     s.timeout=setTimeout(()=>fail('Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.'),90000)
     s.worker.onmessage=({data})=>{
       if(session!==s)return
@@ -820,6 +842,7 @@ $('#studio').addEventListener('input',event=>{
 })
 $('.support').onclick=()=>{$('#vlastni').open=true}
 $('#restore').onclick=()=>{
+  night.reset()
   profiles.reset()
   showPreset()
   if(session?.benchmark||frozen)stop('Nastavení obnoveno. Spusť zkoušku znovu.')
@@ -849,7 +872,7 @@ function enlarge() {
   const text=expanded?'Zavřít zvětšený náhled':'Zvětšit náhled'
   $('#enlarge').setAttribute('aria-label',text)
   $('#enlarge').title=text
-  for(const el of document.querySelectorAll('header,.intro,#settings,.help,footer'))el.inert=expanded
+  for(const el of document.querySelectorAll('header,.intro,#settings,#night,.help,footer'))el.inert=expanded
 }
 $('#enlarge').onclick=enlarge
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&expanded)enlarge()})
@@ -867,6 +890,7 @@ function quick() {
   choices.zero=64
   $('#previewSize').value='360'
   change('zero')
+  night.reset()
   profiles.reset()
   showPreset()
 }
@@ -890,7 +914,7 @@ $('#quick').onclick=()=>{
   $('#start').focus({preventScroll:true})
 }
 function openSection() {
-  if(['#vlastni','#benchmark','#imagePanel','#normalization','#exposure','#compat'].includes(location.hash))$(location.hash).open=true
+  if(['#series','#nightTools','#nightGuide','#vlastni','#benchmark','#imagePanel','#normalization','#exposure','#compat'].includes(location.hash))$(location.hash).open=true
 }
 window.addEventListener('hashchange',openSection)
 openSection()

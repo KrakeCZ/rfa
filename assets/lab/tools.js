@@ -8,10 +8,15 @@ import {session,labels} from './session.js?v=7'
 import {preference} from '../live/preferences.js?v=1'
 const el=id=>document.getElementById(id)
 const dims=img=>[img.naturalWidth||img.width,img.naturalHeight||img.height]
+function clearDraft(){
+  el('fitsProgress').hidden=true
+  el('fitsDraft').width=1
+}
 function fits(files,signal,status) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=1',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=2',{type:'module'})
     function end(data,error) {
+      if(error)clearDraft()
       worker.terminate()
       signal.removeEventListener('abort',abort)
       if(error)reject(error)
@@ -21,11 +26,21 @@ function fits(files,signal,status) {
     signal.addEventListener('abort',abort,{once:true})
     worker.onerror=()=>end(null,Error('Zpracování FITS selhalo.'))
     worker.onmessage=({data})=>{
+      if(signal.aborted)return
+      if(data.draft){
+        const {width,height,pixels}=data.draft
+        const thumb=el('fitsDraft')
+        thumb.width=width
+        thumb.height=height
+        thumb.getContext('2d').putImageData(new ImageData(pixels,width,height),0,0)
+        el('fitsCount').textContent='Rychlý náhled · '+data.done+' / '+data.total+' · automatický kontrast'
+        el('fitsProgress').hidden=false
+      }
       if(data.error)end(null,Error(data.error))
       else if(data.done)status('Expozice '+data.done+' / '+data.total,data.done/data.total)
       else end(data)
     }
-    worker.postMessage({files})
+    worker.postMessage({files,preview:el('quickFits').checked})
   })
 }
 
@@ -176,6 +191,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('undoInput').hidden=!step
   }
   function clear(){
+    clearDraft()
     onDiscard()
     el('fileInfo').hidden=true
     if(url)URL.revokeObjectURL(url)
@@ -210,6 +226,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('labJob').hidden=!on
   }
   function cancel(){
+    clearDraft()
     controller?.abort()
     controller=null
     busy(false)
@@ -376,6 +393,8 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('continue').onclick=()=>{if(result)change(result)}
   el('undoInput').onclick=()=>change(original,true)
   el('discard').onclick=clear
+  preference(el('quickFits'),'fits:preview')
+  el('quickFits').onchange=()=>{if(!el('quickFits').checked)clearDraft()}
   el('halt').onclick=()=>{cancel();report('Zpracování zastaveno.')}
   for(const [id,label,button,task] of [['negative','rawName','developOne','develop'],['photos','batchName','runBatch','batch'],['clip','clipName','convert','video'],['fits','fitsName','stack','fits']]){
     el(id).onchange=()=>{
