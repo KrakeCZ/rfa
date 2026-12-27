@@ -611,7 +611,7 @@ function draw(s,data) {
   const fps=(s.times.length-1)*1000/(now-s.times[0])
   s.lastResult={night:s.night?{...s.night,rate:night.rate}:{rate:night.rate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
     callbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,discarded:s.discarded,
-    retries:s.retries,retryReason:s.retryReason,support:s.support,
+    policy:s.policy,retries:s.retries,retryReason:s.retryReason,support:s.support,
     frameMs:now-s.frameAt,levels:s.levels,gaps:s.gaps,slowFrames:s.slowFrames,
     setupMs:s.setupMs,firstMs:s.firstMs,benchmark:s.benchmark,
     backend:s.backend,requested:s.requested,reason:s.reason,test:s.test,durations:s.durations.slice(),preview:[w,h]}

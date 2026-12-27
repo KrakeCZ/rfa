@@ -10,10 +10,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   build:
     name: Ověření souborů a sestavení webu
@@ -74,6 +70,11 @@ jobs:
     uses: ./.github/workflows/compatibility.yml
 
   deploy:
+    # Let the existing compatibility workflow supersede stale browser queues.
+    # Only deployment itself needs exclusive access to Pages.
+    concurrency:
+      group: pages-deploy-${{ github.ref }}
+      cancel-in-progress: false
     name: Publikace na GitHub Pages
     needs: [build, browsers]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -125,7 +126,8 @@ jobs:
           **Stáhni soubor AiChat-Vision-Lab-V1.zip v přílohách níže.** Obsahuje sestavenou laboratoř, kameru a výpočetní knihovny. Archivy „Source code“ obsahují zdrojové soubory.
 
           * **Telefon** – otevři [offline režim](https://krakecz.github.io/rfa/#offline) a zvol **Uložit do prohlížeče nebo aktualizovat**. ZIP k tomu nepotřebuješ.
-          * **Počítač s Pythonem 3** – rozbal ZIP do samostatné složky, v ní spusť `python -m http.server 8080 --bind 127.0.0.1` a otevři http://127.0.0.1:8080/ ve stejném zařízení. Samotné otevření HTML dvojklikem nestačí.
+          * **Počítač s Pythonem 3.9+** – rozbal ZIP do samostatné složky, v ní spusť `python spustit.py` a otevři http://127.0.0.1:8080/ ve stejném zařízení. Samotné otevření HTML dvojklikem nestačí.
+          * **[Hardware a zálohy](https://krakecz.github.io/rfa/#hwManager)** – vyzkoušej CPU, WebGPU a WebNN na stejné kresbě. Pro více vláken ONNX použij místní server ze ZIPu.
           * **Modely** – váhy ulož zvlášť do místní knihovny. Fast Retinex funguje bez vah.
           END
           printf '\nSHA-256 `%s`\n' "$DIGEST" >> notes.md

@@ -85,6 +85,26 @@ def recovery(browser, url, video):
     expect(state).to_have_text('Živě')
     assert p.evaluate("attempts.slice(-4)") == ['webnn','webnn','webgpu','wasm']
     assert p.evaluate("calls===1 && videoTrack.readyState==='live' && videoTrack.getSettings().zoom===2")
+    # A preference edit should not rewrite a live result's policy.
+    p.locator('#hwManager').evaluate('d=>d.open=true')
+    p.select_option('#nnFallback', 'cpu')
+    with p.expect_download() as save:
+        p.click('#report')
+    result = json.loads(save.value.path().read_text(encoding='utf-8'))
+    assert result['hardwarePolicy'] == {'gpu':True,'threads':1}
+    assert result['requestedBackend'] == 'webnn' and result['engine'] == 'CPU · RGB'
+    assert 'WebNN' in result['fallbackReason'] and 'WebGPU' in result['fallbackReason']
+    p.click('#retryBackend')
+    expect(state).to_have_text('Živě')
+    p.evaluate('fail()')
+    expect(state).to_have_text('Živě')
+    p.evaluate('fail()')
+    expect(p.locator('#backendStatus')).to_contain_text('záloha CPU místo WebNN')
+    expect(state).to_have_text('Živě')
+    assert p.evaluate("attempts.slice(-3)") == ['webnn','webnn','wasm']
+    with p.expect_download() as save:
+        p.click('#report')
+    assert json.loads(save.value.path().read_text(encoding='utf-8'))['hardwarePolicy'] == {'gpu':False,'threads':1}
     p.evaluate('window.delayInit=500')
     p.click('#retryBackend')
     p.click('#stopCam')

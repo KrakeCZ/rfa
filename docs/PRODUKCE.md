@@ -43,3 +43,18 @@ Při porovnání cest souborů, identifikátorů ovládacích prvků a hodnot ro
 Přímé stažení přenosného ZIPu i volitelné stažení po instalaci do prohlížeče prošlo v Chromiu. Testy kontrolují i přítomnost LibRaw a nepřítomnost modelů v archivu. Dialog pro výběr cílové složky ovládá prohlížeč.
 
 První verze dávek a vyvolání snímků je dostupná v [laboratoři](VISION-V1.md). Na CPU byly samostatně vyzkoušeny MIRNet DR, Zero-DCE, DPRNet 512 a Astro ONNX Deep Denoise. Každý zpracoval syntetické Bayer DNG 128 × 96, Radiance RGBE 96 × 64 a PNG 59 × 40. U každé dávky se ověřilo rozbalení ZIPu a dekódování všech PNG. Automatický test navíc ověřuje přeskočení vadného souboru a dvě stejná jména. Dosud chybí srovnání barev s referenčním vyvoláním skutečných RAW ze zařízení, zkouška velkých dávek na telefonech a podpora skládání HDR expozic.
+
+## Zkouška V1.2 na Linuxu, 27. prosince 2026
+
+Chromium 158 s experimentálním WebNN, testovací kresba kamery, dva samostatné běhy. Každé číslo je medián pěti výpočtů po zahřátí v ms. Sloupce s časy obsahují první a druhý běh. Odchylka je největší rozdíl jednoho kanálu RGB ze zobrazených snímků na stupnici 0 až 255.
+
+| Model | CPU | WebNN | Největší rozdíl |
+| --- | ---: | ---: | ---: |
+| MobileIE, 600 × 400 | 105,3 / 105,5 | 42,8 / 48,8 | 0 |
+| SCI medium, 256 × 256 | 10,5 / 7,3 | 7,5 / 6,9 | 1 |
+| Zero-DCE, delší strana 64 px | 33,5 / 33,2 | 35,9 / 24,3 | 1 |
+| MIRNet DR, 64 × 64 | 495,0 / 508,7 | 571,9 / 440,7 | 7 |
+
+Prostředí neprokazuje použití fyzické NPU. U SCI může ONNX Runtime část operací ponechat na CPU. Pořadí Zero-DCE a MIRNetu se mezi běhy změnilo. Výsledky nelze přenést na jiný telefon ani na živé FPS. Samostatný pokus bez WebNN ověřil přepnutí SCI a MobileIE na softwarové WebGPU. Při výpadku obou rozhraní dokončil Real-ESRGAN na CPU export PNG 3× až 7× i s cílovým počtem pixelů.
+
+Pro test na vlastním zařízení ulož JSON z [diagnostiky](https://krakecz.github.io/rfa/kamera/#hwManager) a z [měření modelu](https://krakecz.github.io/rfa/kamera/#benchmark). Druhý protokol rozlišuje požadovaný backend, použitý backend a příčinu změny. V poli `hardwarePolicy` znamená `gpu` mezikrok WebGPU po chybě WebNN a `threads` nastavený strop pro ONNX na CPU. Nastavení odpovídá okamžiku spuštění úlohy.

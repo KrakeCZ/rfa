@@ -288,6 +288,7 @@ def exercise(browser, options, url, profile, zero=None):
         bench = json.loads(save.value.path().read_text(encoding='utf-8'))
         assert bench['benchmark'] and bench['camera'] is None and bench['previewFps'] is None
         assert bench['source'] == 'pred.png' and bench['preview'] == [512, 384]
+        assert bench['hardwarePolicy'] == {'gpu':True,'threads':1}
         assert len(bench['samplesMs']) == 5
         assert bench['medianMs'] == sorted(bench['samplesMs'])[2]
         assert bench['firstInferenceMs'] >= 0 and bench['setupMs'] >= 0
