@@ -67,7 +67,7 @@ $('#report').onclick=()=>{
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
   download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
 }
-import {backendLabel,fallbackReason,matches} from '../lab/session.js?v=6'
+import {backendLabel,fallbackReason,matches} from '../lab/session.js?v=7'
 import {preference,modelBackends} from './preferences.js?v=1'
 import {resolution,mirSizes} from './resolution.js?v=2'
 const mirResolution=resolution(select,'camera',64,()=>mode==='mir')

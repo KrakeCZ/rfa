@@ -41,7 +41,10 @@ export function session(config,signal,report) {
         if(data.error)return end(null,Object.assign(Error(data.error),{retry:data.retry}))
         end(data)
       }
-      try{worker.postMessage(msg)}catch(e){end(null,e)}
+      // CPU export owns a disposable getImageData buffer. Measurements
+      // reuse their input, and accelerated frames need a copy for retry.
+      const move=config.transferFrames&&!config.strict&&accelerator==='wasm'&&msg.type==='frame'
+      try{worker.postMessage(msg,move?[msg.rgba.buffer]:[])}catch(e){end(null,e)}
     })
   }
   async function process(rgba,w,h) {

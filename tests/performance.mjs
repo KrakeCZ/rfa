@@ -70,19 +70,21 @@ console.log('Timing, accuracy, CPU fallback, cancellation and late wake lock OK'
 // CPU. Later tiles must stay on CPU, without mutating the caller's choice.
 const attempts=[]
 globalThis.Worker=class {
-  postMessage(msg){
+  postMessage(msg,transfer){
     if(msg.type==='init'){
       this.device=msg.options.accelerator
       this.onmessage({data:{backend:this.device==='webgpu'?'WebGPU':'WASM SIMD'}})
       return
     }
+    assert.equal(transfer.length,this.device==='wasm'?1:0)
+    msg=structuredClone(msg,{transfer})
     const value=msg.rgba[0]
     attempts.push([this.device,value])
     this.onmessage({data:this.device==='webgpu'&&value===2?{error:'device lost'}:{pixels:msg.rgba}})
   }
   terminate(){}
 }
-const request={...config,accelerator:'webgpu'}
+const request={...config,accelerator:'webgpu',transferFrames:true}
 const job=session(request,new AbortController().signal,()=>{})
 for(const i of [1,2,3]){
   const frame=await job.process(new Uint8ClampedArray(64).fill(i),4,4)

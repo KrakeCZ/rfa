@@ -1,9 +1,9 @@
 import {library} from '../live/library.js?v=1'
 import {setupSR} from '../live/controls.js?v=lab6'
-import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=5'
+import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=6'
 import {layout,render} from './large.js?v=3'
 import {canvas,ctx,tiled,tileCount} from './tiles.js?v=5'
-import {session,labels} from './session.js?v=6'
+import {session,labels} from './session.js?v=7'
 
 import {preference} from '../live/preferences.js?v=1'
 const el=id=>document.getElementById(id)
@@ -296,7 +296,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         status('Vybráno · '+labels[record.winner]+(stored?' · automaticky pro tento model':' · pouze pro tuto relaci'),1)
         return
       }
-      engine=session(c,signal,status)
+      engine=session({...c,transferFrames:true},signal,status)
       if(task==='batch'){
         const files=Array.from(el('photos').files)
         if(!files.length||files.length>50)throw Error('Vyber 1 až 50 fotografií.')

@@ -300,3 +300,6 @@ textarea{width:100%;display:block;margin:10px 0}
 #labTools .labbuttons:has(#chain[hidden]+#undoInput[hidden]){display:none}
 #offline #portable{display:flex;width:100%;justify-content:center;background:#53dfcf;color:#102334;border-radius:10px;font-size:15px;margin-bottom:8px}
 #offline label{margin:12px 0}
+
+#photoState:empty{display:none}
+#photoState{font-size:14px;font-weight:600;margin:10px 0;color:var(--blue)}

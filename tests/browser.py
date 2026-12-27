@@ -502,6 +502,8 @@ def main():
                 kw['executable_path'] = os.environ['BROWSER_PATH']
             browser = engine.launch(**kw)
             print(name, browser.version, sys.platform, flush=True)
+            from photo_import import photo_import
+            photo_import(browser, url)
             from vision import vision
             from storage import storage
             storage(browser, url, sqrt_graph(), name == 'chromium')

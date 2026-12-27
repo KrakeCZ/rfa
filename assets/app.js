@@ -1,5 +1,5 @@
 import './lab/offline.js?v=2'
-import {backendLabel,fallbackReason,matches} from './lab/session.js?v=6'
+import {backendLabel,fallbackReason,matches} from './lab/session.js?v=7'
 import {setupTuning,tuning,tone} from './live/controls.js?v=lab6'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
 import {readCustom} from './live/custom.js?v=studio1'
@@ -10,6 +10,7 @@ const $=q=>document.querySelector(q)
 const $$=q=>[...document.querySelectorAll(q)]
 const normal=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
 const gh='https://github.com/KrakeCZ/rfa/blob/main/'
+const photo=$('#photo'),photoState=$('#photoState')
 const source=$('#before'),result=$('#after'),divider=$('#split'),statusLine=$('#status')
 const context=canvas=>canvas.getContext('2d',{willReadFrequently:true})
 const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h})
@@ -28,7 +29,7 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=11'
+import {tools} from './lab/tools.js?v=12'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -40,7 +41,7 @@ const lab=tools({
     return {kind:mode,file:files[mode],hash:mode==="custom"?spec?.hash:astroHashes.get(files[mode]),w:size.w,h:size.h,edge,scale:1,
       tuning:settings,title:modes[mode]}
   },
-  use(img,sample){seq++;drawInput(img,sample,true)},
+  use(img,sample){seq++;photoState.textContent='';drawInput(img,sample,true)},
   onPhoto(img,text){
     // Downsample only for the comparison. The download keeps every pixel.
     const c=context(result)
@@ -226,37 +227,57 @@ async function startDemo() {
   try {
     await Promise.all([$('#raw').decode(),$('#enhanced').decode(),
       $('#mirResult').decode().then(()=>{mirReady=true}).catch(()=>{mirReady=false})])
-    if(seq===ticket&&initial)mode=hashMode()||mode
-    if (seq===ticket) {
-      drawInput($('#raw'),true)
-      if (hashMode()) $('#comparison').scrollIntoView({block:'center'})
-    }
-  } catch { statusLine.textContent='Ukázka se nenačetla. Obnov stránku nebo vyber vlastní fotku.' }
+    if(ticket!==seq)return
+    if(initial)mode=hashMode()||mode
+    drawInput($('#raw'),true)
+    if(hashMode())$('#comparison').scrollIntoView({block:'center'})
+  }catch{
+    if(ticket===seq)statusLine.textContent='Ukázka se nenačetla. Obnov stránku nebo vyber vlastní fotku.'
+  }
 }
-$('#photo').onchange=async e=>{
-  const f=e.target.files[0]
-  if (!f) return
-  e.target.value=''
+async function importPhoto(){
+  const f=photo.files[0]
+  if(!f)return
+  // Capture before clearing so even an identical second selection fires change.
+  photo.value=''
   const ticket=++seq
-  if (!/^image\/(jpeg|png|webp|avif)$/i.test(f.type)||f.size>256*1024*1024) return notify('Vyber JPEG, PNG, WebP nebo AVIF do 256 MiB.')
+  const fail=text=>{
+    if(ticket!==seq)return
+    photoState.textContent=text
+    if(!source.dataset.ready)startDemo()
+  }
+  if(!f.size||f.size>256*1024*1024)return fail('Vyber neprázdnou fotku do 256 MiB.')
+  // Some phone file providers send no MIME type. Derive a supported
+  // type from the extension and still require an actual browser decode.
+  const suffix=/\.(jpe?g|png|webp|avif)$/i.exec(f.name)?.[1].toLowerCase()
+  let file=f
+  if(!/^image\/(jpeg|png|webp|avif)$/i.test(f.type)){
+    if(!suffix||!['','application/octet-stream','image/jpg','image/x-png'].includes(f.type))
+      return fail('Vyber JPEG, PNG, WebP nebo AVIF. Pro RAW a HDR použij laboratoř.')
+    file=f.slice(0,f.size,'image/'+(suffix==='jpg'?'jpeg':suffix))
+  }
+  photoState.textContent='Načítám fotografii…'
   let img,url
   try {
-    // Large phone JPEGs can fail HTMLImageElement.decode even when
-    // ImageBitmap can decode them at the original resolution.
-    if(window.createImageBitmap)img=await createImageBitmap(f).catch(()=>null)
+    if(window.createImageBitmap){
+      try{img=await createImageBitmap(file)}catch{}
+    }
+    if(ticket!==seq)return
     if(!img){
       img=new Image()
-      img.src=url=URL.createObjectURL(f)
+      img.src=url=URL.createObjectURL(file)
       await img.decode()
     }
     if(ticket!==seq)return
-    if(Math.max(img.width,img.height)>8*Math.min(img.width,img.height)) return notify('Vyber méně protáhlý obrázek.')
+    if(Math.max(img.width,img.height)>8*Math.min(img.width,img.height))return fail('Vyber méně protáhlý obrázek.')
     drawInput(img,false)
+    photoState.textContent='Načteno · '+img.width+' × '+img.height+' px'
     img=null // Ownership passed to the lab until a different input replaces it.
-  } catch { notify('Tento obrázek nejde přečíst. Zkus menší JPEG.') }
-  finally {img?.close?.();if(url)URL.revokeObjectURL(url)}
+  }catch{fail('Fotku nelze přečíst. Vyber ji znovu nebo zkus menší JPEG.')}
+  finally{img?.close?.();if(url)URL.revokeObjectURL(url)}
 }
-$('#reset').onclick=startDemo
+photo.onchange=importPhoto
+$('#reset').onclick=()=>{photoState.textContent='';startDemo()}
 function hashMode(){return Object.keys(buttons).find(k=>buttons[k]===location.hash.slice(1))}
 for(const [key,id] of Object.entries(buttons))$('#'+id).onclick=()=>{if(mode!==key)show(key,true)}
 $('#cancel').onclick=()=>{clear();statusLine.textContent='Výpočet zastaven.'}
@@ -418,7 +439,9 @@ $('#savePhoto').onclick=()=>{
     setTimeout(()=>URL.revokeObjectURL(link.href),30000)
   },'image/png')
 }
-startDemo()
+// The picker is interactive before this module and its imports finish loading.
+if(photo.files.length)importPhoto()
+else startDemo()
 const entries=$$('.entry')
 function filter() {
   const str=normal($('#search').value)
