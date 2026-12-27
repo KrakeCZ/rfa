@@ -1,12 +1,12 @@
 import {nnStatus} from '../live/nn-support.js?v=nn3'
-import {cancelHardware} from './hardware.js?v=rank1'
+import {cancelHardware} from './hardware.js?v=size1'
 import {policy} from './policy.js?v=nn3'
 import {library} from '../live/library.js?v=1'
 import {setupSR} from '../live/controls.js?v=nn3'
-import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=rank1'
+import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=size1'
 import {layout,render} from './large.js?v=3'
 import {canvas,ctx,tiled,tileCount} from './tiles.js?v=5'
-import {session,labels} from './session.js?v=nn3'
+import {session,labels} from './session.js?v=size1'
 
 import {preference} from '../live/preferences.js?v=1'
 const el=id=>document.getElementById(id)

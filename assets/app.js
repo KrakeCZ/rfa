@@ -1,14 +1,15 @@
+import {restoreInput,changeInput,showInput} from './live/input-size.js?v=size1'
 import {computeWorker} from './live/nn-window.js?v=nn3'
 import {nnReasons} from './live/nn-support.js?v=nn3'
 import {policy,nextBackend,transition} from './lab/policy.js?v=nn3'
-import {mountHardware,cancelHardware} from './lab/hardware.js?v=rank1'
-import {catalog} from './live/catalog.js?v=1'
+import {mountHardware,cancelHardware} from './lab/hardware.js?v=size1'
+import {catalog} from './live/catalog.js?v=size1'
 catalog(document.querySelector('#families'))
 import './lab/offline.js?v=2'
-import {backendLabel,fallbackReason,matches,labels} from './lab/session.js?v=nn3'
+import {backendLabel,fallbackReason,matches,labels} from './lab/session.js?v=size1'
 import {setupTuning,tuning,tone} from './live/controls.js?v=nn3'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
-import {readCustom} from './live/custom.js?v=families1'
+import {readCustom} from './live/custom.js?v=size1'
 import {modelBackends} from './live/preferences.js?v=1'
 import {resolution} from './live/resolution.js?v=2'
 import {readWeights,MIR} from './live/models.js?v=mir2'
@@ -38,7 +39,7 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=rank1'
+import {tools} from './lab/tools.js?v=size1'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -205,6 +206,7 @@ function show(next,sample=false) {
   $('#mirSize').hidden=$('#mirHint').hidden=mode!=='mir'
   $('#astroHint').hidden=mode!=='astro'
   $('#useMir').hidden=mode!=='custom'||spec?.hash!==MIR
+  showInput($('#customSize'),mode==='custom',spec)
   $('#modelShape').textContent=mode==='mir'?'':mode==='custom'?
     (spec?(spec.profile?.name||'TFLite')+' · '+spec.input.w+' × '+spec.input.h+' px':'Rozměry vstupu zjistíme po načtení souboru.'):
     mode==='astro'?'Pevný vstup Astro ONNX · 256 × 256 px':
@@ -353,7 +355,7 @@ function run(chain) {
   const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+
     backendLabel(requested,backend,reason)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=computeWorker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=nn3':'./assets/rt/camera-worker.js?v=nn3',accelerator,mode)
+    pending=computeWorker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=nn3':'./assets/rt/camera-worker.js?v=size1',accelerator,mode)
     pending.onmessageerror=pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return
@@ -407,7 +409,7 @@ function run(chain) {
       rgba=c.getImageData(0,0,512,512).data
       pending.postMessage({rgba,weights:files.zero,gpu},[rgba.buffer])
     } else {
-      pending.postMessage({type:'init',kind:mode,edge,file:files[mode],options:{accelerator,hash:spec?.hash,target:hw.target,threads:hw.threads}})
+      pending.postMessage({type:'init',kind:mode,edge,file:files[mode],options:{accelerator,side:spec?.input.w,hash:spec?.hash,target:hw.target,threads:hw.threads}})
     }
   } catch {fail('Výpočet se nepodařilo spustit. Zkus jiný model.',true)}
 }
@@ -435,7 +437,7 @@ async function openModel(file){
     } else if((await readWeights(file)).name!==mode)throw Error('Soubor patří do jiné předvolby. Zkontroluj tabulku modelů.')
     if(ticket!==token)return
     if(details) {
-      spec=details
+      spec=restoreInput('photo',details)
       $('#inRange').value=spec.input.range
       $('#outRange').value=spec.output.range
       $('#order').value='rgb'
@@ -464,6 +466,11 @@ $('#studio').addEventListener('adjust',e=>{
 $('#studio').addEventListener('change',e=>{
   if(e.target.type!=='range')show(mode)
 })
+$('#customSize').onchange=()=>{
+  if(mode!=='custom'||!spec||lab.busy)return
+  spec=changeInput('photo',spec,Number($('#customSize').value))
+  show(mode)
+}
 $('#quality').onchange=()=>show(mode)
 $('#resetNorm').addEventListener('click',()=>show(mode))
 $('#restore').onclick=()=>{profiles.reset();show(mode)}

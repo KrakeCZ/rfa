@@ -105,12 +105,14 @@ async function mirEngine(weights,n,api,options) {
   }
 }
 async function customEngine(file,options) {
-  const api=await import('../live/custom.js?v=families1')
-  const {bytes,spec}=await api.readCustom(file)
+  const api=await import('../live/custom.js?v=size1')
+  const {bytes,spec:original}=await api.readCustom(file)
+  const spec=options.side==null||options.side===original.input.w?original:
+    (await import('../live/input-size.js?v=size1')).sized(original,options.side)
   if(spec.hash!==options.hash)throw Error('Soubor se změnil. Vyber ho znovu.')
   if(spec.profile?.edge){
     note('Sestavuji profil · '+spec.profile.name)
-    const {familyEngine}=await import('./family.js?v=nn3')
+    const {familyEngine}=await import('./family.js?v=size1')
     const engine=await familyEngine(bytes,spec,options.accelerator,api,options.threads,options.target)
     confirmed=engine.confirmed
     backend=engine.backend

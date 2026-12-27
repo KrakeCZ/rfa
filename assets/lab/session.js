@@ -61,9 +61,9 @@ export function session(config,signal,report) {
     signal.throwIfAborted()
     try {
       if(!ready){
-        worker=computeWorker(new URL(onnx?'../rt/astro-worker.js?v=nn3':'../rt/camera-worker.js?v=nn3',import.meta.url),accelerator,config.kind)
+        worker=computeWorker(new URL(onnx?'../rt/astro-worker.js?v=nn3':'../rt/camera-worker.js?v=size1',import.meta.url),accelerator,config.kind)
         const msg=await ask({type:'init',kind:config.kind,edge:config.edge,file:config.file,
-          options:{hash:config.hash,accelerator,target:settings.target,threads:settings.threads}})
+          options:{side:config.w,hash:config.hash,accelerator,target:settings.target,threads:settings.threads}})
         backend=msg.backend
         if(config.strict&&msg.confirmed===false)throw Error('Nelze ověřit akceleraci')
         if(!matches(accelerator,backend)){

@@ -33,3 +33,49 @@ for(const file of (process.argv[1].endsWith('families.mjs')?process.argv.slice(2
   }
 }
 console.log('Family profiles, zeroed parameter slots and rejection OK')
+
+import {setGraphSize} from '../assets/rt/family.js'
+import {sides,sized,changeInput,restoreInput} from '../assets/live/input-size.js'
+assert.equal(profiles.filter(p=>sides(p).length).length,11)
+for(const profile of profiles){
+  const options=sides(profile)
+  if(!options.length){
+    assert.throws(()=>sized({profile},256))
+    continue
+  }
+  assert(options.includes(profile.edge))
+  const original=gunzipSync(Buffer.from(templates[recipes[profile.hash].template],'base64'))
+  for(const n of options){
+    const graph=Buffer.from(original)
+    setGraphSize(graph,profile,n)
+    for(const offset of [47,42,11,6]){
+      const pos=graph.length-offset
+      assert.equal((graph[pos]&127)+(graph[pos+1]<<7),n)
+    }
+    assert.deepEqual(graph.subarray(0,-47),original.subarray(0,-47))
+  }
+  const bad=Buffer.from(original)
+  bad[bad.length-1]^=1
+  assert.throws(()=>setGraphSize(bad,profile,options.find(n=>n!==profile.edge)))
+  assert.throws(()=>setGraphSize(original,profile,513))
+}
+const mobile=profiles.find(p=>p.name==='MobileIE-6Ch')
+const basic={profile:mobile,hash:mobile.hash,input:{w:192},output:{w:192}}
+const store=new Map()
+const previous=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+  getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)
+}})
+try{
+  const next=changeInput('live',basic,320)
+  assert.deepEqual(next.input.shape,[1,3,320,320])
+  assert.deepEqual(next.output.shape,next.input.shape)
+  assert.equal(restoreInput('live',basic).input.w,320)
+  assert.equal(restoreInput('photo',basic).input.w,192)
+  assert.equal(restoreInput('live',{...basic,hash:'different'}).input.w,192)
+  store.set([...store.keys()][0],'999')
+  assert.equal(restoreInput('live',basic).input.w,192)
+}finally{
+  if(previous)Object.defineProperty(globalThis,'localStorage',previous)
+  else delete globalThis.localStorage
+}

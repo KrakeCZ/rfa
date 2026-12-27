@@ -4,7 +4,7 @@ V [laboratoři](https://krakecz.github.io/rfa/#foto) nebo [kameře](https://krak
 
 ## Ověřené vstupy
 
-| Rodina a původ | Soubor nebo varianta | Rozměr výpočtu |
+| Rodina a původ | Soubor nebo varianta | Výchozí rozměr výpočtu |
 |---|---|---|
 | [MobileIE](https://github.com/AVC2-UESTC/MobileIE) | lolv1.tflite | 600 × 400 |
 | [CPGA-Net](https://github.com/Shyandram/CPGA-Net-Pytorch) · [převod LiteRT](https://huggingface.co/litert-community/CPGA-Net-LowLight-LiteRT) | cpga_fp16.tflite | 256 × 256 |
@@ -19,6 +19,19 @@ V [laboratoři](https://krakecz.github.io/rfa/#foto) nebo [kameře](https://krak
 Výběr souboru je místní. Stažení kontaktuje příslušného hostitele. Ověř podmínky autorů a převodníků pro zamýšlené použití. Pro shodu souborů slouží [seznam URL a SHA-256](../assets/rt/profiles.js). Nezaměňuj původní Zero-DCE a Zero-DCE++, oba soubory se jmenují Epoch99.pth.
 
 Vlastní TFLite nadále přijímá jeden obrazový vstup a výstup do 1024 px na stranu. Pro PT, PTH a ONNX jsou podporovány výhradně uvedené soubory. Prohlížeč kontroluje otisk i uvnitř výpočetního vlákna. U dvanácti checkpointů čte jen číselné rozsahy z ověřených pozic. Doplní je do předem připravené struktury ONNX, znovu ověří celý výsledný graf a až poté ho spustí. Neprovádí Python ani načítání pickle. Šablony mají všechny pozice parametrů vynulované. Váhy si uživatel obstarává samostatně. HVI na CPU používá přímo ověřený ONNX se čtyřmi vstupy. Pro akceleraci přebírá z ověřeného souboru celou část s parametry a kontroluje také otisk upraveného grafu. Astro ONNX a Real-ESRGAN si ponechávají samostatné předvolby.
+
+## Rozlišení vstupu
+
+Po otevření souboru v režimu **Vlastní model** zvol **Rozlišení vstupu modelu**. Vyšší hodnota zvyšuje nároky na paměť. Přechod z 192 na 384 px znamená čtyřnásobek pixelů. Nejdřív porovnej kresbu. Při chybě vrať položku označenou „výchozí“. Kamera a laboratoř si ukládají rozměr zvlášť podle SHA-256. Po změně rozměru zopakuj měření výkonu.
+
+| Profil | Dostupná strana čtvercového vstupu v px |
+|---|---|
+| MobileIE-6Ch, SCI, Multinex a Multinex-Nano | 128, 160, 192, 224, 256, 320, 384, 448, 512 |
+| Zero-DCE++ | 144, 192, 240, 288, 336, 384, 432, 480 |
+
+Zero-DCE++ zmenšuje vstup faktorem 12. Pro ostatní rozměry ani jiné převody stejné rodiny podporu nepředpokládáme. Retinexformer, HVI-CIDNet, MobileIE LOL-v1, CPGA-Net a vlastní TFLite zůstávají na rozměrech profilu. MIRNet DR má samostatnou předvolbu.
+
+Pracovní kopie ONNX dostane po kontrole otisku grafu a přesné koncové struktury nové H a W na vstupu i výstupu. Pracovní vlákno kontroluje nabídku velikostí i skutečný tvar výsledku. Původní soubor a knihovna se nemění. Kontrolu všech šablon bez vah spustí `node tests/camera.mjs`. Po sestavení lze spustit `python tests/input_sizes.py cesta/k/model_best.pt` a připojit další soubory z tabulky jako argumenty. Test spouští dostupné varianty na CPU v Chromiu. Pro MobileIE-6Ch navíc ověří virtuální kameru a samostatnou volbu laboratoře.
 
 ## Volba režimu
 

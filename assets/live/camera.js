@@ -1,8 +1,9 @@
+import {restoreInput,changeInput,showInput} from './input-size.js?v=size1'
 import {computeWorker} from './nn-window.js?v=nn3'
 import {nnReasons,nnStatus} from './nn-support.js?v=nn3'
 import {policy,nextBackend,transition} from '../lab/policy.js?v=nn3'
-import {mountHardware,cancelHardware} from '../lab/hardware.js?v=rank1'
-import {catalog} from './catalog.js?v=1'
+import {mountHardware,cancelHardware} from '../lab/hardware.js?v=size1'
+import {catalog} from './catalog.js?v=size1'
 catalog(document.querySelector('#families'))
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
 import {connect,cameras} from './devices.js?v=rear2'
@@ -25,17 +26,18 @@ function fileSize(n) {
   const [factor,unit]=n<1024?[1,' B']:n<1048576?[1024,' KiB']:[1048576,' MiB']
   return (n/factor).toLocaleString('cs-CZ',{maximumFractionDigits:2})+unit
 }
-function presentSpec(spec) {
+function presentSpec(spec,keepRanges=false) {
   customSpec=spec
   $('#inputSpec').textContent=spec?summary(spec.input):''
   $('#outputSpec').textContent=spec?summary(spec.output):''
   $('#fingerprint').textContent=spec?'SHA-256 · '+spec.hash:''
   $('#quant').textContent=spec?[spec.input,spec.output].map((t,i)=>t.dtype==='float32'?'':(i?'Výstup':'Vstup')+' · škála '+Number(t.scale.toPrecision(6))+' · nulový bod '+t.zero).filter(Boolean).join(' / '):''
+  $('#heavy').hidden=!spec||spec.input.w*spec.input.h<128000
+  if(keepRanges)return
   $('#inRange').value=spec?.input.range||'unit'
   $('#outRange').value=spec?.output.range||'unit'
   $('#order').value='rgb'
   $('#orderLabel').hidden=spec?.input.c===1&&spec?.output.c===1
-  $('#heavy').hidden=!spec||spec.input.w*spec.input.h<128000
 }
 function customOptions() {
   return {hash:customSpec.hash,inRange:$('#inRange').value,outRange:$('#outRange').value,order:$('#order').value}
@@ -82,7 +84,7 @@ $('#report').onclick=()=>{
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
   download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
 }
-import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=nn3'
+import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=size1'
 import {preference,modelBackends} from './preferences.js?v=1'
 import {resolution,mirSizes} from './resolution.js?v=2'
 const mirResolution=resolution(select,'camera',64,()=>mode==='mir')
@@ -236,6 +238,7 @@ function settings() {
   const cfg=config[mode]
   $('#description').textContent=cfg.desc
   const custom=mode==='custom'
+  showInput($('#customSize'),custom,customSpec)
   $('#qualityBox').hidden=!cfg.sizes.length
   $('#shapeInfo').textContent=custom?(customSpec?
     (customSpec.profile?.name||'Pevný vstup')+' · '+customSpec.input.w+' × '+customSpec.input.h+' px. Velikost náhledu lze měnit.':
@@ -796,7 +799,7 @@ function selectBackend(s) {
   s.nnPage=nnStatus()
   s.retries=0
   s.retryReason=undefined
-  s.edge=choices[mode]||128
+  s.edge=mode==='custom'?customSpec.input.w:choices[mode]||128
   boot(s,s.requested)
 }
 // Replace only the compute worker. Keep the stream, camera constraints and
@@ -820,7 +823,7 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=nn3',accelerator,mode)
+    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=size1',accelerator,mode)
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
@@ -881,7 +884,7 @@ function boot(s,accelerator,reason) {
       }
     }
     worker.onerror=worker.onmessageerror=()=>{fail('Výpočet se přerušil. Zkus jej spustit znovu s menším náhledem.')}
-    worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{accelerator,target:s.policy.target,threads:s.policy.threads,live:!s.test,hash:customSpec?.hash}})
+    worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{side:s.edge,accelerator,target:s.policy.target,threads:s.policy.threads,live:!s.test,hash:customSpec?.hash}})
   } catch {
     if(accelerator==='wasm')return stop('Prohlížeč nespustil výpočet. Zkus aktuální Chrome nebo Safari.',true)
     boot(s,nextBackend(accelerator,s.policy),transition(reason,accelerator,fallbackReason()))
@@ -898,6 +901,14 @@ function change(next) {
 }
 for(const button of controls)button.onclick=()=>{if(mode!==button.dataset.mode)change(button.dataset.mode)}
 $('#previewSize').addEventListener('change',()=>{profile();showPreset()})
+$('#customSize').onchange=()=>{
+  if(mode!=='custom'||!customSpec)return
+  presentSpec(changeInput('live',customSpec,Number($('#customSize').value)),true)
+  measurement=null
+  if(session?.test||frozen)return stop('Rozlišení se změnilo. Spusť zkoušku znovu.')
+  settings()
+  if(session)selectBackend(session)
+}
 select.onchange=()=>{
   choices[mode]=Number(select.value)
   if(mode==='zero'){
@@ -930,11 +941,11 @@ async function openModel(file){
   $('#modelState').textContent='Čtu soubor…'
   try {
     if(custom) {
-      const {readCustom}=await import('./custom.js?v=families1')
+      const {readCustom}=await import('./custom.js?v=size1')
       const {spec}=await readCustom(file)
       if(ticket!==verification)return
       files.custom=file
-      presentSpec(spec)
+      presentSpec(restoreInput('live',spec))
       stop('Rozměry načteny. Vyzkoušej kresbu nebo spusť kameru.')
       return
     }

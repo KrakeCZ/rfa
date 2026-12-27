@@ -162,6 +162,11 @@
     <select id="quality"></select>
     <small id="mirHelp" hidden>Velikost vstupu MIRNet DR. Rozměry náhledu se nastavují zvlášť.</small>
    </div>
+   <div id="customSizeBox" hidden>
+    <label for="customSize">Rozlišení vstupu modelu</label>
+    <select id="customSize" aria-describedby="customSizeHint" disabled></select>
+    <small id="customSizeHint"></small>
+   </div>
    <p id="shapeInfo"></p>
    <div id="liveCompute">
      <label id="backendBox">Výpočet živého náhledu<select id="accelerator"><option value="wasm">CPU · výchozí</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option><option value="webnn">WebNN · experiment</option></select></label>
@@ -296,7 +301,7 @@
   </details>
   <details id="vlastni"><summary>Jak vyzkoušet vlastní model</summary>
    <p>Vyber <b>Vlastní model</b> a otevři soubor z nabídky nebo vlastní či důvěryhodný soubor <b>.tflite</b> do 128 MiB. Zkontroluj rozměry, barvy a rozsah hodnot podle exportu. Tlačítkem <b>Vyzkoušet na kresbě bez kamery</b> spustíš výpočet na stejném obrázku na všech zařízeních. Živý náhled zapneš zvlášť tlačítkem nad nastavením.</p>
-   <p>Potřebuješ model, který z jednoho obrázku vrací jeden obrázek stejné velikosti. Šířka i výška musí být pevné, od 4 do 1024 px. Podporujeme RGB, BGR a odstíny šedi, pořadí NHWC i NCHW, typy float32, uint8 a int8. U kvantizovaného vstupu a výstupu potřebujeme jednu škálu na tenzor. Modely s detekčními rámečky, více výstupy nebo vlastními operacemi sem nepatří.</p>
+   <p>Potřebuješ model, který z jednoho obrázku vrací jeden obrázek stejné velikosti. U ověřených profilů můžeš vybrat nabízené rozlišení vstupu nezávisle na náhledu. Vlastní TFLite vyžaduje pevnou šířku a výšku od 4 do 1024 px. Podporujeme RGB, BGR a odstíny šedi, pořadí NHWC i NCHW, typy float32, uint8 a int8. U kvantizovaného vstupu a výstupu potřebujeme jednu škálu na tenzor. Modely s detekčními rámečky, více výstupy nebo vlastními operacemi sem nepatří.</p>
    <p>Čtení parametrů souboru nepotvrzuje jeho původ. Výpočet se spustí až po tvém klepnutí a vyžaduje operace podporované ve webovém LiteRT. Na velký model nemusí stačit paměť telefonu. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md#vlastni-tflite">Návod pro vývojáře ↗</a></p>
   </details>
   <details><summary>Zoom, expozice a barvy</summary>

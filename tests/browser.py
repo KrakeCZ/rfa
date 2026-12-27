@@ -149,6 +149,8 @@ def exercise(browser, options, url, profile, zero=None):
     p.click('#custom')
     p.set_input_files('#localModel', {'name': 'sqrt.tflite', 'mimeType': 'application/octet-stream',
                                      'buffer': sqrt_graph()})
+    expect(p.locator('#customSize')).to_contain_text('pevný profil')
+    expect(p.locator('#customSize')).to_be_disabled()
     p.click('#run')
     expect(p.locator('#status')).to_contain_text('Hotovo', timeout=20000)
     if profile == 'desktop' and browser.browser_type.name == 'chromium':
@@ -263,6 +265,8 @@ def exercise(browser, options, url, profile, zero=None):
     p.click('#custom')
     p.set_input_files('#file', {'name': 'sqrt.tflite', 'mimeType': 'application/octet-stream',
                                 'buffer': sqrt_graph()})
+    expect(p.locator('#customSize')).to_contain_text('pevný profil')
+    expect(p.locator('#customSize')).to_be_disabled()
     p.click('#tryDrawing')
     try:
         p.locator('#state[data-state=frozen],#state[data-state=error]').wait_for()

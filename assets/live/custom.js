@@ -1,7 +1,7 @@
 // Local image-to-image TFLite files. Only read enough of the FlatBuffer to
 // check resource limits, image layout and quantization. LiteRT loads the
 // graph separately, in a disposable worker, after an explicit user action.
-import {profiles} from '../rt/profiles.js?v=1'
+import {profiles} from '../rt/profiles.js?v=size1'
 export const maxBytes=128*1024*1024
 export const maxSide=1024
 const bad='Soubor nemá čitelnou strukturu TFLite. Vyber celý soubor .tflite.'

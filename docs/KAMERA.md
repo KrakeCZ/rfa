@@ -93,7 +93,7 @@ Rozsahy expozice se zjišťují po spuštění videa. Při neúspěšné změně
 
 ## Obraz a výkon
 
-Pod filtrem je jedna roleta rozlišení pro Zero-DCE a MIRNet DR. Vlastní model používá rozměr uložený v souboru a Fast Retinex přímo rozměr náhledu. Všechny režimy nabízejí volbu výpočtu a velikosti náhledu nad knihovnou. Backend se ukládá pro každý model zvlášť, velikost náhledu je společná pro kameru. Zoom, ISO a čas expozice se zjišťují až po spuštění kamery podle možností objektivu a prohlížeče.
+Pod filtrem je jedna roleta rozlišení pro Zero-DCE a MIRNet DR. Po načtení vlastního modelu otevři **Rozlišení vstupu modelu**. [Podporované profily](ADAPTERY.md#rozlišení-vstupu) nabízejí více velikostí. Změna za běhu vymění výpočetní vlákno při zachování streamu. Zkoušku na kresbě po změně spusť znovu. Fast Retinex používá přímo rozměr náhledu. Všechny režimy nabízejí volbu výpočtu a velikosti náhledu nad knihovnou. Backend se ukládá pro každý model zvlášť, velikost náhledu je společná pro kameru. Zoom, ISO a čas expozice se zjišťují až po spuštění kamery podle možností objektivu a prohlížeče.
 
 | Volba | Chování |
 | --- | --- |

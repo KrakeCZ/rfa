@@ -36,7 +36,7 @@ Při porovnání cest souborů, identifikátorů ovládacích prvků a hodnot ro
 3. Na telefonu ověř přepnutí objektivu, zoom, čas a ISO, deset minut obrazu, návrat z pozadí, plnou fotografii 12 Mpx a delší video se zvukem. Zkontroluj rozměry, synchronizaci, možnost zastavení a stabilitu po zahřátí. Pro 50 a 200 Mpx ověř zvlášť dekódování vstupu, paměť a možnost přímého zápisu. Limity souboru nezaručují dostatek RAM.
 4. Při opakovaném pádu ulož diagnostiku bez snímků a porovnej identický vstup na CPU a WebGPU. Při regresi webu vrať změnu opravným commitem na hlavní větvi a znovu spusť celou kontrolu.
 
-[Další etapy a podmínky vydání](VISION-V1.md) zahrnují mimo jiné pokračování od uložené dlaždice, dávky, RAW a časové zpracování. Tyto funkce zatím nejsou připravené pro produkci.
+Dávky vybraných souborů, experimentální RAW a časové filtry videa jsou dostupné. Čeká nás obnovení exportu, volba složky a ověření původního rozlišení videa. Viz [plán a přejímací testy](PLAN-V1.md).
 
 ## Doplnění 27. 12. 2026
 
