@@ -1,7 +1,8 @@
 // Fixed NHWC graphs. Only called with verified Zero-DCE weights or no weights.
 // deviceType is a preference. The browser may choose a different device.
 export async function nnEngine(weights,onLost) {
-  const ctx=await navigator.ml.createContext({deviceType:'npu'})
+  const ctx=await navigator.ml.createContext({accelerated:true,deviceType:'npu'})
+  if(ctx.accelerated===false){ctx.destroy?.();throw Error('Modul nepotvrdil akceleraci.')}
   if(onLost)ctx.lost?.then(onLost)
   const desc=shape=>({dataType:'float32',shape})
   let graph,input,output,key

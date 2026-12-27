@@ -26,7 +26,7 @@ Pro přenos na jiný počítač otevři [Vydání](https://github.com/KrakeCZ/rf
 
 Pro soubor v telefonu zvol **Stáhnout ZIP**. Přímé stažení vyžaduje síť a je nezávislé na místním uložení webu. Volba **Po uložení do prohlížeče stáhnout také ZIP** spustí stažení po ověření instalace. Pokud ho prohlížeč zablokuje, použij přímý odkaz. Umístění a dialog pro uložení řídí prohlížeč.
 
-Přenosnou kopii webu vygeneruješ příkazem `python scripts/build.py --offline-zip`. Rozbal `AiChat-Vision-Lab-V1.zip` do samostatné složky a v ní spusť `python -m http.server 8080 --bind 127.0.0.1`. Otevři http://127.0.0.1:8080/ na stejném zařízení. Samotné otevření HTML ze souborového systému nestačí. Pro jiné zařízení použij HTTPS.
+Přenosnou kopii webu vygeneruješ příkazem `python scripts/build.py --offline-zip`. Rozbal `AiChat-Vision-Lab-V1.zip` do samostatné složky a v ní spusť `python spustit.py` (Python 3.9+, na Windows také `py spustit.py`). Server zpřístupní jen obsah aplikace na tomto počítači a zapne izolaci pro vlákna ONNX. Ukončíš ho pomocí Ctrl+C. Otevři http://127.0.0.1:8080/ na stejném zařízení. Samotné otevření HTML ze souborového systému nestačí. Pro jiné zařízení použij HTTPS.
 
 ### Dávka fotografií a vyvolání RAW
 
@@ -50,7 +50,7 @@ Radiance RGBE (.hdr) podporuje pořadí −Y +X, plochá data a moderní RLE. Po
 
 Pro automatickou volbu musí vyjít správné rozměry a nejvyšší průměrná absolutní odchylka RGB od CPU musí být nejvýše 2 z 255. Nejpomalejší průchod smí trvat nejvýše větší z hodnot 3× medián a medián + 20 ms. Jde o první provozní prahy. Nezaručují shodu na všech obrazech. Chyba CPU znemožní srovnání. Samostatná CPU záloha se v testu zakazuje. Neúplnou akceleraci LiteRT a nepotvrzený WebNN v ONNX automatika vyřadí. Zobrazené rozhraní neprokazuje využití konkrétního čipu.
 
-Volba zůstává v místním úložišti prohlížeče. Klíč rozlišuje model, velikost, barvy, normalizaci, údaje prohlížeče a dostupnost rozhraní. Pro vlastní TFLite a Astro se používá SHA-256, u pevně ověřovaných modelů předvolba. Po 30 dnech se záznam ignoruje. Po změně běhového prostředí LiteRT je potřeba nové měření. Pokud automaticky zvolená akcelerace selže, její doporučení se zruší. Ruční výběr se zachová. Lze jej odstranit tlačítkem **Zapomenout volbu**. Při chybě akcelerace během běžné úlohy se aktuální dlaždice opakuje na CPU.
+Volba zůstává v místním úložišti prohlížeče. Klíč rozlišuje model, velikost, barvy, normalizaci, údaje prohlížeče a dostupnost rozhraní. Pro vlastní TFLite a Astro se používá SHA-256, u pevně ověřovaných modelů předvolba. Po 30 dnech se záznam ignoruje. Po změně běhového prostředí LiteRT je potřeba nové měření. Pokud automaticky zvolená akcelerace selže, její doporučení se zruší. Ruční výběr se zachová. Lze jej odstranit tlačítkem **Zapomenout volbu**. Při chybě akcelerace během běžné úlohy se aktuální dlaždice opakuje podle [pořadí záloh](WEB.md#webnn-a-výběr-zařízení).
 
 Odhad zbývajícího času vychází z dosavadního postupu po první aktualizaci. Finální zápis a kódování mohou trvat déle. Volitelný [Screen Wake Lock](https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API) se při návratu k viditelné kartě vyžádá znovu. Prohlížeč jej může odmítnout nebo uvolnit. Zastavení a zavření stránky práci ruší.
 

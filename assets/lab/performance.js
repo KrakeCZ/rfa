@@ -1,4 +1,4 @@
-import {session,labels} from './session.js?v=families2'
+import {session,labels} from './session.js?v=hw1'
 
 export function eta(seconds,part){
   if(seconds<2||part<=0||part>=1)return ''
@@ -41,7 +41,7 @@ export function keepAwake(signal,display,doc=document,api=navigator.wakeLock){
 export function profile(c){
   // Zero-DCE, MIRNet and SR accept only pinned weights. Other files use their digest.
   return 'vision-v1.3:'+JSON.stringify([c.kind,c.hash,c.w,c.h,c.tuning.color,c.tuning.manual,c.tuning.ranges,
-    navigator.userAgent,navigator.hardwareConcurrency,!!navigator.gpu,!!navigator.ml])
+    navigator.userAgent,navigator.hardwareConcurrency,!!navigator.gpu,!!navigator.ml,...(c.policy?.threads>1?[c.policy.threads]:[])])
 }
 export function saved(key){
   try{

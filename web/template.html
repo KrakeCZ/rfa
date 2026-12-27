@@ -164,9 +164,10 @@
   <section id="labTools" aria-label="Zpracování souborů">
     <div class="labbar"><b>AiChat Vision Lab V1</b><span id="sourceSize"></span></div>
     <div id="labActions">
+     <!-- HARDWARE -->
      <details id="performanceBox">
        <summary>Výkon a diagnostika <svg><use href="#plus"/></svg></summary>
-       <p>Automatická volba používá měření pro daný model, jinak CPU. Při chybě akcelerace přebírá výpočet CPU. WebNN nezaručuje použití NPU.</p>
+       <p>Automatická volba používá měření pro daný model, jinak CPU. Pořadí záloh nastavíš v části Hardware a zálohy výpočtu. WebNN nezaručuje použití NPU.</p>
        <p id="deviceInfo"></p>
        <p>Test vybraného modelu na umělém obrazci. Po zahřátí změříme pět průchodů včetně přenosu dat. U Zero-DCE se bez místního souboru stáhnou váhy od autora. Výběr se uloží na 30 dní v tomto prohlížeči.</p>
        <div class="labbuttons"><button id="findBest">Najít nejlepší výkon</button><button id="forgetBest">Zapomenout volbu</button></div>
@@ -228,7 +229,7 @@
      <details id="offline"><summary>Offline balíček · V1 <svg><use href="#plus"/></svg></summary>
        <p>Pro uložení souboru do telefonu zvol ZIP. Pro spuštění bez sítě na tomto zařízení ulož web do prohlížeče. Modely, fotky a videa zůstávají mimo balíček.</p>
        <div class="labbuttons"><a class="btn" id="portable" download="AiChat-Vision-Lab-V1.zip">Stáhnout ZIP · asi 30 MB</a></div>
-       <small>ZIP je pro vlastní webový server přes HTTPS nebo localhost. Pokud stažení nezačne, otevři stránku přímo v prohlížeči.</small>
+       <small>Na počítači rozbal ZIP a ve složce spusť <code>python spustit.py</code> (Python 3.9+). Otevři http://127.0.0.1:8080/. Pokud stažení nezačne, otevři stránku přímo v prohlížeči.</small>
        <label><input id="alsoZip" type="checkbox"> Po uložení do prohlížeče stáhnout také ZIP</label>
        <div class="labbuttons"><button id="prepareOffline">Uložit do prohlížeče nebo aktualizovat · 114 MB</button><button id="removeOffline" hidden>Odstranit balíček</button></div>
        <p id="offlineState" role="status"></p>

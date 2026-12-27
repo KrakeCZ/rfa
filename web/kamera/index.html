@@ -154,7 +154,7 @@
    </div>
    <p id="shapeInfo"></p>
    <div id="liveCompute">
-     <label id="backendBox">Výpočet živého náhledu<select id="accelerator"><option value="wasm">CPU · výchozí</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option><option value="webnn">WebNN · experiment · záloha CPU</option></select></label>
+     <label id="backendBox">Výpočet živého náhledu<select id="accelerator"><option value="wasm">CPU · výchozí</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option><option value="webnn">WebNN · experiment</option></select></label>
      <p id="backendStatus" role="status"></p>
      <button id="retryBackend" type="button" hidden>Zkusit znovu</button>
      <label for="previewSize">Delší strana náhledu</label>
@@ -239,6 +239,7 @@
       </div>
      </div>
     </details>
+    <!-- HARDWARE -->
     <details id="benchmark">
      <summary>Porovnat výkon bez kamery</summary>
      <p>Stejná kresba 512 × 384 px pro každý telefon. První výpočet změříme zvlášť, potom spočítáme medián pěti dalších běhů. U velkých modelů to může trvat několik minut.</p>
@@ -247,7 +248,7 @@
     </details>
     <details id="compat">
      <summary>Co umí tento prohlížeč?</summary>
-     <p>WebNN žádá přednostně NPU. Zařízení vybírá prohlížeč. Při chybě se zkusí CPU.</p>
+     <p>Zařízení pro WebNN vybírá prohlížeč. Pořadí záloh najdeš v části Hardware a zálohy výpočtu.</p>
      <p>WebGPU může zrychlit model i filtr. Skutečný způsob výpočtu uvidíš po spuštění. Pro srovnání vyber pevné rozlišení a stejnou kresbu.</p>
      <p>Auto použije až 640 px, u většího vlastního vstupu až jeho delší stranu. Rozlišení sítě se volí zvlášť.</p>
      <dl id="features"></dl>

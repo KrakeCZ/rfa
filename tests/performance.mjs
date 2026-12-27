@@ -55,7 +55,7 @@ globalThis.Worker=class {
 }
 const failed=session({...config,accelerator:'webnn'},ctrl.signal,()=>{})
 await assert.rejects(failed.process(pattern(4,4),4,4),/CPU failure/)
-assert.equal(cpuAttempts,1)
+assert.equal(cpuAttempts,2)
 const doc=Object.assign(new EventTarget(),{visibilityState:'visible'})
 let grant,released=0
 const stop=keepAwake(ctrl.signal,()=>{},doc,{request:()=>new Promise(r=>grant=r)})
@@ -95,3 +95,35 @@ assert.equal(request.accelerator,'webgpu')
 assert.match(job.backend,/záloha CPU místo WebGPU.*přerušil/)
 job.close()
 console.log('Mid-job fallback, tile order and backend label OK')
+
+// A fallback keeps the original unmodified tile and a single policy per job.
+for(const [gpu,failGpu,expected] of [
+  [true,false,['webnn','webgpu','webgpu']],
+  [true,true,['webnn','webgpu','wasm','wasm']],
+  [false,false,['webnn','wasm','wasm']]
+]){
+  const log=[]
+  globalThis.Worker=class {
+    postMessage(msg,transfer){
+      if(msg.type==='init'){
+        this.device=msg.options.accelerator
+        this.onmessage({data:{backend:{webnn:'WebNN',webgpu:'WebGPU',wasm:'CPU'}[this.device]}})
+        return
+      }
+      const {rgba}=structuredClone(msg,{transfer})
+      log.push(this.device)
+      if(this.device==='webnn'||this.device==='webgpu'&&failGpu){
+        rgba.fill(0)
+        this.onmessage({data:{error:'private-driver-path'}})
+      }else this.onmessage({data:{pixels:rgba}})
+    }
+    terminate(){}
+  }
+  const task=session({...config,accelerator:'webnn',policy:{gpu,threads:1},transferFrames:true},new AbortController().signal,()=>{})
+  for(const i of [1,2])assert.equal((await task.process(new Uint8ClampedArray(64).fill(i),4,4)).pixels[0],i)
+  assert.deepEqual(log,expected)
+  assert.match(task.backend,gpu&&!failGpu?/záloha WebGPU místo WebNN/:/záloha CPU místo WebNN/)
+  assert.doesNotMatch(task.backend,/private-driver-path/)
+  task.close()
+}
+console.log('WebNN to WebGPU, double failure and direct CPU policy OK')

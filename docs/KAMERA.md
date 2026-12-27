@@ -103,7 +103,7 @@ Pod filtrem je jedna roleta rozlišení pro Zero-DCE a MIRNet DR. Vlastní model
 | Síla úpravy | Míchá původní a zpracovaný obraz ze stejného okamžiku. Při 0 % vidíš originál, výpočet pro měření dál běží. |
 | Automatický kontrast | V každém snímku odhadne 1. a 99. percentil jasu. Zisk je omezený na 3×. Téměř jednobarevnou scénu vynechává. Může zvýraznit šum nebo způsobit kolísání. |
 | Delší strana náhledu | Auto zachová nejvýše 640 px, u většího vlastního vstupu až jeho delší stranu. Volba 360 nebo 480 px sníží objem přenášených obrazových dat. Pevný rozměr vlastního grafu se nezmenší. |
-| Výpočet živého náhledu | CPU je výchozí. WebGPU a WebNN lze vyzkoušet ve všech čtyřech režimech kamery. Při přerušení fungující akcelerace proběhne jeden pokus o obnovu. Při další chybě, nedostupnosti nebo vypršení limitu se zkusí CPU. Pod volbou uvidíš skutečný způsob výpočtu. |
+| Výpočet živého náhledu | CPU je výchozí. WebGPU a WebNN lze vyzkoušet ve všech čtyřech režimech kamery. Při přerušení fungující akcelerace proběhne jeden pokus o obnovu. Při další chybě, nedostupnosti nebo vypršení limitu se po WebNN standardně zkusí WebGPU, poslední záloha je CPU. Pod volbou uvidíš skutečný způsob výpočtu. |
 
 Web vychází z RGB pixelů videa. Nepřistupuje k RAW datům senzoru ani přímo k rovinám YUV jako Android CameraX. Označení YUV popisuje oddělení jasu od barvy ve webové úpravě. Výsledek se může lišit od Androidu. U modelu trénovaného na RGB vždy porovnej i výchozí režim.
 
@@ -134,7 +134,7 @@ Posuvníky fungují během živého náhledu od dalšího vstupu. Zmrazená dvoj
 
 ### Jak ověřit WebNN
 
-V **Úprava obrazu → Výpočet živého náhledu** zvol WebNN, vyber pevnou velikost a proveď zkoušku na kresbě. V protokolu porovnej požadovaný a skutečný způsob výpočtu. U MIRNetu může LiteRT využít jen částečnou akceleraci. Při chybě se zkusí CPU. [Podporované grafy a limity](WEB.md#webnn-a-výběr-zařízení)
+V **Úprava obrazu → Výpočet živého náhledu** zvol WebNN, vyber pevnou velikost a proveď zkoušku na kresbě. V protokolu porovnej požadovaný a skutečný způsob výpočtu. U MIRNetu může LiteRT využít jen částečnou akceleraci. Pokud LiteRT nepotvrdí celý graf na WebNN, pokračuje se podle volby v [Hardware a zálohy výpočtu](https://krakecz.github.io/rfa/kamera/#hwManager). [Podporované grafy a limity](WEB.md#webnn-a-výběr-zařízení)
 
 ### Jak ověřit WebGPU
 

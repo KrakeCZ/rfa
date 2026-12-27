@@ -77,7 +77,16 @@ def recovery(browser, url, video):
     expect(p.locator('#device')).to_contain_text('WebNN')
     assert p.evaluate('attempts.slice(-3)') == ['webgpu', 'webnn', 'webnn']
     assert p.evaluate("calls===1 && videoTrack.readyState==='live' && videoTrack.getSettings().zoom===2")
-    p.evaluate('window.delayInit=500;fail()')
+    p.evaluate('fail()')
+    expect(p.locator('#backendStatus')).to_contain_text('záloha WebGPU místo WebNN')
+    expect(state).to_have_text('Živě')
+    p.evaluate('fail()')
+    expect(p.locator('#backendStatus')).to_contain_text('záloha CPU místo WebNN')
+    expect(state).to_have_text('Živě')
+    assert p.evaluate("attempts.slice(-4)") == ['webnn','webnn','webgpu','wasm']
+    assert p.evaluate("calls===1 && videoTrack.readyState==='live' && videoTrack.getSettings().zoom===2")
+    p.evaluate('window.delayInit=500')
+    p.click('#retryBackend')
     p.click('#stopCam')
     p.evaluate("retired.emit({type:'ready',backend:'obsolete'})")
     expect(state).to_have_text('Ukázka')

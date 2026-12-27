@@ -17,17 +17,12 @@ export async function materialize(bytes,hash){
   return graph
 }
 
-export async function familyEngine(bytes,spec,accelerator,api){
+export async function familyEngine(bytes,spec,accelerator,api,threads){
   const gpu=accelerator==='webgpu',nn=accelerator==='webnn'
   if(gpu&&!navigator.gpu)throw Error('WebGPU není k dispozici.')
   const graph=spec.profile.hvi&&!gpu&&!nn?new Uint8Array(bytes):await materialize(bytes,spec.hash)
-  const ort=nn?await import('../ort/ort.all.min.mjs'):gpu?await import('../ort/ort.webgpu.min.mjs'):await import('../ort/ort.wasm.min.mjs')
-  ort.env.wasm.numThreads=1
-  ort.env.wasm.wasmPaths=new URL('../ort/',self.location.href).href
-  const session=await ort.InferenceSession.create(graph,nn?
-    {executionProviders:[{name:'webnn',deviceType:'npu'},'wasm']}:gpu?
-    {executionProviders:['webgpu'],preferredOutputLocation:'gpu-buffer'}:
-    {executionProviders:['wasm']})
+  const {openGraph}=await import('./onnx.js?v=1')
+  const {ort,session,backend,verify}=await openGraph(graph,accelerator,threads)
   const names=spec.profile.hvi?['input','alpha_s','alpha_i','gamma']:['input']
   if(session.inputNames.join()!==names.join()||session.outputNames.join()!=='output')
     throw Error('Nečekané rozhraní modelu.')
@@ -46,10 +41,10 @@ export async function familyEngine(bytes,spec,accelerator,api){
       ;({output}=await session.run({input,...constants}))
       if(output.dims.join()!==spec.output.shape.join()||output.type!=='float32')
         throw Error('Výstup neodpovídá profilu.')
-      if(gpu&&output.location!=='gpu-buffer')throw Error('Chybí výstup na GPU.')
+      verify(output)
       codec.unpack(pixels,w,h,await output.getData())
       return {pixels,w,h}
     } finally {output?.dispose();input.dispose()}
   }
-  return {run,confirmed:!nn,backend:nn?'ONNX · WebNN požadováno / CPU':gpu?'ONNX · WebGPU':'ONNX · CPU'}
+  return {run,confirmed:!nn,backend}
 }

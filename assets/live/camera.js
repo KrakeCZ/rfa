@@ -1,3 +1,5 @@
+import {policy,nextBackend,transition} from '../lab/policy.js?v=1'
+import {mountHardware,cancelHardware} from '../lab/hardware.js?v=1'
 import {catalog} from './catalog.js?v=1'
 catalog(document.querySelector('#families'))
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
@@ -46,7 +48,7 @@ function measure(s) {
   const p95=sorted[Math.ceil(.95*n)-1]
   const dimensions=s.cameraSettings
   measurement={
-    workerSupport:s.support,acceleratorRetries:s.retries,retryReason:s.retryReason,
+    hardwarePolicy:s.policy,workerSupport:s.support,acceleratorRetries:s.retries,retryReason:s.retryReason,
     p95Ms:round(p95),setupMs:round(s.setupMs),firstInferenceMs:round(s.firstMs),benchmark:s.benchmark,
     source:s.test?'pred.png':'camera',engine:s.backend,
     model:s.model,inputShape:input?.shape,inputType:input?.dtype,
@@ -78,7 +80,7 @@ $('#report').onclick=()=>{
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
   download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
 }
-import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=families2'
+import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=hw1'
 import {preference,modelBackends} from './preferences.js?v=1'
 import {resolution,mirSizes} from './resolution.js?v=2'
 const mirResolution=resolution(select,'camera',64,()=>mode==='mir')
@@ -718,6 +720,7 @@ function start(test=false,benchmark=false) {
   frozen=false
   wipe()
   const s={test,benchmark,gaps:0,direct:false,frameLimit:mode==='mir'||mode==='custom'?120000:30000}
+  cancelHardware()
   session=s
   ui(true)
   // Mobile WebKit can defer playback of offscreen media. A lens change or
@@ -729,6 +732,7 @@ function start(test=false,benchmark=false) {
 }
 function selectBackend(s) {
   s.requested=$('#accelerator').value
+  s.policy=policy()
   s.retries=0
   s.retryReason=undefined
   s.edge=choices[mode]||128
@@ -755,7 +759,7 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=new Worker('../assets/rt/camera-worker.js?v=families2')
+    const worker=s.worker=new Worker('../assets/rt/camera-worker.js?v=hw1')
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
@@ -766,9 +770,9 @@ function boot(s,accelerator,reason) {
       if(s.track&&s.lastResult&&!s.retries&&!timedOut){
         s.retries++
         s.retryReason=why
-        return boot(s,accelerator)
+        return boot(s,accelerator,reason)
       }
-      boot(s,'wasm',why)
+      boot(s,nextBackend(accelerator,s.policy),transition(reason,accelerator,why))
     }
     s.timeout=setTimeout(fail,90000,'Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.',true)
     worker.onmessage=({data})=>{
@@ -790,8 +794,9 @@ function boot(s,accelerator,reason) {
         if(s.support)$('#workerSupport').textContent='Výpočetní vlákno · WebGPU '+(s.support.webgpu?'ano':'ne')+
           ' · WebNN '+(s.support.webnn?'ano':'ne')
         if(!matches(accelerator,s.backend)){
+          if(accelerator==='webnn'&&s.policy.gpu)return fail('Modul nepotvrdil akceleraci.')
+          s.reason=transition(reason,accelerator,'Modul zvolil CPU.')
           accelerator='wasm'
-          s.reason='Modul zvolil CPU.'
         }
         $('#backendStatus').textContent=backendLabel(s.requested,s.backend,s.reason)+
           (s.retries&&!s.reason?' · nový pokus po přerušení':'')
@@ -809,8 +814,11 @@ function boot(s,accelerator,reason) {
       }
     }
     worker.onerror=worker.onmessageerror=()=>{fail('Výpočet se přerušil. Zkus jej spustit znovu s menším náhledem.')}
-    worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{accelerator,live:!s.test,hash:customSpec?.hash}})
-  } catch {stop('Prohlížeč nespustil výpočet. Zkus aktuální Chrome nebo Safari.',true)}
+    worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{accelerator,threads:s.policy.threads,live:!s.test,hash:customSpec?.hash}})
+  } catch {
+    if(accelerator==='wasm')return stop('Prohlížeč nespustil výpočet. Zkus aktuální Chrome nebo Safari.',true)
+    boot(s,nextBackend(accelerator,s.policy),transition(reason,accelerator,fallbackReason()))
+  }
 }
 function change(next) {
   const active=!!session&&!session.test
@@ -991,10 +999,12 @@ $('#quick').onclick=()=>{
   $('#start').focus({preventScroll:true})
 }
 function openSection() {
-  if(['#series','#nightTools','#nightGuide','#vlastni','#benchmark','#imagePanel','#normalization','#exposure','#compat'].includes(location.hash))$(location.hash).open=true
+  if(['#hwManager','#series','#nightTools','#nightGuide','#vlastni','#benchmark','#imagePanel','#normalization','#exposure','#compat'].includes(location.hash))$(location.hash).open=true
 }
 window.addEventListener('hashchange',openSection)
 openSection()
 stop(mode==='custom'?'Kresba bez úprav. Vyber vlastní TFLite nebo soubor z nabídky.':'Testovací kresba. Kameru zapneš tlačítkem výše.')
 
 if(new URLSearchParams(location.search).get('profile')==='lowlight')quick()
+
+mountHardware(()=>{},()=>!!session)

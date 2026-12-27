@@ -458,7 +458,7 @@ def exercise(browser, options, url, profile, zero=None):
         assert report['requestedBackend'] == 'webgpu' and report['engine']=='CPU · RGB'
         # Firefox may reject the adapter before the routed import is hit.
         reason = report['fallbackReason']
-        assert reason in ('Akceleraci se nepodařilo spustit.',
+        assert reason.startswith('WebGPU · ') and reason.split(' · ',1)[1] in ('Akceleraci se nepodařilo spustit.',
                           'Rozhraní není dostupné ve výpočetním vlákně.'), reason
         expect(p.locator('#backendStatus')).to_contain_text(reason.rstrip('.'))
         assert not p.evaluate('window.calls')
@@ -488,6 +488,35 @@ def exercise(browser, options, url, profile, zero=None):
         ctx.close()
 
 
+def hardware(browser, url):
+    p = browser.new_page(viewport={'width': 360, 'height': 820})
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.goto(url + '#hwManager')
+    expect(p.locator('#nnFallback')).to_have_value('gpu')
+    expect(p.locator('#cpuThreads')).to_be_disabled()
+    p.select_option('#nnFallback','cpu')
+    p.goto(url + 'kamera/#hwManager')
+    expect(p.locator('#nnFallback')).to_have_value('cpu')
+    p.evaluate(VIDEO)
+    p.evaluate("document.getElementById('hardwareTest').click();document.getElementById('hardwareTest').click()")
+    expect(p.locator('#hwStatus')).to_have_text('Test zastaven.')
+    p.click('#hardwareTest')
+    expect(p.locator('#hwSave')).to_be_visible(timeout=120000)
+    assert p.locator('#hwResults dt').all_text_contents() == ['CPU','WebGPU','WebNN']
+    with p.expect_download() as save:
+        p.click('#hwSave')
+    data = json.loads(save.value.path().read_text(encoding='utf-8'))
+    assert data['settings'] == {'gpu':False,'threads':1}
+    assert data['features']['isolated'] is False
+    assert len(data['rows'][0]['samples']) == 5 and data['rows'][0]['mae'] == 0
+    assert not p.evaluate('window.calls')
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors, errors
+    p.close()
+    print('Shared HW settings, strict benchmark, stop and local report passed', flush=True)
+
+
 def main():
     name = sys.argv[1]
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT/'_site')) as server:
@@ -502,6 +531,7 @@ def main():
                 kw['executable_path'] = os.environ['BROWSER_PATH']
             browser = engine.launch(**kw)
             print(name, browser.version, sys.platform, flush=True)
+            hardware(browser,url)
             from photo_import import photo_import
             photo_import(browser, url)
             from vision import vision

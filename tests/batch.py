@@ -69,6 +69,7 @@ def batch_test(browser,url,graph):
         p.click('#portable')
     with zipfile.ZipFile(save.value.path()) as z:
         assert z.testzip() is None and 'assets/raw/libraw.wasm' in z.namelist()
+        assert 'spustit.py' in z.namelist()
         assert not any(n.endswith(('.tflite','.onnx','.pth','.zip','.dng')) for n in z.namelist())
     p.close()
     print('DNG, HDR, TFLite, mixed batch and portable ZIP passed',flush=True)

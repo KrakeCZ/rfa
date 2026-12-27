@@ -47,7 +47,7 @@ python tests/webgpu.py --sr /cesta/realesr-general-x4v3.onnx
 
 ### Velké fotografie a přímý zápis
 
-Výběr CPU, WebGPU nebo experimentálního WebNN je ve výchozím stavu společný. Při chybě akcelerace se rozpracovaná dlaždice nebo snímek zopakuje na CPU a zbytek stejné úlohy pokračuje na CPU. Pod výsledkem najdeš informaci o záloze. Požadavek na WebNN nezaručuje využití NPU.
+Výběr CPU, WebGPU nebo experimentálního WebNN je ve výchozím stavu společný. Při chybě akcelerace se rozpracovaná dlaždice nebo snímek zopakuje na další dostupné záloze. Zbytek úlohy pokračuje na úspěšném backendu. Pod výsledkem najdeš informaci o záloze. Požadavek na WebNN nezaručuje využití NPU.
 
 - Vstup může mít až 210 Mpx a 32 768 px na delší straně. Prohlížeč musí rozbalit zdrojovou fotku. Už samotných 200 Mpx v RGBA zabere asi 800 MB a některé telefony takový vstup odmítnou. Zkontroluj rozměry vedle nadpisu.
 - Nad limitem PNG se automaticky použije [BigTIFF](https://libtiff.gitlab.io/libtiff/specification/bigtiff.html). Lze ho zvolit i ručně pro menší výsledek. Vyžaduje [přímý zápis](https://developer.mozilla.org/en-US/docs/Web/API/Window/showSaveFilePicker), například v desktopovém Chrome nebo Edge. Vypni automatický kontrast a zvol nový soubor .tif. Otevřeš ho například pomocí libtiff nebo Python tifffile. Řetězení a náhled výsledku jsou dostupné u PNG.
@@ -68,9 +68,17 @@ Výpočet zachovává pořadí dat FITS, vynechá chybějící a nekonečné hod
 
 ### WebNN a výběr zařízení
 
-V laboratoři je výchozí automatická volba, v kameře CPU. Výběr **WebNN** požádá o preferenci NPU. [Graf pro Fast Retinex a Zero-DCE](../assets/live/webnn.js) používá MLGraphBuilder, TFLite a MIRNet vyžadují pro WebNN [LiteRT s JSPI](https://github.com/google-ai-edge/LiteRT/blob/main/litert/js/packages/core/README.md) a relaxed SIMD. ONNX používá ONNX Runtime s možností rozdělení mezi WebNN a WASM. Označení WebNN u přímého grafu potvrzuje úspěch rozhraní. Nepotvrzuje konkrétní čip. U ONNX rozhraní vypisujeme jako požadavek, protože jednotlivé operace mohou běžet na CPU.
+[Hardware a zálohy výpočtu](https://krakecz.github.io/rfa/#hwManager) sdílí laboratoř i kamera. Pořadí WebNN → WebGPU → CPU můžeš změnit na WebNN → CPU. Ruční volby WebGPU a CPU si své chování ponechají. Měření jednotlivých backendů v laboratoři probíhá bez přepnutí na zálohu. Kamera v protokolu rozlišuje požadovaný a použitý backend i důvod přepnutí.
 
-Na Windows zkus aktuální Edge nebo Chrome. Na macOS, iOS i Androidu vyzkoušej stejný postup. Pokud WebNN chybí nebo výpočet selže, aplikace znovu zkusí CPU. Pro srovnání můžeš samostatně zvolit WebGPU. Potřebná podpora v pracovním vlákně, ovladače a kodeky se liší podle platformy. [Dokumentace Microsoftu](https://learn.microsoft.com/en-us/windows/ai/directml/webnn-overview) · [WebNN](https://webnn.io/en/learn/get-started/installation)
+- **Rychlý test zařízení** používá Fast Retinex bez vah a bez kamery. CPU zde měří barevnou matici v JavaScriptu. Každý backend dostane stejnou kresbu. Měří se pět průchodů po zahřátí včetně přenosu. Odchylka je nejvyšší průměrná absolutní chyba RGB z pěti průchodů proti CPU. Test nepřepisuje výběr modelu.
+- **Procesor**. Ověřujeme načtení SIMD modulu Zero-DCE, možnost sdílené paměti, relaxed SIMD a JSPI. Konkrétní instrukce jako NEON nebo AVX vybírá běhové prostředí. [ONNX Runtime](https://onnxruntime.ai/docs/tutorials/web/env-flags-and-session-options.html) potřebuje pro více vláken izolovanou stránku a podporu sdílené paměti. V rozbaleném ZIPu použij `python spustit.py`. Výchozí limit je jedno vlákno. Vyšší limit platí jen pro ONNX na CPU. Po změně znovu změř model.
+- **GPU**. Dostupnost rozhraní, získání adaptéru, shader-f16 a podskupiny jsou samostatné údaje. Diagnostika nevynucuje nižší přesnost. Software může emulovat GPU.
+- **WebNN**. [Volbu zařízení provádí prohlížeč](https://www.w3.org/TR/webnn/). U ONNX kontrolujeme [výstup v MLTensoru](https://onnxruntime.ai/docs/tutorials/web/ep-webnn.html) a neřadíme nejistou delegaci mezi automatická doporučení. Celý graf na NPU nelze z těchto údajů prokázat.
+- **Srovnání telefonů**. Ulož JSON z testu zařízení, potom měř stejný soubor modelu se stejnou velikostí vstupu na kresbě v kameře. U živého obrazu zvlášť porovnej medián, 95. percentil, stáří výsledku a počet úprav za sekundu. Poznamenej si prohlížeč a úsporný režim.
+
+V laboratoři je výchozí automatická volba, v kameře CPU. Přímé grafy žádají akcelerovaný kontext WebNN a pro starší implementace uvádějí preferenci NPU. [Graf pro Fast Retinex a Zero-DCE](../assets/live/webnn.js) používá MLGraphBuilder, TFLite a MIRNet vyžadují pro WebNN [LiteRT s JSPI](https://github.com/google-ai-edge/LiteRT/blob/main/litert/js/packages/core/README.md) a relaxed SIMD. ONNX používá ONNX Runtime s možností rozdělení mezi WebNN a WASM. Označení WebNN u přímého grafu potvrzuje úspěch rozhraní. Nepotvrzuje konkrétní čip. U ONNX rozhraní vypisujeme jako požadavek, protože jednotlivé operace mohou běžet na CPU.
+
+Na Windows zkus aktuální Edge nebo Chrome. Na macOS, iOS i Androidu vyzkoušej stejný postup. Pokud WebNN chybí nebo výpočet selže, aplikace nejprve zkusí WebGPU a při jeho selhání CPU. Pro srovnání můžeš samostatně zvolit WebGPU. Potřebná podpora v pracovním vlákně, ovladače a kodeky se liší podle platformy. [Dokumentace Microsoftu](https://learn.microsoft.com/en-us/windows/ai/directml/webnn-overview) · [WebNN](https://webnn.io/en/learn/get-started/installation)
 
 ## Astro ONNX
 

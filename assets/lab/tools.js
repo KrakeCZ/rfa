@@ -1,9 +1,11 @@
+import {cancelHardware} from './hardware.js?v=1'
+import {policy} from './policy.js?v=1'
 import {library} from '../live/library.js?v=1'
 import {setupSR} from '../live/controls.js?v=lab6'
-import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=families2'
+import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=hw1'
 import {layout,render} from './large.js?v=3'
 import {canvas,ctx,tiled,tileCount} from './tiles.js?v=5'
-import {session,labels} from './session.js?v=families2'
+import {session,labels} from './session.js?v=hw1'
 
 import {preference} from '../live/preferences.js?v=1'
 const el=id=>document.getElementById(id)
@@ -82,7 +84,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
     }
     const data={version:'V1',date:new Date().toISOString(),model:c.kind,hash:c.hash,
-      width:c.w,height:c.h,scale:c.kind==='sr'?4:c.scale,tuning:c.frameTuning,device,...record}
+      width:c.w,height:c.h,scale:c.kind==='sr'?4:c.scale,tuning:c.frameTuning,hardwarePolicy:c.policy,device,...record}
     if(benchUrl)URL.revokeObjectURL(benchUrl)
     benchUrl=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
     Object.assign(el('exportBench'),{href:benchUrl,download:'vision-v1.json'})
@@ -126,6 +128,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         tuning:srTuning()})
     }
     if(c.kind==='zero')c.onVerified=onZero
+    c.policy=policy()
     const key=profile(c)
     c.measured=saved(key)
     c.accelerator=choice==='auto'?(c.measured||'wasm'):choice
@@ -180,7 +183,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         'Plán pro náhled, fotku, video i zvětšení · '+selection+'.':
         'Náhled · '+selection+' · Celá fotka a video · '+target+' · Real-ESRGAN · '+labels[sr.accelerator]+'.')+
       (requested.includes('webnn')?' WebNN nezaručuje použití NPU.':'')+
-      (requested.some(id=>id!=='wasm')?' Pokud akcelerace selže, zkusím CPU.':'')
+      (requested.includes('webnn')&&policy().gpu?' Při chybě WebNN zkusím WebGPU a potom CPU.':requested.some(id=>id!=='wasm')?' Pokud akcelerace selže, zkusím CPU.':'')
     el('bestInfo').textContent=config.title+' · '+(best?'uloženo '+labels[best]:'bez uloženého měření')
     el('forgetSR').hidden=!sr.measured
     el('srEstimate').textContent=labels[sr.accelerator]+' · '+estimate(sr)
@@ -222,6 +225,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('foto').scrollIntoView({block:'start'})
   }
   function busy(on){
+    if(on)cancelHardware()
     for(const node of document.querySelectorAll('#labActions,#model,.selector,.intro,#delivery,#photoControls'))node.inert=on
     el('labJob').hidden=!on
   }

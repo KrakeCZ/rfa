@@ -100,7 +100,7 @@ for root in ('assets','web','scripts'):
         if path.is_file() and path.suffix in {'.py','.html','.js','.css','.wasm'}:
             ui_hash.update(path.as_posix().encode()+b'\0'+hashlib.sha256(path.read_bytes()).digest())
 ui=ui_hash.hexdigest()[:10]
-output = read('web/template.html').replace('<!-- UI -->',ui).replace('<!-- FILES -->','\n'.join(render_files()))
+output = read('web/template.html').replace('<!-- UI -->',ui).replace('<!-- HARDWARE -->',read('web/hardware.html')).replace('<!-- FILES -->','\n'.join(render_files()))
 output = output.replace('<!-- PROMPTS -->','\n'.join(render_prompts()))
 assert output.count('class="entry"') == 19 and output.count('data-copy="prompt"') == 6
 for path in ('assets/style.css','assets/app.js','assets/theme.css','assets/theme.js'):
@@ -159,7 +159,7 @@ for name in ('assets','repo'):
 (OUT/'index.html').write_text(output,encoding='utf-8')
 (OUT/'START.html').write_text(output,encoding='utf-8')
 shutil.copyfile('GIT_BLOBS.txt', OUT/'GIT_BLOBS.txt')
-camera=read('web/kamera/index.html').replace('<!-- UI -->',ui)
+camera=read('web/kamera/index.html').replace('<!-- UI -->',ui).replace('<!-- HARDWARE -->',read('web/hardware.html'))
 for path in ('assets/live/camera.js','assets/live/camera.css','assets/theme.css','assets/theme.js'):
     version=hashlib.sha256(Path(path).read_bytes()).hexdigest()[:12]
     camera=camera.replace('"../'+path+'"',f'"../{path}?v={version}"')
@@ -207,6 +207,7 @@ if '--offline-zip' in sys.argv or '--without-mirnet' not in sys.argv:
     with ZipFile(archive, 'w', compression=ZIP_DEFLATED) as z:
         for name in ['offline-worker.js', 'offline.json', *(path for path, _ in files)]:
             z.write(OUT / name, name)
+        z.write(ROOT / 'scripts/spustit.py', 'spustit.py')
     print(f'Portable site ready: {archive.name} · {version}')
     # Serve this one audited artifact directly. Never include it in itself.
     shutil.copyfile(archive, OUT/archive.name)

@@ -1,7 +1,9 @@
+import {policy,nextBackend,transition} from './lab/policy.js?v=1'
+import {mountHardware,cancelHardware} from './lab/hardware.js?v=1'
 import {catalog} from './live/catalog.js?v=1'
 catalog(document.querySelector('#families'))
 import './lab/offline.js?v=2'
-import {backendLabel,fallbackReason,matches} from './lab/session.js?v=families2'
+import {backendLabel,fallbackReason,matches,labels} from './lab/session.js?v=hw1'
 import {setupTuning,tuning,tone} from './live/controls.js?v=lab6'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
 import {readCustom} from './live/custom.js?v=families1'
@@ -34,7 +36,7 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=families2'
+import {tools} from './lab/tools.js?v=hw1'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -109,6 +111,7 @@ function split() {
 }
 divider.addEventListener('input',split)
 function working(busy) {
+  if(busy)cancelHardware()
   const ready=mode==='fast'||mode==='zero'||!!files[mode]
   $('#whole').hidden=!fullSize||busy||!ready
   $('#run').hidden=fullSize||busy||(mode==='fast'?!!output:mode!=='zero'&&!files[mode])
@@ -310,7 +313,7 @@ $('#reset').onclick=()=>{photoState.textContent='';startDemo()}
 function hashMode(){return Object.keys(buttons).find(k=>buttons[k]===location.hash.slice(1))}
 for(const [key,id] of Object.entries(buttons))$('#'+id).onclick=()=>{if(mode!==key)show(key,true)}
 $('#cancel').onclick=()=>{clear();statusLine.textContent='Výpočet zastaven.'}
-function run(retryFrom=null,reason) {
+function run(chain) {
   if(fullSize||lab.busy)return
   clear()
   working(true)
@@ -318,7 +321,8 @@ function run(retryFrom=null,reason) {
   const settings=tuning(mode)
   delete settings.tone
   const plan=lab.settings()
-  const accelerator=retryFrom?'wasm':plan.accelerator
+  const {requested,accelerator,reason,settings:hw}=chain||{
+    requested:plan.accelerator,accelerator:plan.accelerator,settings:policy()}
   let gpu=accelerator!=='wasm'
   const isZero=mode==='zero'&&accelerator!=='webnn'
   const astro=mode==='astro'
@@ -331,20 +335,22 @@ function run(retryFrom=null,reason) {
     if(ticket!==token)return
     if(retry&&gpu){
       plan.onFallback?.()
-      const why=fallbackReason(text,!!backend)
-      return mode==='fast'?fast(accelerator,why):run(accelerator,why)
+      const why=transition(reason,accelerator,fallbackReason(text,!!backend))
+      const next=nextBackend(accelerator,hw)
+      return mode==='fast'&&next==='wasm'?fast(requested,why):
+        run({requested,accelerator:next,reason:why,settings:hw})
     }
     stop()
     statusLine.textContent=text
   }
-  statusLine.textContent=retryFrom?'Akcelerace selhala. Zkouším CPU…':'Načítám a ověřuji model…'
+  statusLine.textContent=chain?reason+' Zkouším '+labels[accelerator]+'…':'Načítám a ověřuji model…'
   timer=setTimeout(()=>fail('Výpočet trvá příliš dlouho. Zkus menší model nebo rozlišení.',true),gpu?90000:180000)
   let backend='',title=modeTitle()
   const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+
-    backendLabel(retryFrom||accelerator,backend,reason)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
+    backendLabel(requested,backend,reason)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=lab7':'./assets/rt/camera-worker.js?v=families2')
-    pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
+    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=hw1':'./assets/rt/camera-worker.js?v=hw1')
+    pending.onmessageerror=pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return
       try {
@@ -352,7 +358,7 @@ function run(retryFrom=null,reason) {
         if(data.error)return fail(data.error,data.retry!==false)
         if(data.progress) {
           $('#progress').value=data.progress
-          statusLine.textContent='Počítám Zero-DCE · '+backendLabel(retryFrom||accelerator,'CPU',reason)
+          statusLine.textContent='Počítám Zero-DCE · '+backendLabel(requested,'CPU',reason)
         } else if(data.result) {
           backend=data.backend||'WASM SIMD'
           c.putImageData(new ImageData(data.result,512,512),0,0)
@@ -365,11 +371,12 @@ function run(retryFrom=null,reason) {
         else if(data.type==='ready') {
           backend=data.backend
           if(!matches(accelerator,backend)){
+            if(accelerator==='webnn'&&hw.gpu)return fail('Modul nepotvrdil akceleraci.',true)
             gpu=false
             plan.onFallback?.()
           }
           title=data.title||title
-          statusLine.textContent='Počítám · '+title+' · '+backendLabel(retryFrom||accelerator,backend,reason)
+          statusLine.textContent='Počítám · '+title+' · '+backendLabel(requested,backend,reason)
           const {w,h}=mode==='custom'?spec.input:{w:edge,h:edge}
           const scale=Math.min(1,w/source.width,h/source.height)
           const img=canvas(Math.max(1,Math.round(source.width*scale)),Math.max(1,Math.round(source.height*scale)))
@@ -395,7 +402,7 @@ function run(retryFrom=null,reason) {
       rgba=c.getImageData(0,0,512,512).data
       pending.postMessage({rgba,weights:files.zero,gpu},[rgba.buffer])
     } else {
-      pending.postMessage({type:'init',kind:mode,edge,file:files[mode],options:{accelerator,hash:spec?.hash}})
+      pending.postMessage({type:'init',kind:mode,edge,file:files[mode],options:{accelerator,hash:spec?.hash,threads:hw.threads}})
     }
   } catch {fail('Výpočet se nepodařilo spustit. Zkus jiný model.',true)}
 }
@@ -554,3 +561,5 @@ document.addEventListener('click',e=>{
     ' a související soubory v https://github.com/KrakeCZ/rfa/blob/main/docs/SOUBORY.md . Vysvětli mi česky po krocích, co vstupuje dovnitř, co jde ven a co se stane při chybě. Uveď skutečná jména funkcí a řádky. Odděl pozorované chování od návrhů. Nakonec navrhni nejmenší test v izolaci. Pokud zdroje nemůžeš načíst, vyžádej si jejich obsah. Nic neměň.')
 })
 window.addEventListener('pagehide',()=>{if(!$('#cancel').hidden){clear();statusLine.textContent='Výpočet zastaven.'}})
+
+mountHardware(()=>lab.describe(),()=>!!pending||lab.busy)

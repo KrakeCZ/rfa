@@ -18,6 +18,10 @@ Testovací [kresba víčka](assets/target.svg) ukazuje změnu barev a kontrastu.
 
 ## Noční studio V1
 
+[Otestovat hardware](https://krakecz.github.io/rfa/#hwManager) · [Nastavit zálohy v kameře](https://krakecz.github.io/rfa/kamera/#hwManager) · [Jak číst výsledky](docs/WEB.md#webnn-a-výběr-zařízení)
+
+Bez modelu můžeš změřit Fast Retinex na CPU, WebGPU a WebNN. Při selhání WebNN se standardně zkusí WebGPU a potom CPU. Pro měření ONNX s více vlákny rozbal offline ZIP, spusť v jeho složce `python spustit.py` (Python 3.9+) a otevři http://127.0.0.1:8080/.
+
 [Živá kamera s histogramem](https://krakecz.github.io/rfa/kamera/#nightTools) · [Série 2 až 32 snímků](https://krakecz.github.io/rfa/kamera/#series) · [Skládání FITS](https://krakecz.github.io/rfa/#sky) · [Návod, testy a zdrojové moduly](docs/KAMERA.md#noční-studio-v1)
 
 Za chodu nastav odšumování, stabilizaci, tlumení blikání, digitální zisk a limit rychlosti. Ze stativu si vyzkoušej průměrování upravených náhledů do PNG. Ve fotolaboratoři zvol **Připnout výsledek vlevo** a přepni model. Vpravo se zpracuje stejný vstup. Připnutý náhled se při změně fotky uvolní. Model může zesílit šum a zakrýt detaily. Při zásahu ani navigaci na něj nespoléhej.

@@ -1,0 +1,26 @@
+<details id="hwManager">
+  <summary>Hardware a zálohy výpočtu</summary>
+  <div class="hwSettings">
+    <label>Když WebNN selže
+      <select id="nnFallback">
+        <option value="gpu">WebNN → WebGPU → CPU</option>
+        <option value="cpu">WebNN → CPU</option>
+      </select>
+    </label>
+    <label>Vlákna CPU pro ONNX
+      <select id="cpuThreads" aria-describedby="threadInfo">
+        <option value="1">1 · výchozí</option><option value="2">2</option><option value="4">4</option>
+      </select>
+    </label>
+  </div>
+  <small id="threadInfo"></small>
+  <p>Volby platí pro další spuštění v laboratoři i kameře. U WebNN vybírá zařízení prohlížeč. Použití NPU nelze zaručit.</p>
+  <strong>Test bez kamery a modelů</strong>
+  <p>Fast Retinex na kresbě 256 × 192 px. Po zahřátí porovnám medián pěti výpočtů včetně přenosu a odchylku od CPU. Pro konkrétní model použij jeho vlastní měření.</p>
+  <button type="button" class="btn" id="hardwareTest">Otestovat hardware</button>
+  <p role="status" id="hwStatus"></p>
+  <dl id="hwResults"></dl>
+  <dl id="hwFeatures"></dl>
+  <small>Instrukce procesoru vybírá prohlížeč. Podpora funkce sama o sobě nepotvrzuje zrychlení modelu.</small>
+  <a id="hwSave" download="Vision-Lab-HW.json" hidden>Stáhnout výsledky JSON</a>
+</details>

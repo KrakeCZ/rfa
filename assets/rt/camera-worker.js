@@ -45,6 +45,7 @@ async function compile(bytes,options) {
     if(gpu&&onLost)gpu.lost?.then(onLost)
     confirmed=model.isFullyAccelerated
     backend='LiteRT · '+(active==='webnn'?'WebNN':'WebGPU')
+    if(active==='webnn'&&!confirmed)throw Error('WebNN · Modul nepotvrdil akceleraci.')
     if(!confirmed)backend+=' požadováno / CPU · akcelerace nepotvrzena'
   }
   return {rt,model}
@@ -96,8 +97,8 @@ async function customEngine(file,options) {
   if(spec.hash!==options.hash)throw Error('Soubor se změnil. Vyber ho znovu.')
   if(spec.profile?.edge){
     note('Sestavuji profil · '+spec.profile.name)
-    const {familyEngine}=await import('./family.js?v=2')
-    const engine=await familyEngine(bytes,spec,options.accelerator,api)
+    const {familyEngine}=await import('./family.js?v=hw1')
+    const engine=await familyEngine(bytes,spec,options.accelerator,api,options.threads)
     confirmed=engine.confirmed
     backend=engine.backend
     return engine.run
@@ -134,7 +135,7 @@ async function customEngine(file,options) {
   }
 }
 async function nn(weights) {
-  const {nnEngine}=await import('../live/webnn.js?v=2')
+  const {nnEngine}=await import('../live/webnn.js?v=hw1')
   runner=await nnEngine(weights,onLost)
   backend='WebNN'
 }

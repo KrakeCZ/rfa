@@ -41,3 +41,15 @@
 
 #mirSize select{width:100%;margin-top:5px}
 #mirSize small,#modelShape{font-weight:400;color:var(--soft)}
+#hwManager .hwSettings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px;margin:12px 0}
+#hwManager .hwSettings label{display:grid;gap:6px;min-width:0;font-weight:650}
+#hwManager select{width:100%;min-width:0;min-height:44px}
+#hwManager dl{display:grid;grid-template-columns:minmax(5em,2fr) minmax(0,3fr);font-size:.92rem}
+#hwManager :is(dd,dt){border-bottom:1px solid var(--line);margin:0;padding:8px 0;overflow-wrap:anywhere}
+#hwManager dd{text-align:right;font-variant-numeric:tabular-nums}
+#hwManager dt{font-weight:600;padding-right:8px}
+#hwManager #hardwareTest{min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--blue);font-weight:700}
+#hwManager :is(dl,p):empty{display:none}
+#hwSave:not([hidden]){display:flex;align-items:center;min-height:44px}
+#labTools #hwManager summary::after{content:"+";font:22px var(--mono);color:var(--aqua)}
+#labTools #hwManager[open] summary::after{content:"−"}
