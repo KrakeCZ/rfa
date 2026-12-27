@@ -92,6 +92,7 @@ def recovery(browser, url, video):
         p.click('#report')
     result = json.loads(save.value.path().read_text(encoding='utf-8'))
     assert result['hardwarePolicy'] == {'gpu':True,'threads':1}
+    assert result['webnnPage'] in ('available','absent','partial','denied')
     assert result['requestedBackend'] == 'webnn' and result['engine'] == 'CPU · RGB'
     assert 'WebNN' in result['fallbackReason'] and 'WebGPU' in result['fallbackReason']
     p.click('#retryBackend')

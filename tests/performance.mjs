@@ -129,7 +129,9 @@ for(const [gpu,failGpu,expected] of [
 console.log('WebNN to WebGPU, double failure and direct CPU policy OK')
 
 import {openNN,nnStatus,nnReasons} from '../assets/live/nn-support.js'
-import {fallbackReason} from '../assets/lab/session.js'
+import {backendLabel,fallbackReason} from '../assets/lab/session.js'
+assert.equal(backendLabel('webnn','WebGPU','WebNN · '+nnReasons.absent),
+  'záloha WebGPU místo WebNN · WebNN chybí na stránce i ve výpočetním vlákně')
 const previous=Object.getOwnPropertyDescriptor(globalThis,'navigator')
 Object.defineProperty(globalThis,'navigator',{configurable:true,value:{}})
 assert.equal(nnStatus(),'absent')

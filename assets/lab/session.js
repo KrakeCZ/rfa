@@ -18,7 +18,10 @@ export function fallbackReason(message='',running=false){
 export function backendLabel(requested,actual,reason){
   if(matches(requested,actual))return actual
   const backup=/WebGPU/.test(actual)?'WebGPU':'CPU'
-  return actual+' · záloha '+backup+' místo '+labels[requested]+' · '+(reason||'Modul zvolil CPU.').replace(/\.$/,'')
+  const engine=actual===backup?'':actual+' · '
+  const label=labels[requested],prefix=label+' · '
+  const detail=reason?.startsWith(prefix)&&!reason.includes(' → ')?reason.slice(prefix.length):reason
+  return engine+'záloha '+backup+' místo '+label+' · '+(detail||'Modul zvolil CPU.').replace(/\.$/,'')
 }
 
 // One outstanding request. Keep the unmodified tile until success so a

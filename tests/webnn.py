@@ -1,4 +1,5 @@
 """Optional developer check. Uses Chromium's experimental WebNN, no physical camera."""
+import json
 import os
 import threading
 import argparse
@@ -76,6 +77,14 @@ def check(browser, url, filename, page_only):
         expect(state).to_have_text('Živě',timeout=20000)
         expect(page.locator('#backendStatus')).to_have_text('WebNN · přes stránku')
         assert page.evaluate('calls===1 && contexts.length===3')
+        page.locator('#benchmark').evaluate('d=>d.open=true')
+        with page.expect_download() as save:
+            page.click('#report')
+        report = json.loads(save.value.path().read_text(encoding='utf-8'))
+        assert report['webnnPage'] == 'available'
+        assert report['workerSupport']['nnState'] == 'absent'
+        assert report['workerSupport']['pageContext'] is True
+        assert report['engine'] == 'WebNN · přes stránku'
         page.click('#stopCam')
         assert not errors, errors
         print('Context loss, recovery, bounded fallback and manual return on one stream OK')
