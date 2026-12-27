@@ -78,6 +78,13 @@ Výpočet zachovává pořadí dat FITS, vynechá chybějící a nekonečné hod
 
 V laboratoři je výchozí automatická volba, v kameře CPU. Přímé grafy žádají akcelerovaný kontext WebNN a pro starší implementace uvádějí preferenci NPU. [Graf pro Fast Retinex a Zero-DCE](../assets/live/webnn.js) používá MLGraphBuilder, TFLite a MIRNet vyžadují pro WebNN [LiteRT s JSPI](https://github.com/google-ai-edge/LiteRT/blob/main/litert/js/packages/core/README.md) a relaxed SIMD. ONNX používá ONNX Runtime s možností rozdělení mezi WebNN a WASM. Označení WebNN u přímého grafu potvrzuje úspěch rozhraní. Nepotvrzuje konkrétní čip. U ONNX rozhraní vypisujeme jako požadavek, protože jednotlivé operace mohou běžet na CPU.
 
+#### Jak číst výsledek od verze 1.2.2
+
+1. V JSON ověř `features.nnWindow` a `features.nnWorker`. Samotná přítomnost API nestačí. Diagnostika ve vlákně žádá také kontext, zjišťuje dostupnost hlášení ztráty a čte volitelné limity. Limit jednoho tenzoru není součet volné paměti. Při překročení tří sekund se kontrola kontextu označí jako nedokončená a benchmark běží nezávisle.
+2. Pokud API ve vlákně chybí nebo je neúplné a stránka je má, [přenos přes lokální kanál](../assets/live/nn-window.js) umožní provést přímý graf na stránce. Platí jen pro Fast Retinex a ověřené Zero-DCE. Další přenos může zvýšit latenci. Při zamítnutí přístupu už aplikace o jiný kontext nežádá. U staršího rozhraní, které odmítne volbu NPU jako nepodporovanou nebo neplatnou, přímý graf jednou zkusí výchozí volbu prohlížeče.
+3. [Ztráta kontextu](https://www.w3.org/TR/webnn/#dom-mlcontext-lost) zneplatní graf a tenzory. U přímých grafů se aplikace jednou pokusí obnovit výpočet. Při exportu znovu zpracuje původní dlaždici či snímek, v živé kameře použije nový snímek. Při dalším selhání platí nastavené zálohy. Přísný benchmark v laboratoři nepřipustí žádnou takovou záměnu.
+4. Vývojáři mohou po sestavení spustit `python tests/webnn.py` s volitelným `--zero cesta/k/Epoch99.pth`. Test vyžaduje Chromium s experimentálním WebNN a závislosti testů prohlížeče. Simuluje chybějící API ve vlákně a zruší dva skutečné kontexty nad testovacím proudem.
+
 Na Windows zkus aktuální Edge nebo Chrome. Na macOS, iOS i Androidu vyzkoušej stejný postup. Pokud WebNN chybí nebo výpočet selže, aplikace nejprve zkusí WebGPU a při jeho selhání CPU. Pro srovnání můžeš samostatně zvolit WebGPU. Potřebná podpora v pracovním vlákně, ovladače a kodeky se liší podle platformy. [Dokumentace Microsoftu](https://learn.microsoft.com/en-us/windows/ai/directml/webnn-overview) · [WebNN](https://webnn.io/en/learn/get-started/installation)
 
 ## Astro ONNX

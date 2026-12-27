@@ -136,6 +136,8 @@ Posuvníky fungují během živého náhledu od dalšího vstupu. Zmrazená dvoj
 
 V **Úprava obrazu → Výpočet živého náhledu** zvol WebNN, vyber pevnou velikost a proveď zkoušku na kresbě. V protokolu porovnej požadovaný a skutečný způsob výpočtu. U MIRNetu může LiteRT využít jen částečnou akceleraci. Pokud LiteRT nepotvrdí celý graf na WebNN, pokračuje se podle volby v [Hardware a zálohy výpočtu](https://krakecz.github.io/rfa/kamera/#hwManager). [Podporované grafy a limity](WEB.md#webnn-a-výběr-zařízení)
 
+Když výpočet přejde na zálohu, ulož protokol kamery před dalším spuštěním. `webnnPage` označuje dostupnost rozhraní na stránce a `workerSupport` patří poslednímu spuštěnému výpočetnímu vláknu. `engine` ukazuje použitou cestu včetně označení **WebNN · přes stránku**. Zkontroluj také `retryReason` a `fallbackReason`. Po volbě **Zkusit znovu WebNN** začne nové měření. Při skrytí stránky se kamera záměrně vypíná.
+
 ### Jak ověřit WebGPU
 
 V **Úprava obrazu → Výpočet živého náhledu** zvol **Vyzkoušet WebGPU**. Při změně výpočtu nebo obnově po chybě zůstává otevřená stejná kamera se stejným nastavením. Do první nové úpravy uvidíš přímý obraz bez digitálního výřezu. Rozpracovaná série se zruší. Při přechodu na CPU se uložená volba zachová a můžeš použít **Zkusit znovu**. Samotná dostupnost rozhraní v diagnostice nestačí. Sleduj označení při zpracování a v uloženém JSON. `requestedBackend` vyjadřuje volbu, `engine` výsledek hlášený modulem a `fallbackReason` případný důvod přechodu na CPU. Volba `wasm` označuje výchozí větev CPU, která u Fast Retinexu používá JavaScript.

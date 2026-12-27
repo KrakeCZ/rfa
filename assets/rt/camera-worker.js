@@ -134,10 +134,16 @@ async function customEngine(file,options) {
     }
   }
 }
+let pageContext=false
 async function nn(weights) {
-  const {nnEngine}=await import('../live/webnn.js?v=hw1')
-  runner=await nnEngine(weights,onLost)
-  backend='WebNN'
+  if(pageContext){
+    const {windowEngine}=await import('../live/nn-window.js?v=1')
+    runner=await windowEngine(weights,onLost)
+  }else{
+    const {nnEngine}=await import('../live/webnn.js?v=nn2')
+    runner=await nnEngine(weights,onLost)
+  }
+  backend='WebNN'+(pageContext?' · přes stránku':'')+(runner.route==='default'?' · výběr prohlížeče':'')
 }
 async function gpu(weights) {
   note('Připravuji WebGPU…')
@@ -147,7 +153,14 @@ async function gpu(weights) {
 }
 async function init({kind,file,edge,options={}}) {
   effects=await import('../live/effects.js?v=studio2')
-  if(options.accelerator==='webnn'&&(!navigator.ml?.createContext||typeof self.MLGraphBuilder!=='function'))throw Error('WebNN není dostupné ve výpočetním vlákně.')
+  const {nnStatus,nnReasons}=await import('../live/nn-support.js?v=1')
+  const nnState=nnStatus()
+  if(options.accelerator==='webnn'&&nnState!=='available'){
+    if(!['absent','partial'].includes(nnState))throw Error(nnReasons[nnState])
+    if(!['fast','zero'].includes(kind)||!options.pageNN)throw Error(nnReasons.worker)
+    if(options.pageNN!=='available')throw Error(nnReasons[nnState==='partial'?'partial':options.pageNN])
+    pageContext=true
+  }
   if(options.live)onLost=()=>postMessage({type:'lost'})
   family=kind
   limit=edge
@@ -175,7 +188,7 @@ async function init({kind,file,edge,options={}}) {
     else if(kind==='zero'&&options.accelerator==='webnn')await nn(bytes)
     else runner=kind==='zero'?await zeroEngine(bytes):await mirEngine(bytes,edge,api,options)
   }
-  const support={webgpu:!!navigator.gpu?.requestAdapter,webnn:!!navigator.ml?.createContext&&typeof self.MLGraphBuilder==='function'}
+  const support={webgpu:!!navigator.gpu?.requestAdapter,webnn:nnState==='available',nnState,pageContext}
   postMessage({type:'ready',backend,confirmed,support})
 }
 self.onmessage=async({data})=>{

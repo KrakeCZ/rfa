@@ -1,3 +1,5 @@
+import {computeWorker} from '../live/nn-window.js?v=1'
+import {nnReasons} from '../live/nn-support.js?v=1'
 import {policy,nextBackend,transition} from './policy.js?v=1'
 export const labels={wasm:'CPU',webgpu:'WebGPU',webnn:'WebNN'}
 export function matches(requested,actual){
@@ -6,6 +8,7 @@ export function matches(requested,actual){
 }
 export function fallbackReason(message='',running=false){
   // Never include arbitrary driver errors or local file names in reports.
+  if(Object.values(nnReasons).includes(message))return message
   if(message.includes('nepotvrdil'))return 'Modul nepotvrdil akceleraci.'
   if(message.includes('JSPI'))return 'LiteRT vyžaduje JSPI a relaxed SIMD.'
   if(/není dostupné|není k dispozici/.test(message))return 'Rozhraní není dostupné ve výpočetním vlákně.'
@@ -22,7 +25,7 @@ export function backendLabel(requested,actual,reason){
 // failed frame can be retried on another backend, even during video export.
 export function session(config,signal,report) {
   let worker,accelerator=config.accelerator,ready=false,backend=''
-  let reason
+  let reason,reopened=false
   const settings=config.policy||policy()
   const onnx=['sr','astro'].includes(config.kind)
   const close=()=>{worker?.terminate();worker=null;ready=false}
@@ -55,7 +58,7 @@ export function session(config,signal,report) {
     signal.throwIfAborted()
     try {
       if(!ready){
-        worker=new Worker(new URL(onnx?'../rt/astro-worker.js?v=hw1':'../rt/camera-worker.js?v=hw1',import.meta.url))
+        worker=computeWorker(new URL(onnx?'../rt/astro-worker.js?v=hw1':'../rt/camera-worker.js?v=nn2',import.meta.url),accelerator,config.kind)
         const msg=await ask({type:'init',kind:config.kind,edge:config.edge,file:config.file,
           options:{hash:config.hash,accelerator,threads:settings.threads}})
         backend=msg.backend
@@ -77,6 +80,11 @@ export function session(config,signal,report) {
       const running=ready
       close()
       if(config.strict||e.retry===false||accelerator==='wasm'||signal.aborted)throw e
+      if(accelerator==='webnn'&&e.message===nnReasons.lost&&!reopened){
+        reopened=true
+        report('Obnovuji WebNN a opakuji stejný snímek…')
+        return process(rgba,w,h)
+      }
       reason=transition(reason,accelerator,fallbackReason(e.message,running))
       config.onFallback?.()
       accelerator=nextBackend(accelerator,settings)

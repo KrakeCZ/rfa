@@ -510,6 +510,8 @@ def hardware(browser, url):
     data = json.loads(save.value.path().read_text(encoding='utf-8'))
     assert data['settings'] == {'gpu':False,'threads':1}
     assert data['features']['isolated'] is False
+    assert data['features']['nnWindow'] in ('available','absent','partial','denied')
+    assert data['features']['nnWorker']['status'] in ('available','absent','partial','denied','failed','timeout')
     assert len(data['rows'][0]['samples']) == 5 and data['rows'][0]['mae'] == 0
     assert not p.evaluate('window.calls')
     assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")

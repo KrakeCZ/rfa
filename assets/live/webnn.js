@@ -1,13 +1,19 @@
+import {openNN,nnError,nnReasons} from './nn-support.js?v=1'
 // Fixed NHWC graphs. Only called with verified Zero-DCE weights or no weights.
 // deviceType is a preference. The browser may choose a different device.
 export async function nnEngine(weights,onLost) {
-  const ctx=await navigator.ml.createContext({accelerated:true,deviceType:'npu'})
-  if(ctx.accelerated===false){ctx.destroy?.();throw Error('Modul nepotvrdil akceleraci.')}
-  if(onLost)ctx.lost?.then(onLost)
+  const {context:ctx,route}=await openNN()
+  let closed=false,lost=false,stage
+  ctx.lost?.then(()=>{
+    if(closed)return
+    lost=true
+    onLost?.()
+  })
   const desc=shape=>({dataType:'float32',shape})
   let graph,input,output,key
   async function prepare(w,h,nw,nh) {
     for(const obj of [graph,input,output])obj?.destroy?.()
+    stage='graph'
     const b=new MLGraphBuilder(ctx)
     const constant=(shape,data)=>b.constant(desc(shape),data)
     const frame=desc([1,h,w,3])
@@ -36,12 +42,13 @@ export async function nnEngine(weights,onLost) {
       for(const r of b.split(curves,8,{axis:3}))y=b.add(y,b.mul(r,b.sub(b.mul(y,y),y)))
     }
     graph=await b.build({result:y})
+    stage='tensor'
     input=await ctx.createTensor({...frame,writable:true})
     output=await ctx.createTensor({...frame,readable:true})
     key=[w,h,nw,nh].join()
   }
   let small,rgb,reduced
-  return async(pixels,w,h,edge)=>{
+  async function frame(pixels,w,h,edge){
     const ratio=weights?edge/Math.max(w,h):1
     const nw=Math.max(1,Math.round(w*ratio)),nh=Math.max(1,Math.round(h*ratio))
     if(key!==[w,h,nw,nh].join()) {
@@ -51,6 +58,7 @@ export async function nnEngine(weights,onLost) {
       await prepare(w,h,nw,nh)
       if(weights)small=await ctx.createTensor({...desc([1,nh,nw,3]),writable:true})
     }
+    stage='compute'
     for(let i=0,j=0;i<pixels.length;i+=4)for(let k=0;k<3;k++)rgb[j++]=pixels[i+k]/255
     ctx.writeTensor(input,rgb)
     const feeds={rgb:input}
@@ -78,4 +86,19 @@ export async function nnEngine(weights,onLost) {
     }
     return {pixels,w,h}
   }
+  const run=async(...args)=>{
+    if(lost||closed)throw Error(nnReasons.lost)
+    try{
+      const out=await frame(...args)
+      if(lost||closed)throw Error(nnReasons.lost)
+      return out
+    }catch(e){throw Error(lost?nnReasons.lost:nnError(e,stage||'compute'))}
+  }
+  run.route=route
+  run.close=()=>{
+    if(closed)return
+    closed=true
+    ctx.destroy?.()
+  }
+  return run
 }

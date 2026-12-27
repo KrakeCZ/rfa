@@ -1,11 +1,12 @@
-import {cancelHardware} from './hardware.js?v=1'
+import {nnStatus} from '../live/nn-support.js?v=1'
+import {cancelHardware} from './hardware.js?v=nn2'
 import {policy} from './policy.js?v=1'
 import {library} from '../live/library.js?v=1'
-import {setupSR} from '../live/controls.js?v=lab6'
-import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=hw1'
+import {setupSR} from '../live/controls.js?v=nn2'
+import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=nn2'
 import {layout,render} from './large.js?v=3'
 import {canvas,ctx,tiled,tileCount} from './tiles.js?v=5'
-import {session,labels} from './session.js?v=hw1'
+import {session,labels} from './session.js?v=nn2'
 
 import {preference} from '../live/preferences.js?v=1'
 const el=id=>document.getElementById(id)
@@ -57,7 +58,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   const canWrite=typeof window.showSaveFilePicker==='function'
   el('toDisk').disabled=!canWrite
   el('diskHint').hidden=canWrite
-  const device={webgpu:!!navigator.gpu,webnn:!!navigator.ml?.createContext,video:!!(window.VideoEncoder&&window.VideoDecoder),
+  const device={webgpu:!!navigator.gpu,webnn:nnStatus()==='available',video:!!(window.VideoEncoder&&window.VideoDecoder),
     wake:!!navigator.wakeLock,disk:canWrite,threads:navigator.hardwareConcurrency}
   el('deviceInfo').textContent='Dostupná rozhraní · '+['WebGPU','WebNN','WebCodecs','Wake Lock','zápis na disk']
     .filter((_,i)=>Object.values(device)[i]).join(' · ')+' · logická jádra '+(device.threads||'?')+

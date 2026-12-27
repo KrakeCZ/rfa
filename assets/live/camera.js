@@ -1,10 +1,12 @@
+import {computeWorker} from './nn-window.js?v=1'
+import {nnReasons,nnStatus} from './nn-support.js?v=1'
 import {policy,nextBackend,transition} from '../lab/policy.js?v=1'
-import {mountHardware,cancelHardware} from '../lab/hardware.js?v=1'
+import {mountHardware,cancelHardware} from '../lab/hardware.js?v=nn2'
 import {catalog} from './catalog.js?v=1'
 catalog(document.querySelector('#families'))
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
 import {connect,cameras} from './devices.js?v=rear2'
-import {attachCamera,setupTuning,tuning} from './controls.js?v=lab6'
+import {attachCamera,setupTuning,tuning} from './controls.js?v=nn2'
 import {readWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=mir2'
 
 const $=q=>document.querySelector(q)
@@ -48,7 +50,7 @@ function measure(s) {
   const p95=sorted[Math.ceil(.95*n)-1]
   const dimensions=s.cameraSettings
   measurement={
-    hardwarePolicy:s.policy,workerSupport:s.support,acceleratorRetries:s.retries,retryReason:s.retryReason,
+    hardwarePolicy:s.policy,webnnPage:s.nnPage,workerSupport:s.support,acceleratorRetries:s.retries,retryReason:s.retryReason,
     p95Ms:round(p95),setupMs:round(s.setupMs),firstInferenceMs:round(s.firstMs),benchmark:s.benchmark,
     source:s.test?'pred.png':'camera',engine:s.backend,
     model:s.model,inputShape:input?.shape,inputType:input?.dtype,
@@ -80,7 +82,7 @@ $('#report').onclick=()=>{
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
   download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
 }
-import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=hw1'
+import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=nn2'
 import {preference,modelBackends} from './preferences.js?v=1'
 import {resolution,mirSizes} from './resolution.js?v=2'
 const mirResolution=resolution(select,'camera',64,()=>mode==='mir')
@@ -733,6 +735,7 @@ function start(test=false,benchmark=false) {
 function selectBackend(s) {
   s.requested=$('#accelerator').value
   s.policy=policy()
+  s.nnPage=nnStatus()
   s.retries=0
   s.retryReason=undefined
   s.edge=choices[mode]||128
@@ -759,15 +762,15 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=new Worker('../assets/rt/camera-worker.js?v=hw1')
+    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=nn2',accelerator,mode)
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
       if(accelerator==='wasm')return stop(text,true)
-      const why=lost?'Prohlížeč oznámil ztrátu zařízení '+engines[accelerator]+'.':fallbackReason(text,!!s.backend)
-      // Retry once only after the accelerator actually delivered live frames.
+      const why=lost?(accelerator==='webnn'?nnReasons.lost:'Prohlížeč oznámil ztrátu zařízení WebGPU.'):fallbackReason(text,!!s.backend)
+      // A context can be lost before the first frame. Otherwise require live results.
       // No FPS threshold, retry loop, or second wait after a timeout.
-      if(s.track&&s.lastResult&&!s.retries&&!timedOut){
+      if((s.track&&s.lastResult||lost&&accelerator==='webnn'&&!s.test)&&!s.retries&&!timedOut){
         s.retries++
         s.retryReason=why
         return boot(s,accelerator,reason)
@@ -778,7 +781,7 @@ function boot(s,accelerator,reason) {
     worker.onmessage=({data})=>{
       if(!current())return
       if(data.type==='lost')return fail('Spojení s akcelerátorem se přerušilo.',false,true)
-      if(data.type==='error')return fail(data.error)
+      if(data.type==='error')return fail(data.error,false,data.error===nnReasons.lost)
       if(data.type==='progress'&&s.benchmark) {
         clearTimeout(s.watch)
         s.watch=setTimeout(()=>s.fail('Jeden výpočet trvá příliš dlouho. Zkus menší model.'),s.frameLimit)
@@ -792,7 +795,7 @@ function boot(s,accelerator,reason) {
         s.backend=data.backend
         s.support=data.support
         if(s.support)$('#workerSupport').textContent='Výpočetní vlákno · WebGPU '+(s.support.webgpu?'ano':'ne')+
-          ' · WebNN '+(s.support.webnn?'ano':'ne')
+          ' · WebNN '+(s.support.webnn?'ano':'ne')+(s.support.pageContext?' · výpočet přes stránku':'')
         if(!matches(accelerator,s.backend)){
           if(accelerator==='webnn'&&s.policy.gpu)return fail('Modul nepotvrdil akceleraci.')
           s.reason=transition(reason,accelerator,'Modul zvolil CPU.')

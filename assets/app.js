@@ -1,10 +1,12 @@
+import {computeWorker} from './live/nn-window.js?v=1'
+import {nnReasons} from './live/nn-support.js?v=1'
 import {policy,nextBackend,transition} from './lab/policy.js?v=1'
-import {mountHardware,cancelHardware} from './lab/hardware.js?v=1'
+import {mountHardware,cancelHardware} from './lab/hardware.js?v=nn2'
 import {catalog} from './live/catalog.js?v=1'
 catalog(document.querySelector('#families'))
 import './lab/offline.js?v=2'
-import {backendLabel,fallbackReason,matches,labels} from './lab/session.js?v=hw1'
-import {setupTuning,tuning,tone} from './live/controls.js?v=lab6'
+import {backendLabel,fallbackReason,matches,labels} from './lab/session.js?v=nn2'
+import {setupTuning,tuning,tone} from './live/controls.js?v=nn2'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
 import {readCustom} from './live/custom.js?v=families1'
 import {modelBackends} from './live/preferences.js?v=1'
@@ -36,7 +38,7 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=hw1'
+import {tools} from './lab/tools.js?v=nn2'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -333,6 +335,8 @@ function run(chain) {
   let rgba,original
   function fail(text,retry=false) {
     if(ticket!==token)return
+    if(retry&&accelerator==='webnn'&&text===nnReasons.lost&&!chain?.reopened)
+      return run({requested,accelerator,reason,settings:hw,reopened:true})
     if(retry&&gpu){
       plan.onFallback?.()
       const why=transition(reason,accelerator,fallbackReason(text,!!backend))
@@ -349,7 +353,7 @@ function run(chain) {
   const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+
     backendLabel(requested,backend,reason)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=hw1':'./assets/rt/camera-worker.js?v=hw1')
+    pending=computeWorker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=hw1':'./assets/rt/camera-worker.js?v=nn2',accelerator,mode)
     pending.onmessageerror=pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return

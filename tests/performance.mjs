@@ -127,3 +127,57 @@ for(const [gpu,failGpu,expected] of [
   task.close()
 }
 console.log('WebNN to WebGPU, double failure and direct CPU policy OK')
+
+import {openNN,nnStatus,nnReasons} from '../assets/live/nn-support.js'
+import {fallbackReason} from '../assets/lab/session.js'
+const previous=Object.getOwnPropertyDescriptor(globalThis,'navigator')
+Object.defineProperty(globalThis,'navigator',{configurable:true,value:{}})
+assert.equal(nnStatus(),'absent')
+const opts=[]
+navigator.ml={async createContext(options){
+  opts.push(options)
+  if(options.deviceType)throw new DOMException('legacy','NotSupportedError')
+  return {accelerated:true}
+}}
+assert.equal(nnStatus(),'partial')
+globalThis.MLGraphBuilder=class {}
+assert.equal((await openNN()).route,'default')
+assert.deepEqual(opts,[{accelerated:true,deviceType:'npu'},{accelerated:true}])
+navigator.ml.createContext=async()=>{opts.push(null);throw new DOMException('private','SecurityError')}
+await assert.rejects(openNN(),{message:nnReasons.denied})
+assert.equal(opts.length,3)
+assert.equal(fallbackReason(nnReasons.graph),nnReasons.graph)
+assert.equal(fallbackReason('private-driver-path').includes('private'),false)
+delete globalThis.MLGraphBuilder
+if(previous)Object.defineProperty(globalThis,'navigator',previous)
+else delete globalThis.navigator
+
+for(const [strict,losses,expected] of [
+  [false,1,['webnn','webnn']], [false,2,['webnn','webnn','webgpu']], [true,1,['webnn']]
+]){
+  const log=[]
+  globalThis.Worker=class {
+    postMessage(msg,transfer){
+      if(msg.type==='init'){
+        this.device=msg.options.accelerator
+        this.onmessage({data:{backend:this.device==='webnn'?'WebNN':'WebGPU'}})
+        return
+      }
+      const {rgba}=structuredClone(msg,{transfer})
+      assert.equal(rgba[0],95)
+      log.push(this.device)
+      if(log.length<=losses){
+        rgba.fill(0)
+        this.onmessage({data:{error:nnReasons.lost}})
+      }else this.onmessage({data:{pixels:rgba}})
+    }
+    terminate(){}
+  }
+  const task=session({...config,accelerator:'webnn',strict,policy:{gpu:true,threads:1}},new AbortController().signal,()=>{})
+  const value=task.process(new Uint8ClampedArray(64).fill(95),4,4)
+  if(strict)await assert.rejects(value,{message:nnReasons.lost})
+  else assert.equal((await value).pixels[0],95)
+  assert.deepEqual(log,expected)
+  task.close()
+}
+console.log('WebNN legacy preferences, denied API, single context recovery and strict benchmark OK')

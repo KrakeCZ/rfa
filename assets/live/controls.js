@@ -1,3 +1,4 @@
+import {nnStatus} from './nn-support.js?v=1'
 // The browser may advertise a control without granting write access to it.
 // Keep requested values separate from the settings exposed by the track.
 const $=id=>document.getElementById(id)
@@ -69,7 +70,7 @@ export function diagnostics(track) {
     ['Kamera přes web',yes(isSecureContext&&navigator.mediaDevices?.getUserMedia)],
     ['WebAssembly',yes(typeof WebAssembly!=='undefined')],
     ['Rozhraní WebGPU',yes(navigator.gpu)],
-    ['Rozhraní WebNN',yes(navigator.ml?.createContext)],
+    ['WebNN na stránce',yes(nnStatus()==='available')],
     ['Časování snímků',typeof HTMLVideoElement.prototype.requestVideoFrameCallback==='function'?'video':'displej']
   ]
   if(track) {

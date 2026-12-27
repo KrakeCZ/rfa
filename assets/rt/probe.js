@@ -1,7 +1,8 @@
 // Probe the same execution environment as inference, without requesting a camera.
 self.onmessage=async()=>{
+  const {nnStatus,inspectNN}=await import('../live/nn-support.js?v=1')
   const flags={logical:navigator.hardwareConcurrency||null,isolated:!!self.crossOriginIsolated,
-    shared:typeof SharedArrayBuffer==='function',webnn:!!navigator.ml?.createContext&&typeof self.MLGraphBuilder==='function',
+    shared:typeof SharedArrayBuffer==='function',webnn:nnStatus()==='available',
     webgpu:!!navigator.gpu?.requestAdapter,adapter:false,fp16:null,subgroups:null,software:null,
     simd:null,relaxed:null,jspi:null}
   try{
@@ -22,5 +23,6 @@ self.onmessage=async()=>{
       flags.software=adapter.info?.isFallbackAdapter??adapter.isFallbackAdapter??null
     }
   }catch{}
+  flags.nnWorker=await Promise.race([inspectNN(),new Promise(resolve=>setTimeout(()=>resolve({status:'timeout'}),3000))])
   postMessage(flags)
 }

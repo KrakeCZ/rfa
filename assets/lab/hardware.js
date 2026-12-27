@@ -1,14 +1,15 @@
+import {nnReasons,nnStatus} from '../live/nn-support.js?v=1'
 import {preference} from '../live/preferences.js?v=1'
 import {policy,threadLimit} from './policy.js?v=1'
-import {benchmark} from './performance.js?v=hw1'
-import {labels,fallbackReason} from './session.js?v=hw1'
+import {benchmark} from './performance.js?v=nn2'
+import {labels,fallbackReason} from './session.js?v=nn2'
 
 const el=id=>document.getElementById(id)
 let current
 export function cancelHardware(){current?.abort()}
 function probe(signal){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('../rt/probe.js?v=1',import.meta.url))
+    const worker=new Worker(new URL('../rt/probe.js?v=nn2',import.meta.url))
     const timer=setTimeout(()=>end(null),10000)
     const abort=()=>end(null)
     function end(data){
@@ -19,7 +20,7 @@ function probe(signal){
       else resolve(data)
     }
     signal.addEventListener('abort',abort,{once:true})
-    worker.onmessage=e=>end(e.data)
+    worker.onmessage=e=>end({...e.data,nnWindow:nnStatus()})
     worker.onerror=worker.onmessageerror=()=>end(null)
     worker.postMessage({})
   })
@@ -43,7 +44,17 @@ function capabilities(f){
   add('hwFeatures','Adaptér WebGPU',f.software?'záložní':yes(f.adapter))
   flag('GPU · shader-f16',f.fp16)
   flag('GPU · podskupiny',f.subgroups)
+  flag('WebNN na stránce',f.nnWindow==='available')
   flag('WebNN ve vlákně',f.webnn)
+  const n=f.nnWorker
+  if(n){
+    const route=n.status==='available'?'vytvořen':n.status==='timeout'?'vypršel čas':
+      n.status==='absent'?'API chybí':n.reason||nnReasons[n.status]||'nezjištěno'
+    add('hwFeatures','Kontext ve vlákně',route)
+    if(n.layout)add('hwFeatures','Rozložení WebNN',n.layout.toUpperCase())
+    if(n.maxBytes)add('hwFeatures','Limit jednoho tenzoru',Math.floor(n.maxBytes/1048576)+' MiB')
+    if(n.lossEvent!=null)flag('Hlášení ztráty kontextu',n.lossEvent)
+  }
 }
 function safeError(message){
   if(['Kolísání času','Odchylka od CPU','Neplatné rozměry','Nelze ověřit akceleraci','Pouze CPU nebo jiný backend'].includes(message))return message
@@ -90,7 +101,7 @@ export function mountHardware(change,busy){
       signal.throwIfAborted()
       for(const row of rows){
         if(row.error)row.error=safeError(row.error)
-        const timing=row.ms?row.ms.toFixed(2).replace('.',',')+' ms · odchylka '+row.mae.toFixed(2).replace('.',',')+' / 255':''
+        const timing=row.ms?(row.backend?.includes('přes stránku')?'přes stránku · ':'')+row.ms.toFixed(2).replace('.',',')+' ms · odchylka '+row.mae.toFixed(2).replace('.',',')+' / 255':''
         add('hwResults',labels[row.accelerator],[timing,row.error].filter(Boolean).join(' · '))
       }
       const result={version:1,test:'Fast Retinex 256x192',settings,features,rows}
