@@ -22,6 +22,8 @@ Testovací [kresba víčka](assets/target.svg) ukazuje změnu barev a kontrastu.
 
 Za chodu nastav odšumování, stabilizaci, tlumení blikání, digitální zisk a limit rychlosti. Ze stativu si vyzkoušej průměrování upravených náhledů do PNG. Ve fotolaboratoři zvol **Připnout výsledek vlevo** a přepni model. Vpravo se zpracuje stejný vstup. Připnutý náhled se při změně fotky uvolní. Model může zesílit šum a zakrýt detaily. Při zásahu ani navigaci na něj nespoléhej.
 
+**[15 profilů pro noční snímky](docs/ADAPTERY.md)** · V laboratoři nebo kameře zvol **Vlastní model → Modely od autorů a převodníků**. Po stažení vyber soubor. Pro první zkoušku doporučujeme MobileIE, SCI nebo Multinex-Nano.
+
 ## Místní modely a offline provoz
 
 **MIRNet DR** má v laboratoři i kameře 11 velikostí od 32 do 400 px. Rozměr dlaždice a rozměr výsledné fotografie jsou dvě různé volby. Fotka i video začínají na 128 px, kamera na 64 px. Obě volby se ukládají samostatně.
@@ -32,7 +34,7 @@ V režimu vybraného modelu otevři **Místní knihovna modelů** a ulož si kop
 
 **[Vybrat fotku](https://krakecz.github.io/rfa/)** · [Tabulka modelů ke stažení](https://krakecz.github.io/rfa/#modely) · [Návod, testy a omezení](docs/WEB.md)
 
-Porovnej stejnou fotku v Zero-DCE, MIRNetu, Fast Retinexu a vlastním TFLite. Pro DPRNet 512 a Zero-DCE FP16 zvol Vlastní TFLite. V režimu Astro ONNX můžeš vyzkoušet šest ověřených obrazových sítí Cosmic Clarity. Vlastní fotografie začíná v režimu **Originální kvalita** s rozměry vstupu. **Rychlý náhled** má delší stranu do 512 px. V části **Kde zpracovat obraz** zvol výpočet zvlášť pro rychlý náhled a pro celou fotku s videem. Zvětšení má vlastní volbu u Real-ESRGAN. Pro měření a lékařské hodnocení zachovej původní data.
+Porovnej stejnou fotku v Zero-DCE, MIRNetu, Fast Retinexu a vlastním TFLite. Pro DPRNet 512 a Zero-DCE FP16 zvol Vlastní model. V režimu Astro ONNX můžeš vyzkoušet šest ověřených obrazových sítí Cosmic Clarity. Vlastní fotografie začíná v režimu **Originální kvalita** s rozměry vstupu. **Rychlý náhled** má delší stranu do 512 px. V části **Kde zpracovat obraz** zvol výpočet zvlášť pro rychlý náhled a pro celou fotku s videem. Zvětšení má vlastní volbu u Real-ESRGAN. Pro měření a lékařské hodnocení zachovej původní data.
 
 **[AiChat Vision Lab V1](https://krakecz.github.io/rfa/#labTools)** umí celou fotku do 210 Mpx s překryvem dlaždic (PNG do 64 Mpx, větší výstup přímo do BigTIFF), řetězení modelů, Real-ESRGAN ×4 s volbou výstupu 2× až 8×, 16×, 24×, 32× nebo podle Mpx, video s hlavní zvukovou stopou a průměrování zarovnaných FITS. V nastavení fotky a kamery můžeš kromě WebGPU zkusit experimentální WebNN. [Návod a limity](docs/WEB.md#celá-fotka-a-další-model)
 
@@ -54,7 +56,7 @@ Klepni na [Živá kamera](https://krakecz.github.io/rfa/kamera/), zvol **Zero-DC
 
 Web se otevírá ve tmavém režimu. Slunce v záhlaví přepne obě stránky na světlou verzi. Pod živým obrazem najdeš zoom a dostupná nastavení expozice. Když kamera vlastní zoom nenabídne, můžeš zvětšit střed obrazu výřezem.
 
-V části **Obraz** vyzkoušej RGB, úpravu jasu Y se zachováním barev nebo černobílý náhled. Jas počítáme z RGB obrazu prohlížeče. U MIRNetu zkus pro rychlost 32 px. Vlastní TFLite i MIRNet nabízejí ruční nastavení rozsahu. [WebGPU se zálohou na CPU](docs/KAMERA.md#jak-ověřit-webgpu) můžeš vyzkoušet u všech režimů kamery a fotografií včetně Astro ONNX. Výsledky si můžeš porovnat v JSON pro všechny čtyři režimy.
+V části **Obraz** vyzkoušej RGB, úpravu jasu Y se zachováním barev nebo černobílý náhled. Jas počítáme z RGB obrazu prohlížeče. U MIRNetu zkus pro rychlost 32 px. Vlastní model i MIRNet nabízejí ruční nastavení rozsahu. [WebGPU se zálohou na CPU](docs/KAMERA.md#jak-ověřit-webgpu) můžeš vyzkoušet u všech režimů kamery a fotografií včetně Astro ONNX. Výsledky si můžeš porovnat v JSON pro všechny čtyři režimy.
 
 **[Porovnat výkon bez kamery](https://krakecz.github.io/rfa/kamera/#benchmark)** · **[Kompatibilita, měření a postup pro telefony](docs/KOMPATIBILITA.md)** · [Automatické testy prohlížečů](https://github.com/KrakeCZ/rfa/actions/workflows/pages.yml)
 
@@ -80,7 +82,7 @@ V části **Obraz** vyzkoušej RGB, úpravu jasu Y se zachováním barev nebo č
 
 **Zero-DCE** · Prohlížeč pro fotku i kameru načte [Epoch99.pth](https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth) přímo z [projektu autorů](https://github.com/Li-Chongyi/Zero-DCE) až po spuštění výpočtu. Stačí 320 kB. Můžeš také vybrat soubor z telefonu. Autoři uvádějí [nekomerční využití a akademický výzkum](https://github.com/Li-Chongyi/Zero-DCE#license). Před použitím mimo tento rámec si vyjasni oprávnění s autory.
 
-**Zero-DCE pro TFLite** · [zerodce_512.tflite](https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true) (FP32, 336 kB) zveřejnil [mlboydaisuke na Hugging Face](https://huggingface.co/mlboydaisuke/zero-dce-litert). Soubor stáhni ručně a vyber v předvolbě Zero-DCE, ve Vlastní TFLite nebo v Androidu. Ověř podmínky původního projektu i převodu.
+**Zero-DCE pro TFLite** · [zerodce_512.tflite](https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true) (FP32, 336 kB) zveřejnil [mlboydaisuke na Hugging Face](https://huggingface.co/mlboydaisuke/zero-dce-litert). Soubor stáhni ručně a vyber v předvolbě Zero-DCE, ve Vlastní model nebo v Androidu. Ověř podmínky původního projektu i převodu.
 
 **MIRNet DR** · [Původní projekt MIRNet](https://github.com/swz30/MIRNet#other-implementations) odkazuje v části *Other Implementations* na převod Sayaka Paula. Pro [kameru](docs/KAMERA.md) zvol jeho [vydání TFLite v0.1.0](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0) a načti soubor ze svého zařízení. Jde o samostatnou implementaci. [Testovací obrázek](https://krakecz.github.io/rfa/#mirnet) už je zpracovaný. [Výpočet lze zopakovat](tests/mirnet.py).
 

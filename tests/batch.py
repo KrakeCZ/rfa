@@ -34,9 +34,16 @@ def batch_test(browser,url,graph):
     def file(name,buf):
         return dict(name=name,mimeType='application/octet-stream',buffer=buf)
     p.click('#custom')
+    p.click('#families summary')
+    assert p.locator('#families option').count()==15
+    p.select_option('#families select',label='SCI · medium · PT')
+    expect(p.locator('#families a')).to_have_attribute('href', 'https://raw.githubusercontent.com/vis-opt-group/SCI/f6f88fd73cd614dbeee17d61a0dbde3678b7e183/CVPR/weights/medium.pt')
+    assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    p.click('#families summary')
     p.set_input_files('#localModel',file('sqrt.tflite',graph))
     expect(p.locator('#chosen')).to_contain_text('sqrt')
     p.click('#develop summary')
+    p.check('#rawRoll')
     raw=file('vzorek.dng',dng())
     p.set_input_files('#negative',raw)
     p.click('#developOne')

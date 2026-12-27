@@ -1,3 +1,4 @@
+import {nightFilter} from '../live/night.js?v=1'
 import {canvas,ctx} from './tiles.js?v=5'
 
 export async function video(file,config,process,signal,status) {
@@ -17,6 +18,10 @@ export async function video(file,config,process,signal,status) {
     const w=2*Math.floor(iw*factor/2),h=2*Math.floor(ih*factor/2)
     if(w<2||h<2)throw Error('Nevhodný poměr stran.')
     const original=ctx(canvas(w,h)),out=ctx(canvas(w,h))
+    const noise=['noise','both'].includes(config.motion)?65:0
+    const steady=['steady','both'].includes(config.motion)?75:0
+    // State belongs to this conversion. Use media timestamps, not inference time.
+    const filter=noise||steady?nightFilter():null
     const ac=await audio?.getCodec()
     const choices=ac==='opus'||ac==='vorbis'?['vp9','vp8','avc']:['avc','vp9','vp8']
     const bitrate=Math.min(3200000,Math.max(500000,w*h*10))
@@ -33,7 +38,18 @@ export async function video(file,config,process,signal,status) {
           forceTranscode:true,process:async sample=>{
             signal.throwIfAborted()
             sample.draw(original,0,0,w,h)
-            const frame=await process(original.getImageData(0,0,w,h).data,w,h)
+            let pixels=original.getImageData(0,0,w,h).data
+            if(filter){
+              const {crop}=filter(pixels,w,h,{noise,steady,time:sample.timestamp*1000,flicker:0})
+              if(crop){
+                const m=Math.max(crop.borderX,crop.borderY)
+                out.putImageData(new ImageData(pixels,w,h),0,0)
+                // Apply the same transform to the blend source and the model input.
+                original.drawImage(out.canvas,(m+crop.x)*w,(m+crop.y)*h,w*(1-2*m),h*(1-2*m),0,0,w,h)
+                pixels=original.getImageData(0,0,w,h).data
+              }else original.putImageData(new ImageData(pixels,w,h),0,0)
+            }
+            const frame=await process(pixels,w,h)
             out.putImageData(new ImageData(frame.pixels,w,h),0,0)
             out.globalAlpha=1-config.tuning.strength/100
             out.drawImage(original.canvas,0,0)

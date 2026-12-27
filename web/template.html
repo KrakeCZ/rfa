@@ -49,7 +49,7 @@
   </div>
   <p id="photoState" role="status"></p>
   <p class="privacy"><svg><use href="#shield"/></svg> Fotka zůstává ve tvém zařízení.</p>
-  <p><a class="underline" href="#modely">Modely ke stažení</a> · <a class="underline" href="#custom">Vlastní TFLite</a></p>
+  <p><a class="underline" href="#modely">Modely ke stažení</a> · <a class="underline" href="#custom">Vlastní model</a></p>
   <p><a class="underline" href="kamera/#series">Noční studio a skládání</a> · <a class="underline" href="#sky">Astro FITS</a></p>
   <p><a class="underline" href="#labTools">Výkon · Real-ESRGAN · video · FITS</a></p>
   <button id="reset" class="underline" hidden>Vrátit testovací obrázek</button>
@@ -72,7 +72,7 @@
    <small id="pinInfo" role="status"></small>
   </div>
   <div class="selector" role="group" aria-label="Druh úpravy"><button id="zero" aria-pressed="true">Zero-DCE 512</button><button id="mirnet" aria-pressed="false" aria-describedby="mirHint">MIRNet</button><button id="fast" aria-pressed="false">Fast Retinex</button>
-   <button id="custom" aria-pressed="false">Vlastní TFLite</button><button id="astro" aria-pressed="false">Astro ONNX</button></div>
+   <button id="custom" aria-pressed="false">Vlastní model</button><button id="astro" aria-pressed="false">Astro ONNX</button></div>
   <div id="photoControls">
    <strong>Kde zpracovat obraz</strong>
    <div id="backendBox">
@@ -112,7 +112,13 @@
    </div>
    <div id="modelFile" hidden><span id="chosen"></span><button id="forget">Uvolnit model</button></div>
    <small id="mirHint" hidden>Vyber <b>mirnet_dr.tflite</b> nebo celý <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip">fixed_shape.zip · 139 MB</a> od Sayaka Paula. Při prvním výpočtu se načte i LiteRT.</small>
-   <small id="customHint" hidden>Vyber důvěryhodný soubor .tflite do 128 MiB. Jeden obraz dovnitř a jeden stejné velikosti ven. <a href="#modely">Zdroje modelů</a></small>
+   <small id="customHint" hidden>Vyber TFLite do 128 MiB s jedním obrazem na vstupu i výstupu nebo přesný PT, PTH či ONNX z nabídky. <a href="#modely">Zdroje modelů</a></small>
+   <details class="library" id="families" hidden><summary>Modely od autorů a převodníků</summary>
+     <label>Model ke stažení<select aria-label="Model ke stažení"></select></label>
+     <a class="underline support" href="https://github.com/AVC2-UESTC/MobileIE" target="_blank" rel="noopener noreferrer">Zdroj ↗</a>
+     <small></small>
+     <p>Stažený soubor otevři přes <b>Vybrat model</b>. Názvy se mohou shodovat, aplikace ověří obsah. Nastavení si pamatuje pro každý model zvlášť. Před použitím ověř podmínky autorů.</p>
+    </details>
    <small id="astroHint" hidden>Experiment pro fotografie. Vyber jeden ze <a href="#modely">šesti modelů Cosmic Clarity</a>. Vstup i výstup mají 256 × 256 px. Výpočet na CPU může chvíli trvat.</small>
    <small id="photoLimit" hidden>Model může detaily přidat i potlačit. RTG a PET/CT patří k posouzení odborníkovi s původními daty.</small>
    <details class="library" id="library"></details>
@@ -201,12 +207,16 @@
      <details id="movie"><summary>Video se zvukem <svg><use href="#plus"/></svg></summary>
        <p><a href="#foto">Model a rozlišení</a> · <a href="#studio">Nastavení obrazu</a></p>
        <label>Delší strana videa<select id="videoSize"><option value="512">Podle modelu · nejvýše 512 px</option><option value="480">480 px</option><option value="360">360 px</option><option value="256">256 px</option><option value="128">128 px</option></select></label>
+       <label>Zpracování pohybu<select id="videoMotion"><option value="off">Vypnuto</option><option value="noise">Časové odšumování</option><option value="steady">Stabilizace</option><option value="both">Stabilizace a odšumování</option></select></label>
+       <small>Stabilizace mírně ořízne okraje. Při střihu nebo velkém pohybu se staré snímky nepřimíchají.</small>
        <p><span id="videoBackend"></span> Menší zdroj se nezvětšuje. Zachová se hlavní zvuková stopa, podle kodeku se může převést. Limit 5 minut a 256 MiB. Začni krátkým klipem a nech stránku otevřenou.</p>
        <div class="labbuttons"><label class="pick">Vybrat video<input id="clip" type="file" accept="video/*,.webm,.mov,.mp4"></label><button id="convert" disabled>Zpracovat video</button></div><small id="clipName"></small>
      </details>
      <details id="develop"><summary>RAW, DNG a HDR · experiment <svg><use href="#plus"/></svg></summary>
        <p>Vyvolej jeden snímek a nahoře zvol model. LibRaw zpracuje podporované RAW a DNG v 16 bitech. U Radiance HDR (.hdr) se zmenší rozsah jasů. Model dostane 8bitový RGB obraz. Do 26 Mpx a 128 MiB.</p>
        <label>Expozice RAW a HDR i pro dávku (EV)<select id="rawEV"><option>-2</option><option>-1</option><option selected>0</option><option>1</option><option>2</option></select></label>
+       <label class="check"><input type="checkbox" id="rawRoll"> Zjemnit přechod do světel u RAW a DNG</label>
+       <small>Platí i pro dávku. Při kladné expozici omezí přepaly při převodu do 8 bitů. Už přepálená data snímače neobnoví.</small>
        <div class="labbuttons"><label class="pick">Vybrat RAW nebo HDR<input id="negative" type="file" accept=".raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef,.hdr"></label><button id="developOne" disabled>Vyvolat pro model</button></div>
        <small id="rawName"></small>
      </details>
@@ -226,6 +236,8 @@
      </details>
      <details id="sky"><summary>Astro · FITS a skládání <svg><use href="#plus"/></svg></summary>
        <p>Vyber 1 až 64 již zarovnaných 2D expozic stejné velikosti do 8 Mpx. Pro další modely se použije 8bitový náhled se zvýrazněnými stíny. Průměr bez úprav lze uložit jako nový FITS bez původních metadat.</p>
+       <label class="check"><input type="checkbox" id="trimFits"> Vynechat nejnižší a nejvyšší hodnotu každého pixelu</label>
+       <small>Od tří expozic. Potlačí jednotlivé výkyvy, může odstranit i krátký skutečný jev. Rychlý náhled ukazuje průběžný průměr před vyřazením.</small>
        <label class="check"><input type="checkbox" id="quickFits" checked> Rychlý náhled při skládání · do 384 px</label>
        <div class="labbuttons"><label class="pick">Vybrat FITS<input type="file" multiple id="fits" accept=".fits,.fit,.fts,application/fits"></label><button id="stack" disabled>Načíst a zprůměrovat</button></div><small id="fitsName"></small>
      </details>
@@ -243,12 +255,13 @@
 <div class="wrap"><aside class="note"><b>Co znamená světlejší místo?</b><p>Zesvětlení může zvýraznit odraz, šum i barvu povrchu. Samo o sobě neprokazuje, že předmět svítí. Z obrázku nelze určit radioaktivitu ani dávku. Na zkoušku stačí obyčejné oranžové víčko pod bílým a modrým světlem.</p></aside></div>
 <details class="wrap catalog" id="modely">
  <summary>Modely ke stažení přímo od autorů a převodníků <svg><use href="#plus"/></svg></summary>
- <p>Stáhni soubor, vrať se k <a href="#foto">fotce</a> a zvol uvedený režim. Soubory zůstávají u tebe. V kameře můžeš použít TFLite, Zero-DCE a MIRNet. Video používá stejný výběr jako fotka.</p>
+ <p>Stáhni soubor, vrať se k <a href="#foto">fotce</a> a zvol uvedený režim. Soubory zůstávají u tebe. Kamera podporuje také profily z nabídky Vlastní model. Video používá stejný výběr jako fotka.</p>
  <table><thead><tr><th>Úprava</th><th>Režim</th><th>Stáhnout</th></tr></thead><tbody>
 <tr><th scope="row">Zero-DCE · originál</th><td>Zero-DCE</td><td><a href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth" target="_blank" rel="noopener noreferrer">Epoch99.pth ↗</a></td></tr>
 <tr><th scope="row">Zero-DCE · FP32</th><td>Zero-DCE nebo vlastní</td><td><a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true" target="_blank" rel="noopener noreferrer">zerodce_512.tflite ↗</a></td></tr>
-<tr><th scope="row">Zero-DCE · FP16</th><td>Vlastní TFLite</td><td><a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512_fp16.tflite?download=true" target="_blank" rel="noopener noreferrer">zerodce_512_fp16.tflite ↗</a></td></tr>
-<tr><th scope="row">DPRNet · Raspberry Pi</th><td>Vlastní TFLite</td><td><a href="https://raw.githubusercontent.com/raspberrypi/AI_enhance/38214483ac4f3bd56db2e6785ff314953d977bb2/DPRNet_512.tflite" target="_blank" rel="noopener noreferrer">DPRNet_512.tflite ↗</a></td></tr>
+<tr><th scope="row">Zero-DCE · FP16</th><td>Vlastní model</td><td><a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512_fp16.tflite?download=true" target="_blank" rel="noopener noreferrer">zerodce_512_fp16.tflite ↗</a></td></tr>
+<!--FAMILY_ROWS-->
+<tr><th scope="row">DPRNet · Raspberry Pi</th><td>Vlastní model</td><td><a href="https://raw.githubusercontent.com/raspberrypi/AI_enhance/38214483ac4f3bd56db2e6785ff314953d977bb2/DPRNet_512.tflite" target="_blank" rel="noopener noreferrer">DPRNet_512.tflite ↗</a></td></tr>
 <tr><th scope="row">MIRNet DR</th><td>MIRNet</td><td><a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip" target="_blank" rel="noopener noreferrer">fixed_shape.zip ↗</a></td></tr>
 <tr><th scope="row">Odšumění</th><td>Astro ONNX</td><td><a href="https://github.com/setiastro/cosmicclarity/releases/download/Linux/deep_denoise_cnn_AI3_6.onnx" target="_blank" rel="noopener noreferrer">deep_denoise_cnn_AI3_6.onnx ↗</a></td></tr>
 <tr><th scope="row">Doostření hvězd</th><td>Astro ONNX</td><td><a href="https://github.com/setiastro/cosmicclarity/releases/download/Linux/deep_sharp_stellar_cnn_AI3_5s.onnx" target="_blank" rel="noopener noreferrer">deep_sharp_stellar_cnn_AI3_5s.onnx ↗</a></td></tr>

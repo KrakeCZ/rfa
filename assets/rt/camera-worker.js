@@ -91,9 +91,17 @@ async function mirEngine(weights,n,api,options) {
   }
 }
 async function customEngine(file,options) {
-  const api=await import('../live/custom.js?v=live2')
+  const api=await import('../live/custom.js?v=families1')
   const {bytes,spec}=await api.readCustom(file)
   if(spec.hash!==options.hash)throw Error('Soubor se změnil. Vyber ho znovu.')
+  if(spec.profile?.edge){
+    note('Sestavuji profil · '+spec.profile.name)
+    const {familyEngine}=await import('./family.js?v=1')
+    const engine=await familyEngine(bytes,spec,options.accelerator,api)
+    confirmed=engine.confirmed
+    backend=engine.backend
+    return engine.run
+  }
   let adapter,adapterKey
   note('Načítám LiteRT pro vlastní model…')
   let model,rt

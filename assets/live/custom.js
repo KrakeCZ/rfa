@@ -1,6 +1,7 @@
 // Local image-to-image TFLite files. Only read enough of the FlatBuffer to
 // check resource limits, image layout and quantization. LiteRT loads the
 // graph separately, in a disposable worker, after an explicit user action.
+import {profiles} from '../rt/profiles.js?v=1'
 export const maxBytes=128*1024*1024
 export const maxSide=1024
 const bad='Soubor nemá čitelnou strukturu TFLite. Vyber celý soubor .tflite.'
@@ -135,12 +136,19 @@ export function inspectModel(bytes) {
 }
 
 export async function readCustom(file) {
-  check(file&&file.size<=maxBytes,'Vyber samostatný soubor .tflite do 128 MiB.')
+  check(file&&file.size<=maxBytes,'Vyber model do 128 MiB.')
   const bytes=await file.arrayBuffer()
-  const spec=inspectModel(bytes)
   const sum=await crypto.subtle.digest('SHA-256',bytes)
-  spec.hash=Array.from(new Uint8Array(sum),b=>b.toString(16).padStart(2,'0')).join('')
-  return {bytes,spec}
+  const hash=Array.from(new Uint8Array(sum),b=>b.toString(16).padStart(2,'0')).join('')
+  const profile=profiles.find(p=>p.hash===hash)
+  if(profile?.edge){
+    const image=imageSpec([1,3,profile.edge,profile.edge],'float32')
+    return {bytes,spec:{input:image,output:image,profile,hash}}
+  }
+  if(!profile&&/\.(?:pt|pth|onnx)$/i.test(file.name)&&
+     (bytes.byteLength<8||new DataView(bytes).getUint32(4,true)!==0x334c4654))
+    throw Error('Neznámý otisk. Pro PT, PTH a ONNX vyber přesný soubor z nabídky. Pro Cosmic Clarity použij Astro ONNX.')
+  return {bytes,spec:{...inspectModel(bytes),hash,profile}}
 }
 export function matchRuntime(model,spec) {
   for(const [tensors,expected] of [[model.getInputDetails(),spec.input],[model.getOutputDetails(),spec.output]]) {

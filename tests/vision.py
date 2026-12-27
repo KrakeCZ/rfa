@@ -132,6 +132,7 @@ def vision(browser, url, video=False):
                         '-f','lavfi','-i','sine=frequency=440','-t','1','-c:v','libvpx','-c:a','libopus',str(clip)],check=True)
         p.click('#movie summary')
         p.select_option('#videoSize','128')
+        p.select_option('#videoMotion','both')
         p.set_input_files('#clip', str(clip))
         p.click('#convert')
         expect(p.locator('#labStatus')).to_contain_text('se zvukem',timeout=30000)

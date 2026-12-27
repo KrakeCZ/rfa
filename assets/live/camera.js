@@ -1,3 +1,5 @@
+import {catalog} from './catalog.js?v=1'
+catalog(document.querySelector('#families'))
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
 import {connect,cameras} from './devices.js?v=rear2'
 import {attachCamera,setupTuning,tuning} from './controls.js?v=lab6'
@@ -76,7 +78,7 @@ $('#report').onclick=()=>{
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
   download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
 }
-import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=7'
+import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=families1'
 import {preference,modelBackends} from './preferences.js?v=1'
 import {resolution,mirSizes} from './resolution.js?v=2'
 const mirResolution=resolution(select,'camera',64,()=>mode==='mir')
@@ -89,7 +91,7 @@ const config={
     desc:'Experimentální živý náhled. MIRNet zpracuje celý zmenšený snímek. I na výkonném telefonu může být pomalý.',
     info:'Stáhni fixed_shape.zip (139 MB) a vyber celý archiv nebo rozbalený mirnet_dr.tflite. Při prvním spuštění se načte i LiteRT (asi 11 MB).',
     sizes:mirSizes},
-  custom:{name:'Vlastní TFLite',sizes:[],model:'1 vstup a 1 výstup stejné velikosti · do 128 MiB',
+  custom:{name:'Vlastní model',sizes:[],model:'1 vstup a 1 výstup stejné velikosti · do 128 MiB',
     desc:'Vyber svůj model pro úpravu obrazu. Nejdřív ho můžeš zkusit na kresbě bez přístupu ke kameře.',
     info:'Používej jen vlastní nebo důvěryhodné soubory. Původ vlastního modelu web neověřuje.'},
   fast:{name:'Fast Retinex',sizes:[],desc:'Používá barevnou matici z AiChatu. Nevyžaduje žádný model. Zvýší kontrast a sytost, nejtmavší odstíny ale můžou zmizet.'}
@@ -180,8 +182,8 @@ function settings() {
   const custom=mode==='custom'
   $('#qualityBox').hidden=!cfg.sizes.length
   $('#shapeInfo').textContent=custom?(customSpec?
-    'Pevný vstup · '+customSpec.input.w+' × '+customSpec.input.h+' px. Velikost náhledu lze měnit.':
-    'Rozměr výpočtu určí vybraný soubor TFLite.'):mode==='fast'?'Fast Retinex počítá přímo v rozlišení náhledu.':''
+    (customSpec.profile?.name||'Pevný vstup')+' · '+customSpec.input.w+' × '+customSpec.input.h+' px. Velikost náhledu lze měnit.':
+    'Vyber vlastní TFLite nebo přesný soubor z nabídky modelů.'):mode==='fast'?'Fast Retinex počítá přímo v rozlišení náhledu.':''
   const lite=custom||mode==='mir'
   $('#normalization').hidden=mode==='fast'
   $('#manualBox').hidden=!lite
@@ -197,11 +199,11 @@ function settings() {
       'Delší strana vstupu bude '+(choices.zero||128)+' px.':'Nastavení bude při všech šesti výpočtech stejné.'
   $('#testImage').disabled=!!session?.test
   $('#tryDrawing').hidden=!custom||!customSpec||!!session||frozen
-  $('#pickerLabel').textContent=custom?'Vybrat .tflite':'Vybrat soubor'
+  $('#pickerLabel').textContent=custom?'Vybrat model':'Vybrat soubor'
   $('#downloadModel').hidden=custom
   $('#modelState').classList.remove('issue')
   $('#report').disabled=!measurement
-  if(custom)$('#file').accept='.tflite,application/octet-stream'
+  if(custom)$('#file').accept='.tflite,.pt,.pth,.onnx,application/octet-stream'
   else $('#file').removeAttribute('accept')
   select.replaceChildren(...cfg.sizes.map(([n,s])=>new Option(s,String(n))))
   select.value=String(choices[mode])
@@ -219,7 +221,7 @@ function settings() {
   }
   const pick=(custom||mode==='mir')&&!files[mode]
   $('#start use').setAttribute('href',pick?'#open':'#camera')
-  $('#start span').textContent=pick?(custom?'Vybrat .tflite':'Vybrat MIRNet'):frozen?'Spustit znovu':'Spustit kameru'
+  $('#start span').textContent=pick?(custom?'Vybrat model':'Vybrat MIRNet'):frozen?'Spustit znovu':'Spustit kameru'
   labelCamera()
 }
 function ui(active) {
@@ -372,7 +374,7 @@ function save() {
   c.font='bold 17px sans-serif'
   const otherX=stack?0:w,otherY=stack?h+40:0
   c.fillText($('#left').textContent,12,26)
-  const title=mode==='custom'?'TFLite '+customSpec.hash.slice(0,8):config[mode].name
+  const title=mode==='custom'?(customSpec.profile?.name||'TFLite')+' '+customSpec.hash.slice(0,8):config[mode].name
   c.fillText(title+'  ·  '+$('#size').textContent,otherX+12,otherY+26,w-24)
   c.drawImage(src,0,40)
   c.drawImage(dst,otherX,otherY+40)
@@ -587,7 +589,7 @@ function draw(s,data) {
   }
   s.count++
   s.switching=false
-  if(!s.lastResult)$('#right').textContent=config[mode].name
+  if(!s.lastResult)$('#right').textContent=mode==='custom'?customSpec.profile?.name||'TFLite':config[mode].name
   if(!s.lastResult&&!s.test) {
     $('#device').textContent=s.cameraName+' · '+s.backend+(s.reason?' (záloha)':'')
     $('#retryBackend').hidden=!s.reason
@@ -753,7 +755,7 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=new Worker('../assets/rt/camera-worker.js?v=live10')
+    const worker=s.worker=new Worker('../assets/rt/camera-worker.js?v=families1')
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
@@ -814,7 +816,7 @@ function change(next) {
   const active=!!session&&!session.test
   mode=next
   profile()
-  if(mode==='custom')return stop(files.custom?'Klepni na zkoušku kresby nebo spusť kameru.':'Kresba bez úprav. Vyber vlastní nebo důvěryhodný soubor .tflite.')
+  if(mode==='custom')return stop(files.custom?'Klepni na zkoušku kresby nebo spusť kameru.':'Kresba bez úprav. Vyber vlastní TFLite nebo soubor z nabídky.')
   if(active && (mode!=='mir'||files.mir))start()
   else stop(mode==='mir'&&!files.mir?'Ukázková kresba. Pro kameru vyber MIRNet ze svého zařízení.':undefined)
 }
@@ -852,7 +854,7 @@ async function openModel(file){
   $('#modelState').textContent='Čtu soubor…'
   try {
     if(custom) {
-      const {readCustom}=await import('./custom.js?v=studio1')
+      const {readCustom}=await import('./custom.js?v=families1')
       const {spec}=await readCustom(file)
       if(ticket!==verification)return
       files.custom=file
@@ -866,7 +868,7 @@ async function openModel(file){
     mode=name
     stop('Model ověřen. Klepni na Spustit kameru.')
   } catch(err) {
-    const hint=!custom&&/\.tflite$/i.test(file.name)?' Pro jiný export zvol Vlastní TFLite.':''
+    const hint=!custom&&/\.tflite$/i.test(file.name)?' Pro jiný export zvol Vlastní model.':''
     if(ticket===verification)stop(err.message+hint,true)
   }
 }
@@ -993,6 +995,6 @@ function openSection() {
 }
 window.addEventListener('hashchange',openSection)
 openSection()
-stop(mode==='custom'?'Kresba bez úprav. Vyber vlastní nebo důvěryhodný soubor .tflite.':'Testovací kresba. Kameru zapneš tlačítkem výše.')
+stop(mode==='custom'?'Kresba bez úprav. Vyber vlastní TFLite nebo soubor z nabídky.':'Testovací kresba. Kameru zapneš tlačítkem výše.')
 
 if(new URLSearchParams(location.search).get('profile')==='lowlight')quick()

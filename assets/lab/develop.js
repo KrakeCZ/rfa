@@ -2,13 +2,14 @@
 function check(w,h){
   if(!w||!h||w*h>26000000||Math.max(w,h)>16384)throw Error('RAW a HDR podporují nejvýše 26 Mpx a 16 384 px na straně.')
 }
-function render(w,h,ev,hdr){
+function render(w,h,ev,hdr,roll=false){
   check(w,h)
   const rgba=new Uint8ClampedArray(w*h*4)
   const gain=2**ev
   function channel(v){
     v*=gain
     if(hdr)v=v/(1+v)
+    else if(roll&&v>.7)v=1-.09/(v-.4)
     return 255*(v<=.0031308?12.92*v:1.055*v**(1/2.4)-.055)
   }
   return {rgba,pixel(i,r,g,b){
@@ -18,7 +19,7 @@ function render(w,h,ev,hdr){
     rgba[i]=255
   }}
 }
-async function raw(bytes,ev){
+async function raw(bytes,ev,roll){
   const init=(await import('../raw/libraw.mjs')).default
   const m=await init()
   const lr=m._libraw_init(0),p=m._malloc(bytes.length),error=m._malloc(4)
@@ -42,7 +43,7 @@ async function raw(bytes,ev){
   check(w,h)
   if(info.getUint16(8,true)!==3||info.getUint16(10,true)!==16||info.getUint32(12,true)!==6*w*h)fail()
   const rgb=new Uint16Array(m.HEAPU8.buffer,ptr+16,3*w*h)
-  const {rgba,pixel}=render(w,h,ev,false)
+  const {rgba,pixel}=render(w,h,ev,false,roll)
   for(let i=0,j=0;i<rgb.length;i+=3,j+=4)pixel(j,rgb[i]/65535,rgb[i+1]/65535,rgb[i+2]/65535)
   return {rgba,w,h}
 }
@@ -82,10 +83,10 @@ function radiance(bytes,ev){
   }
   return {rgba,w,h}
 }
-self.onmessage=async({data:{file,ev}})=>{
+self.onmessage=async({data:{file,ev,roll}})=>{
   try{
     const bytes=new Uint8Array(await file.arrayBuffer())
-    const image=await (/\.hdr$/i.test(file.name)?radiance:raw)(bytes,ev)
+    const image=await (/\.hdr$/i.test(file.name)?radiance:raw)(bytes,ev,roll)
     postMessage(image,[image.rgba.buffer])
   }catch(e){postMessage({error:e.message||'Chyba dekodéru RAW/HDR.'})}
 }

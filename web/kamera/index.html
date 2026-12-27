@@ -144,7 +144,7 @@
     <button id="zero" data-mode="zero" aria-pressed="true">Zero-DCE</button>
     <button id="mir" data-mode="mir" aria-pressed="false">MIRNet</button>
     <button id="fast" data-mode="fast" aria-pressed="false">Fast Retinex</button>
-    <button id="custom" data-mode="custom" aria-pressed="false">Vlastní TFLite</button>
+    <button id="custom" data-mode="custom" aria-pressed="false">Vlastní model</button>
    </div>
    <p id="description">Zero-DCE odhadne úpravu jasu na menším obrazu. Vypočtené křivky použije na stejný snímek ve vyšším rozlišení.</p>
    <div id="qualityBox">
@@ -175,6 +175,12 @@
     <p id="mirSource" class="source" hidden>Zdroj · <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0" target="_blank" rel="noopener noreferrer">Sayak Paul · TFLite v0.1.0</a><br>Na tento převod odkazuje <a href="https://github.com/swz30/MIRNet#other-implementations" target="_blank" rel="noopener noreferrer">původní projekt MIRNet</a>.</p>
     <button id="useMir" hidden>Přepnout na MIRNet DR a vybrat rozlišení</button>
     <div id="customBox" hidden>
+    <details class="library" id="families"><summary>Modely od autorů a převodníků</summary>
+     <label>Model ke stažení<select aria-label="Model ke stažení"></select></label>
+     <a class="underline support" href="https://github.com/AVC2-UESTC/MobileIE" target="_blank" rel="noopener noreferrer">Zdroj ↗</a>
+     <small></small>
+     <p>Stažený soubor otevři přes <b>Vybrat model</b>. Názvy se mohou shodovat, aplikace ověří obsah. Nastavení si pamatuje pro každý model zvlášť. Před použitím ověř podmínky autorů.</p>
+    </details>
      <div id="spec" hidden>
       <dl>
        <dt>Vstup</dt><dd id="inputSpec"></dd>
@@ -220,7 +226,7 @@
     </details>
     <details id="normalization">
      <summary>Normalizace modelu</summary>
-     <p id="locked">Předvolba Zero-DCE používá pevný rozsah 0 až 1. Pro vlastní nastavení otevři .tflite v režimu Vlastní TFLite.</p>
+     <p id="locked">Předvolba Zero-DCE používá pevný rozsah 0 až 1. Pro vlastní nastavení otevři .tflite v režimu Vlastní model.</p>
      <div id="manualBox" hidden>
       <label class="toggle">Ruční nastavení<input type="checkbox" role="switch" id="manualNorm"></label>
       <p>Po zapnutí nahradí rozsahy vstupu a výstupu. Nastav podle trénování modelu.</p>
@@ -273,12 +279,12 @@
    <p>Podíl tmavých a světlých bodů je odhad z jasu vstupu do úpravy. Vysoký podíl tmy může znamenat málo kresby nebo jen tmavý povrch. Čísla neurčují viditelnost. Web nedetekuje osoby, překážky ani bezpečnou trasu. Nejde o termovizi.</p>
   </details>
   <details id="modely"><summary>Jak načíst model z úložiště</summary>
-   <p><b>Zero-DCE</b> používá <a href="https://github.com/Li-Chongyi/Zero-DCE">Epoch99.pth z původního projektu</a>. Zvol <b>Originál .pth</b>, pak <b>Vybrat soubor</b> a v telefonu otevři Stažené soubory. Při automatickém načtení stačí jen spustit kameru. Druhou možností je ruční stažení převodu z Hugging Face. Předvolba ověří oba formáty a spustí stejný výpočet. Pro test celého grafu .tflite vyber Vlastní TFLite.</p>
+   <p><b>Zero-DCE</b> používá <a href="https://github.com/Li-Chongyi/Zero-DCE">Epoch99.pth z původního projektu</a>. Zvol <b>Originál .pth</b>, pak <b>Vybrat soubor</b> a v telefonu otevři Stažené soubory. Při automatickém načtení stačí jen spustit kameru. Druhou možností je ruční stažení převodu z Hugging Face. Předvolba ověří oba formáty a spustí stejný výpočet. Pro test celého grafu .tflite vyber Vlastní model.</p>
    <p><b>MIRNet</b> vyžaduje <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0">fixed_shape.zip od autora převodu</a> (139 MB) nebo z něj rozbalený <b>mirnet_dr.tflite</b> (37,2 MB). Stránka může načíst přímo archiv. Zvol jej tlačítkem <b>Vybrat soubor</b> a počkej na ověření. Při prvním spuštění se načte i jedna verze LiteRT z tohoto webu, přibližně 11 MB před kompresí.</p>
-   <p>U předvoleb Zero-DCE a MIRNet se kontroluje SHA-256 uvedených verzí. Pro další soubory použij režim <b>Vlastní TFLite</b>. Po obnovení stránky můžeš model načíst z místní knihovny. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md">Technické podrobnosti a kontrolní součty ↗</a></p>
+   <p>U předvoleb Zero-DCE a MIRNet se kontroluje SHA-256 uvedených verzí. Pro další soubory použij režim <b>Vlastní model</b>. Po obnovení stránky můžeš model načíst z místní knihovny. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md">Technické podrobnosti a kontrolní součty ↗</a></p>
   </details>
-  <details id="vlastni"><summary>Jak vyzkoušet vlastní TFLite</summary>
-   <p>Vyber <b>Vlastní TFLite</b> a otevři vlastní nebo důvěryhodný soubor <b>.tflite</b> do 128 MiB. Zkontroluj rozměry, barvy a rozsah hodnot podle exportu. Tlačítkem <b>Vyzkoušet na kresbě bez kamery</b> spustíš výpočet na stejném obrázku na všech zařízeních. Živý náhled zapneš zvlášť tlačítkem nad nastavením.</p>
+  <details id="vlastni"><summary>Jak vyzkoušet vlastní model</summary>
+   <p>Vyber <b>Vlastní model</b> a otevři soubor z nabídky nebo vlastní či důvěryhodný soubor <b>.tflite</b> do 128 MiB. Zkontroluj rozměry, barvy a rozsah hodnot podle exportu. Tlačítkem <b>Vyzkoušet na kresbě bez kamery</b> spustíš výpočet na stejném obrázku na všech zařízeních. Živý náhled zapneš zvlášť tlačítkem nad nastavením.</p>
    <p>Potřebuješ model, který z jednoho obrázku vrací jeden obrázek stejné velikosti. Šířka i výška musí být pevné, od 4 do 1024 px. Podporujeme RGB, BGR a odstíny šedi, pořadí NHWC i NCHW, typy float32, uint8 a int8. U kvantizovaného vstupu a výstupu potřebujeme jednu škálu na tenzor. Modely s detekčními rámečky, více výstupy nebo vlastními operacemi sem nepatří.</p>
    <p>Čtení parametrů souboru nepotvrzuje jeho původ. Výpočet se spustí až po tvém klepnutí a vyžaduje operace podporované ve webovém LiteRT. Na velký model nemusí stačit paměť telefonu. <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md#vlastni-tflite">Návod pro vývojáře ↗</a></p>
   </details>

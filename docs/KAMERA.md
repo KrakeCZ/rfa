@@ -57,7 +57,7 @@ Pro pokus se hodí běžné oranžové víčko a list papíru ve dvou různých 
 
 | Režim | Soubor | Jak začít |
 | --- | --- | --- |
-| [Vlastní TFLite](https://krakecz.github.io/rfa/kamera/?mode=custom) | Místní `.tflite` do 128 MiB | Vyber důvěryhodný soubor a zkus ho nejdřív na kresbě. |
+| [Vlastní model](https://krakecz.github.io/rfa/kamera/?mode=custom) | Místní `.tflite` do 128 MiB | Vyber důvěryhodný soubor a zkus ho nejdřív na kresbě. |
 | Fast Retinex | Žádný | Úprava kontrastu a sytosti pomocí matice. Hluboké stíny může oříznout na černou. |
 | Zero-DCE | [Epoch99.pth](https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth) · 320 017 B | Automatické načtení při spuštění nebo **Vybrat soubor** a otevřít místní kopii. |
 | Zero-DCE 512 FP32 | [zerodce_512.tflite](https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true) · 336 156 B | Převod od [mlboydaisuke na Hugging Face](https://huggingface.co/mlboydaisuke/zero-dce-litert). Po stažení zvol **Vybrat soubor**. |
@@ -65,7 +65,7 @@ Pro pokus se hodí běžné oranžové víčko a list papíru ve dvou různých 
 
 [Autoři Zero-DCE](https://github.com/Li-Chongyi/Zero-DCE#license) uvádějí nekomerční akademické využití. [Projekt MIRNet](https://github.com/swz30/MIRNet#other-implementations) odkazuje na [TFLite od Sayaka Paula](https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0), který vychází z [implementace Soumika Rakshita](https://github.com/soumik12345/MIRNet). Jde o samostatný převod, který má vlastní zdroj. Stažení od autorů samo o sobě neuděluje oprávnění k další distribuci ani ke komerčnímu použití.
 
-Hugging Face se otevře pouze přes ruční odkaz. Předvolba **Zero-DCE** používá pro původní soubor i převod stejný optimalizovaný výpočet. Pro spuštění celého grafu v LiteRT otevři převod v režimu **Vlastní TFLite**. Pevný vstup 512 × 512 je mnohem náročnější. Při zavedení modelu [ověří velikost a SHA-256](../assets/live/models.js). Z archivu čte pouze konkrétní komprimovanou položku na známém místě, ověří ji před rozbalením a ověří obsah znovu po rozbalení. Pokud prohlížeč nepodporuje `deflate-raw`, vyber rozbalený soubor.
+Hugging Face se otevře pouze přes ruční odkaz. Předvolba **Zero-DCE** používá pro původní soubor i převod stejný optimalizovaný výpočet. Pro spuštění celého grafu v LiteRT otevři převod v režimu **Vlastní model**. Pevný vstup 512 × 512 je mnohem náročnější. Při zavedení modelu [ověří velikost a SHA-256](../assets/live/models.js). Z archivu čte pouze konkrétní komprimovanou položku na známém místě, ověří ji před rozbalením a ověří obsah znovu po rozbalení. Pokud prohlížeč nepodporuje `deflate-raw`, vyber rozbalený soubor.
 
 | Ověřovaná data | SHA-256 |
 | --- | --- |
@@ -93,7 +93,7 @@ Rozsahy expozice se zjišťují po spuštění videa. Při neúspěšné změně
 
 ## Obraz a výkon
 
-Pod filtrem je jedna roleta rozlišení pro Zero-DCE a MIRNet DR. Vlastní TFLite používá rozměr uložený v souboru a Fast Retinex přímo rozměr náhledu. Všechny režimy nabízejí volbu výpočtu a velikosti náhledu nad knihovnou. Backend se ukládá pro každý model zvlášť, velikost náhledu je společná pro kameru. Zoom, ISO a čas expozice se zjišťují až po spuštění kamery podle možností objektivu a prohlížeče.
+Pod filtrem je jedna roleta rozlišení pro Zero-DCE a MIRNet DR. Vlastní model používá rozměr uložený v souboru a Fast Retinex přímo rozměr náhledu. Všechny režimy nabízejí volbu výpočtu a velikosti náhledu nad knihovnou. Backend se ukládá pro každý model zvlášť, velikost náhledu je společná pro kameru. Zoom, ISO a čas expozice se zjišťují až po spuštění kamery podle možností objektivu a prohlížeče.
 
 | Volba | Chování |
 | --- | --- |
@@ -120,11 +120,13 @@ V **Normalizace modelu** u vlastního TFLite a MIRNetu zapni **Ruční nastaven�
 Posuvníky fungují během živého náhledu od dalšího vstupu. Zmrazená dvojice a uložený report zachovají nastavení použité při výpočtu. Pro nový test na kresbě spusť výpočet znovu. Tlačítko ↺ vrátí jednu výchozí hodnotu. Ruční nastavení se při změně modelu vypne. Předvolba Zero-DCE má pevný rozsah 0 až 1.
 
 <a id="vlastni-tflite"></a>
-## Vlastní TFLite
+## Vlastní model
 
-[Otevřít přímo režim Vlastní TFLite](https://krakecz.github.io/rfa/kamera/?mode=custom)
+[Podporované rodiny a převody](ADAPTERY.md) · V nabídce jsou také konkrétní PT, PTH a ONNX. Níže uvedená pravidla vlastních exportů platí pro TFLite.
 
-1. Klepni na **Vybrat .tflite**. Zvol svůj export nebo samostatný soubor od autora, kterému důvěřuješ. Není potřeba nic instalovat. Náhled zatím ukazuje pouze původní kresbu.
+[Otevřít přímo režim Vlastní model](https://krakecz.github.io/rfa/kamera/?mode=custom)
+
+1. Klepni na **Vybrat model**. Zvol svůj export nebo samostatný soubor od autora, kterému důvěřuješ. Není potřeba nic instalovat. Náhled zatím ukazuje pouze původní kresbu.
 2. V části **Model v zařízení** vidíš rozměry v pořadí šířka × výška × kanály, typ a rozložení dat. Rozbal **Barvy a rozsah hodnot** a zkontroluj nastavení podle trénování. Pro běžný model s RGB v rozsahu 0 až 1 můžeš ponechat výchozí volby pro float32.
 3. Klepni na **Otestovat model bez kamery**. Prohlížeč načte výpočetní knihovnu a pošle modelu [kresbu 512 × 384](../assets/pred.png). Po dokončení uvidíš **Test kresby** a vpravo skutečný výsledek. Tato zkouška o přístup ke kameře nežádá.
 4. Klepni na **Spustit kameru**. Po prvním zpracovaném snímku se objeví **Živě**. Pokud prohlížeč nabídne víc videovstupů, najdeš pod ovládáním seznam **Kamera**. Ve zvětšeném náhledu ho zobrazíš návratem do běžného pohledu. Vybraná kamera musí být dostupná prohlížeči. Přepnutí obnoví výpočet a začne nové měření.
@@ -186,7 +188,7 @@ Například pro `[1,128,192,3]` a float32 v rozsahu −1 až 1 vidíš **192×12
 ### Zadání pro AI při potížích
 
 ```text
-Přečti https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md a porovnej přiložený export měření JSON s mým kódem pro trénování a export. Ověř počet, tvar, pořadí os, kanály, reálný rozsah a kvantizaci vstupu a výstupu. Urči přesné nastavení Vlastní TFLite. Když údaj chybí, pojmenuj ho a navrhni místní kontrolu. Rozliš chybné barvy, změnu rozlišení a pomalý výpočet. Pro dva telefony nejdřív porovnej otisk modelu a nastavení. Navrhni test na stejné kresbě, pak na kameře. Neodesílej soubor s modelem ani snímky, nepřidávej váhy do repozitáře a neodvozuj vlastnosti modelu jen z jeho jména.
+Přečti https://github.com/KrakeCZ/rfa/blob/main/docs/KAMERA.md a porovnej přiložený export měření JSON s mým kódem pro trénování a export. Ověř počet, tvar, pořadí os, kanály, reálný rozsah a kvantizaci vstupu a výstupu. Urči přesné nastavení Vlastní model. Když údaj chybí, pojmenuj ho a navrhni místní kontrolu. Rozliš chybné barvy, změnu rozlišení a pomalý výpočet. Pro dva telefony nejdřív porovnej otisk modelu a nastavení. Navrhni test na stejné kresbě, pak na kameře. Neodesílej soubor s modelem ani snímky, nepřidávej váhy do repozitáře a neodvozuj vlastnosti modelu jen z jeho jména.
 ```
 
 ## Co se přenáší

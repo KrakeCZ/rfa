@@ -121,6 +121,20 @@ class Links(HTMLParser):
             if key in attrs:
                 self.urls.append(attrs[key])
 
+# Static links and interactive pickers share a single catalog.
+profiles = json.loads(read('assets/rt/profiles.js').split('export const profiles=',1)[1])
+assert len({item['hash'] for item in profiles}) == len(profiles)
+rows = []
+for item in profiles:
+    assert re.fullmatch('[a-f0-9]{64}',item['hash'])
+    url = item['url']
+    assert url.startswith(('https://raw.githubusercontent.com/', 'https://huggingface.co/'))
+    kind = urlsplit(url).path.split('.')[-1].upper()
+    rows.append(f'<tr><th scope="row">{escape(item["name"])}</th><td>Vlastní model</td>'
+                f'<td><a href="{escape(url)}" target="_blank" rel="noopener noreferrer">{kind} ↗</a></td></tr>')
+assert output.count('<!--FAMILY_ROWS-->') == 1
+output = output.replace('<!--FAMILY_ROWS-->', '\n'.join(rows))
+
 links = Links()
 links.feed(output)
 for url in links.urls:

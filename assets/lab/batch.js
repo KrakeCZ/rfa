@@ -1,10 +1,10 @@
 import {canvas,ctx,tiled,checkSize} from './tiles.js?v=5'
 
-export function develop(file,ev,signal){
+export function develop(file,ev,signal,roll=false){
   signal.throwIfAborted()
   if(!file?.size||file.size>128*1024*1024)throw Error('Vyber neprázdný soubor do 128 MiB.')
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/develop.js?v=1',{type:'module'})
+    const worker=new Worker('./assets/lab/develop.js?v=2',{type:'module'})
     const stop=()=>finish(signal.reason)
     const timer=setTimeout(()=>finish(Error('Vypršel čas pro vyvolání snímku.')),90000)
     function finish(error,img){
@@ -24,7 +24,7 @@ export function develop(file,ev,signal){
         finish(null,img)
       }catch(e){finish(e)}
     }
-    worker.postMessage({file,ev})
+    worker.postMessage({file,ev,roll})
   })
 }
 
@@ -86,7 +86,7 @@ function zip(){
     }
   }
 }
-export async function batch(files,ev,c,engine,signal,status,list){
+export async function batch(files,ev,c,engine,signal,status,list,roll=false){
   const archive=zip()
   let ok=0
   list.replaceChildren()
@@ -100,7 +100,7 @@ export async function batch(files,ev,c,engine,signal,status,list){
       status(prefix+' · načítám…',i/files.length)
       if(!file.size||file.size>128*1024*1024)throw Error('Soubor je prázdný nebo přesahuje 128 MiB.')
       img=/\.(jpe?g|png|webp|avif)$/i.test(file.name)?
-        await createImageBitmap(file):await develop(file,ev,signal)
+        await createImageBitmap(file):await develop(file,ev,signal,roll)
       signal.throwIfAborted()
       checkSize(img.width,img.height)
       out=await tiled(img,c,engine.process,(a,b)=>status(prefix+' · '+a+' / '+b+' · '+engine.backend,(i+a/b)/files.length))

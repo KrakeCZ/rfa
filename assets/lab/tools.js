@@ -1,9 +1,9 @@
 import {library} from '../live/library.js?v=1'
 import {setupSR} from '../live/controls.js?v=lab6'
-import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=6'
+import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=families1'
 import {layout,render} from './large.js?v=3'
 import {canvas,ctx,tiled,tileCount} from './tiles.js?v=5'
-import {session,labels} from './session.js?v=7'
+import {session,labels} from './session.js?v=families1'
 
 import {preference} from '../live/preferences.js?v=1'
 const el=id=>document.getElementById(id)
@@ -14,7 +14,7 @@ function clearDraft(){
 }
 function fits(files,signal,status) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=2',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=3',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -40,7 +40,7 @@ function fits(files,signal,status) {
       else if(data.done)status('Expozice '+data.done+' / '+data.total,data.done/data.total)
       else end(data)
     }
-    worker.postMessage({files,preview:el('quickFits').checked})
+    worker.postMessage({files,preview:el('quickFits').checked,trim:el('trimFits').checked})
   })
 }
 
@@ -63,7 +63,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('awake').checked=device.wake
   el('awake').disabled=!device.wake
   const saveSR=preference(el('srBackend'),'lab:srBackend')
-  for(const id of ['awake','videoSize','srScale','srMP'])preference(el(id),'lab:'+id)
+  for(const id of ['awake','videoSize','videoMotion','rawRoll','trimFits','srScale','srMP'])preference(el(id),'lab:'+id)
   let benchUrl
   function results(c,record){
     el('benchTitle').textContent=c.title+' · '+c.w+' × '+c.h+' px'
@@ -257,10 +257,10 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     }
     let engine,stream
     try {
-      const ev=Number(el('rawEV').value)
+      const ev=Number(el('rawEV').value),roll=el('rawRoll').checked
       if(task==='develop'){
-        const {develop}=await import('./batch.js?v=1')
-        const img=await develop(el('negative').files[0],ev,signal)
+        const {develop}=await import('./batch.js?v=2')
+        const img=await develop(el('negative').files[0],ev,signal,roll)
         signal.throwIfAborted()
         original?.close?.()
         original=input=img
@@ -283,7 +283,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         step=0
         use(img,false)
         deliver(new Blob([data.fits],{type:'application/fits'}),'fits',null,'FITS · '+files.length+' expozic')
-        status('Hotovo · počet expozic '+files.length+'. Náhled je nahoře připravený pro další model.')
+        status('Hotovo · '+(data.trim?'ořezaný průměr · ':'')+'počet expozic '+files.length+'. Náhled je nahoře připravený pro další model.')
         return
       }
       const c=settings(task==='sr'||task==='srBench',true)
@@ -317,17 +317,17 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       if(task==='batch'){
         const files=Array.from(el('photos').files)
         if(!files.length||files.length>50)throw Error('Vyber 1 až 50 fotografií.')
-        const {batch}=await import('./batch.js?v=1')
-        const {blob,ok}=await batch(files,ev,c,engine,signal,status,el('batchList'))
+        const {batch}=await import('./batch.js?v=2')
+        const {blob,ok}=await batch(files,ev,c,engine,signal,status,el('batchList'),roll)
         signal.throwIfAborted()
         deliver(blob,'zip',null,c.title+' · '+ok+' PNG')
         status('Hotovo · '+ok+' / '+files.length+' · '+c.title+' · '+engine.backend,1)
         return
       }
       if(task==='video'){
-        const {video}=await import('./video.js?v=3')
+        const {video}=await import('./video.js?v=4')
         signal.throwIfAborted()
-        Object.assign(c,videoBounds(c))
+        Object.assign(c,videoBounds(c),{motion:el('videoMotion').value})
         const data=await video(el('clip').files[0],c,engine.process,signal,(n,p)=>
           status(c.title+' · snímek '+n+' · '+Math.floor(100*p)+' % · '+engine.backend,p))
         signal.throwIfAborted()

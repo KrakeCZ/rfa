@@ -1,0 +1,52 @@
+# Obrazové modely ve Vision Lab V1
+
+V [laboratoři](https://krakecz.github.io/rfa/#foto) nebo [kameře](https://krakecz.github.io/rfa/kamera/?mode=custom) otevři **Vlastní model → Modely od autorů a převodníků**. Vyber profil, stáhni soubor a přes **Vybrat model** ho otevři. Začni kresbou bez kamery a výchozím RGB v rozsahu 0 až 1. Kamera a laboratoř mají vlastní nastavení pro každý otisk. Model lze v místní knihovně uložit jen jednou a načíst v obou režimech. Před odpojením ulož také web a výpočetní knihovny.
+
+## Ověřené vstupy
+
+| Rodina a původ | Soubor nebo varianta | Rozměr výpočtu |
+|---|---|---|
+| [MobileIE](https://github.com/AVC2-UESTC/MobileIE) | lolv1.tflite | 600 × 400 |
+| [CPGA-Net](https://github.com/Shyandram/CPGA-Net-Pytorch) · [převod LiteRT](https://huggingface.co/litert-community/CPGA-Net-LowLight-LiteRT) | cpga_fp16.tflite | 256 × 256 |
+| [SCI](https://github.com/vis-opt-group/SCI) | easy, medium, difficult z CVPR/weights | 256 × 256 |
+| [Multinex-Nano](https://github.com/IIT-Bombay-MDM/multinex_for_low_light) | LOL-v1, LOL-v2 real, LOL-v2 synthetic | 256 × 256 |
+| [Multinex](https://github.com/IIT-Bombay-MDM/multinex_for_low_light) | tři stejnojmenné varianty hlavní sítě | 192 × 192 |
+| [MobileIE-6Ch](https://github.com/w-xb/MobileIE-6Ch) | result/model_best.pt | 192 × 192 |
+| [Zero-DCE++](https://github.com/Li-Chongyi/Zero-DCE_extension) | Epoch99.pth z verze ++, měřítko 12 | 384 × 384 |
+| [HVI-CIDNet](https://github.com/Fediory/HVI-CIDNet) · [převod ONNX](https://github.com/Choise-ieee/HVI-CIDNet-cpp-onnx) | Generalization, alpha_s, alpha_i i gamma mají hodnotu 1 | 192 × 192 |
+| [Retinexformer](https://github.com/caiyuanhao1998/Retinexformer) · [váhy autora](https://huggingface.co/CaiYuanhao/Retinexformer) | LOL_v1.pth | 128 × 128 |
+
+Výběr souboru je místní. Stažení kontaktuje příslušného hostitele. Ověř podmínky autorů a převodníků pro zamýšlené použití. Pro shodu souborů slouží [seznam URL a SHA-256](../assets/rt/profiles.js). Nezaměňuj původní Zero-DCE a Zero-DCE++, oba soubory se jmenují Epoch99.pth.
+
+Vlastní TFLite nadále přijímá jeden obrazový vstup a výstup do 1024 px na stranu. Pro PT, PTH a ONNX jsou podporovány výhradně uvedené soubory. Prohlížeč kontroluje otisk i uvnitř výpočetního vlákna. U dvanácti checkpointů čte jen číselné rozsahy z ověřených pozic. Doplní je do předem připravené struktury ONNX, znovu ověří celý výsledný graf a až poté ho spustí. Neprovádí Python ani načítání pickle. Šablony mají všechny pozice parametrů vynulované. Váhy si uživatel obstarává samostatně. HVI používá přímo ověřený ONNX se čtyřmi vstupy. Astro ONNX a Real-ESRGAN si ponechávají samostatné předvolby.
+
+## Volba režimu
+
+- Pro pohyb na telefonu zkus nejprve SCI, MobileIE a Multinex-Nano. Porovnej stáří výsledku a rychlost na téže scéně. WebNN může delegovat část výpočtu na CPU. Neověřená akcelerace nevyhrává měření.
+- Retinexformer, HVI a větší Multinex nejprve vyzkoušej na fotografii. Dlaždice zachovají velikost snímku. U sítí s globálními statistikami může vzniknout odlišný jas sousedních oblastí.
+- U videa lze před výpočtem zapnout časové odšumování, stabilizaci s ořezem nebo obojí. Používají čas média a stejný pohybový filtr jako kamera. Při ztrátě sledování se historie nepřimíchá.
+- RAW a DNG mají volitelné měkké omezení jasů v lineárních datech před převodem na 8bitové RGB. Platí také pro dávky. HDR zachovává vlastní převod.
+- U předem zarovnaných 2D FITS můžeš od tří expozic do 4 Mpx vynechat nejnižší a nejvyšší hodnotu každého pixelu. S méně než třemi platnými vzorky se používá běžný průměr. Náhled při načítání ukazuje průběžný průměr. Výsledný FITS obsahuje ořezaný průměr a značku COMBINE. Původní režim do 8 Mpx zůstává výchozí. Krátké jevy se mohou ztratit, proto uchovej originály.
+
+## Další rodiny bez podpory vah v tomto vydání
+
+RetinexNet potřebuje převod obou fází. FastLLVE vyžaduje interpolaci naučené tabulky. Learning to See in the Dark a 2-Shots in the Dark potřebují vstup a kalibraci pro konkrétní senzor, BRVE navíc posloupnost RAW. Pro GLOW-FM by byl nutný samostatný generativní režim s označením rekonstruovaných detailů. Obrazová detekce není součástí tohoto katalogu.
+
+## Reprodukce pro vývojáře
+
+Běžné sestavení přes scripts/build.py pracuje bez vah a bez PyTorche. Pro nezávislé ověření lze do složky mimo Git připravit soubory s názvy a otisky dle slovníku files v [generátoru](../scripts/adapters.py). Zdrojové soubory stáhni ze stejných revizí jako příslušné váhy. Všechny vstupy se ověřují SHA-256.
+
+- Multinex používá soubory basicsr/models/archs/Multinex_arch.py a MultinexNano_arch.py s lomítky nahrazenými podtržítky. Konfigurace Options/Multinex_LOL-v1.yaml a Options/MultinexNano_LOLv1.yaml ulož bez cesty s příponou .yml.
+- Z MobileIE-6Ch ulož model/lle_6channel.py jako model_lle_6channel.py a model/utils_IWO.py jako utils.py.
+- SCI používá CVPR/model.py jako CVPR_model.py. Zero-DCE++ používá Zero-DCE++/model.py jako Zero-DCE++_model.py.
+- Retinexformer používá [RetinexFormer_arch.py](https://github.com/caiyuanhao1998/Retinexformer/blob/3b985f9be3e5c0204fd83f559e4aea7b643237c1/basicsr/models/archs/RetinexFormer_arch.py) jako ret.py.
+
+Použité prostředí zahrnuje Python 3.12, torch 2.16.0 CPU, onnx 1.24.0, onnxruntime 1.32.0, NumPy, einops, Pillow a PyYAML. Spusť v izolovaném prostředí po kontrole zdrojů.
+
+```sh
+python scripts/adapters.py /path/to/inputs
+cmp /path/to/inputs/recipes.js assets/rt/recipes.js
+node tests/families.mjs /path/to/inputs/*.pt /path/to/inputs/*.pth
+```
+
+Generátor ověřuje každou rekonstrukci proti plnému binárnímu grafu a porovnává CPU výstup s PyTorchem na černém, tmavém a náhodném vstupu s absolutní tolerancí 1/255. Změna verze exportéru může změnit serializaci. Pro vydání znovu ověř všechny profily i na skutečném zařízení.

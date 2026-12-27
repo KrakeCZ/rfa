@@ -46,10 +46,11 @@ function thumbnail(mean,count,w,h){
   }
   return {pixels,width,height}
 }
-export async function combine(files,progress,preview=false) {
+export async function combine(files,progress,preview=false,trim=false) {
   let nextPreview=0
   if(!files.length||files.length>64)throw Error('Vyber 1 až 64 souborů FITS.')
-  let w,h,mean,count
+  if(trim&&files.length<3)throw Error('Pro vynechání krajních hodnot vyber nejméně tři expozice.')
+  let w,h,mean,count,min,max
   for(let j=0;j<files.length;j++){
     if(files[j].size>72*1024*1024)throw Error('Jeden soubor FITS smí mít nejvýše 72 MiB.')
     const img=readFits(await files[j].arrayBuffer())
@@ -57,11 +58,18 @@ export async function combine(files,progress,preview=false) {
       w=img.w;h=img.h
       mean=new Float64Array(w*h)
       count=new Uint8Array(w*h)
+      if(trim){
+        if(w*h>4000000)throw Error('Ořezaný průměr je do 4 Mpx. Pro větší obraz vypni vynechání krajních hodnot.')
+        min=new Float64Array(w*h).fill(Infinity)
+        max=new Float64Array(w*h).fill(-Infinity)
+      }
     }
     if(img.w!==w||img.h!==h)throw Error('Expozice mají různé rozměry.')
     for(let i=0;i<mean.length;i++){
       const v=img.at(i)
-      if(Number.isFinite(v))mean[i]+=(v-mean[i])/++count[i]
+      if(!Number.isFinite(v))continue
+      if(trim){min[i]=Math.min(min[i],v);max[i]=Math.max(max[i],v)}
+      mean[i]+=(v-mean[i])/++count[i]
     }
     let draft
     if(preview&&(j===files.length-1||performance.now()>=nextPreview)){
@@ -75,7 +83,10 @@ export async function combine(files,progress,preview=false) {
   const step=Math.max(1,Math.floor(w*h/150000))
   for(let i=0;i<mean.length;i++){
     if(!count[i])mean[i]=NaN
-    else if(valid++%step===0)samples.push(mean[i])
+    else {
+      if(trim&&count[i]>=3)mean[i]+=((mean[i]-min[i])+(mean[i]-max[i]))/(count[i]-2)
+      if(valid++%step===0)samples.push(mean[i])
+    }
   }
   if(!valid)throw Error('V datech nejsou platné pixely.')
   samples.sort((a,b)=>a-b)
@@ -89,17 +100,18 @@ export async function combine(files,progress,preview=false) {
   }
   // New minimal FITS file. Do not copy stale calibration, pointing or personal metadata.
   const cards={SIMPLE:'T',BITPIX:-64,NAXIS:2,NAXIS1:w,NAXIS2:h,NCOMBINE:files.length}
+  if(trim)cards.COMBINE="'TRIMMEAN'"
   const header=Object.entries(cards).map(([k,v])=>(k.padEnd(8)+'= '+String(v).padStart(20)).padEnd(80)).join('')+'END'
   const fits=new ArrayBuffer(2880+Math.ceil(mean.byteLength/2880)*2880)
   new Uint8Array(fits).set(new TextEncoder().encode(header.padEnd(2880)))
   const data=new DataView(fits,2880)
   for(let i=0;i<mean.length;i++)data.setFloat64(i*8,mean[i])
-  return {rgba,w,h,fits}
+  return {rgba,w,h,fits,trim}
 }
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope)self.onmessage=async({data})=>{
   try {
     const result=await combine(data.files,(done,total,draft)=>
-      postMessage({done,total,draft},draft?[draft.pixels.buffer]:[]),data.preview)
+      postMessage({done,total,draft},draft?[draft.pixels.buffer]:[]),data.preview,data.trim)
     postMessage(result,[result.rgba.buffer,result.fits])
   }catch(e){postMessage({error:e.message})}
 }

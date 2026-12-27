@@ -1,8 +1,10 @@
+import {catalog} from './live/catalog.js?v=1'
+catalog(document.querySelector('#families'))
 import './lab/offline.js?v=2'
-import {backendLabel,fallbackReason,matches} from './lab/session.js?v=7'
+import {backendLabel,fallbackReason,matches} from './lab/session.js?v=families1'
 import {setupTuning,tuning,tone} from './live/controls.js?v=lab6'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
-import {readCustom} from './live/custom.js?v=studio1'
+import {readCustom} from './live/custom.js?v=families1'
 import {modelBackends} from './live/preferences.js?v=1'
 import {resolution} from './live/resolution.js?v=2'
 import {readWeights,MIR} from './live/models.js?v=mir2'
@@ -15,6 +17,9 @@ const source=$('#before'),result=$('#after'),divider=$('#split'),statusLine=$('#
 const context=canvas=>canvas.getContext('2d',{willReadFrequently:true})
 const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h})
 const modes={zero:'Zero-DCE',mir:'MIRNet',fast:'Fast Retinex',custom:'TFLite',astro:'Astro ONNX'}
+function modeTitle(){
+  return mode==='custom'?spec?.profile?.name||'TFLite':modes[mode]
+}
 const buttons={zero:'zero',mir:'mirnet',fast:'fast',custom:'custom',astro:'astro'}
 const files={},astroHashes=new WeakMap()
 let demo=true,mirReady=false,pending=null,mode='zero',seq=0,notice,timer,spec,output,token=0
@@ -29,7 +34,7 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=13'
+import {tools} from './lab/tools.js?v=families1'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -39,7 +44,7 @@ const lab=tools({
     const edge=mode==='mir'?Number($('#quality').value):mode==='astro'?256:512
     const size=mode==='custom'&&spec?spec.input:{w:edge,h:edge}
     return {kind:mode,file:files[mode],hash:mode==="custom"?spec?.hash:astroHashes.get(files[mode]),w:size.w,h:size.h,edge,scale:1,
-      tuning:settings,title:modes[mode]}
+      tuning:settings,title:modeTitle()}
   },
   use(img,sample){seq++;photoState.textContent='';drawInput(img,sample,true)},
   onPhoto(img,text){
@@ -47,7 +52,7 @@ const lab=tools({
     const c=context(result)
     c.imageSmoothingQuality='high'
     c.drawImage(img,0,0,result.width,result.height)
-    $('#right').textContent=modes[mode]
+    $('#right').textContent=modeTitle()
     statusLine.textContent=text
     $('#saveFull').hidden=false
     $('#pin').disabled=false
@@ -91,8 +96,8 @@ $('#pin').onclick=()=>{
   reference.height=result.height
   context(reference).drawImage(result,0,0)
   reference.hidden=$('#unpin').hidden=false
-  $('.tag.left').textContent='A · '+modes[mode]
-  $('#pinInfo').textContent='Vlevo je uložený náhled '+modes[mode]+' · '+result.width+' × '+result.height+' px. Vpravo vyzkoušej další úpravu stejného vstupu.'
+  $('.tag.left').textContent='A · '+modeTitle()
+  $('#pinInfo').textContent='Vlevo je uložený náhled '+modeTitle()+' · '+result.width+' × '+result.height+' px. Vpravo vyzkoušej další úpravu stejného vstupu.'
   split()
 }
 function split() {
@@ -145,7 +150,7 @@ function clear() {
   $('#savePhoto').hidden=true
   blend()
 }
-function finish(img,text,label=modes[mode]) {
+function finish(img,text,label=modeTitle()) {
   output=img
   $('#pin').disabled=false
   stop()
@@ -191,20 +196,20 @@ function show(next,sample=false) {
   for(const [key,id] of Object.entries(buttons))$('#'+id).setAttribute('aria-pressed',mode===key)
   const lite=mode==='mir'||mode==='custom'
   $('#manualBox').hidden=!lite
-  $('#customRanges').hidden=$('#customHint').hidden=mode!=='custom'
+  $('#families').hidden=$('#customRanges').hidden=$('#customHint').hidden=mode!=='custom'
   $('#mirSize').hidden=$('#mirHint').hidden=mode!=='mir'
   $('#astroHint').hidden=mode!=='astro'
   $('#useMir').hidden=mode!=='custom'||spec?.hash!==MIR
   $('#modelShape').textContent=mode==='mir'?'':mode==='custom'?
-    (spec?'Pevný vstup TFLite · '+spec.input.w+' × '+spec.input.h+' px':'Rozměry vstupu zjistíme po načtení TFLite.'):
+    (spec?(spec.profile?.name||'TFLite')+' · '+spec.input.w+' × '+spec.input.h+' px':'Rozměry vstupu zjistíme po načtení souboru.'):
     mode==='astro'?'Pevný vstup Astro ONNX · 256 × 256 px':
     mode==='zero'?'Zero-DCE · vstup 512 × 512 px':'Fast Retinex · bez pevného vstupu modelu'
   $('#zeroInfo').hidden=mode!=='zero'||!!files.zero
   $('#modelFile').hidden=!files[mode]
   $('#chosen').textContent=files[mode]?.name||''
   if(mode==='custom'&&spec)$('#chosen').textContent+=' · '+spec.input.w+' × '+spec.input.h+' · '+spec.input.dtype+' · '+spec.input.layout
-  $('#pickName').textContent=files[mode]?'Změnit model':mode==='custom'?'Vybrat .tflite':mode==='astro'?'Vybrat .onnx':mode==='mir'?'Vybrat MIRNet':'Vybrat model'
-  $('#localModel').accept=({zero:'.pth,.tflite',mir:'.zip,.tflite',custom:'.tflite',astro:'.onnx'})[mode]+',application/octet-stream'
+  $('#pickName').textContent=files[mode]?'Změnit model':mode==='astro'?'Vybrat .onnx':mode==='mir'?'Vybrat MIRNet':'Vybrat model'
+  $('#localModel').accept=({zero:'.pth,.tflite',mir:'.zip,.tflite',custom:'.tflite,.pt,.pth,.onnx',astro:'.onnx'})[mode]+',application/octet-stream'
   const load=mode==='zero'&&!files.zero
   $('#run').textContent=load?'Načíst model a vytvořit náhled':'Vytvořit náhled'
   $('#whole').textContent=load?'Načíst model a zpracovat fotku':'Zpracovat fotku'
@@ -334,11 +339,11 @@ function run(retryFrom=null,reason) {
   }
   statusLine.textContent=retryFrom?'Akcelerace selhala. Zkouším CPU…':'Načítám a ověřuji model…'
   timer=setTimeout(()=>fail('Výpočet trvá příliš dlouho. Zkus menší model nebo rozlišení.',true),gpu?90000:180000)
-  let backend='',title=modes[mode]
+  let backend='',title=modeTitle()
   const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+
     backendLabel(retryFrom||accelerator,backend,reason)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=lab7':'./assets/rt/camera-worker.js?v=lab9')
+    pending=new Worker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=lab7':'./assets/rt/camera-worker.js?v=families1')
     pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return
@@ -429,7 +434,7 @@ async function openModel(file){
   } catch(err) {
     if(ticket!==token)return
     show(mode)
-    statusLine.textContent=err.message+(mode==='zero'?' Jiné převody otevři přes Vlastní TFLite.':'')
+    statusLine.textContent=err.message+(mode==='zero'?' Jiné převody otevři přes Vlastní model.':'')
   }
 }
 $('#forget').onclick=()=>{

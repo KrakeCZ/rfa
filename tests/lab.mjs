@@ -78,3 +78,11 @@ for(const target of [0,NaN,Infinity,-2,'bad',64.01,12]){
 assert.throws(()=>layout(4000,3000,{...sr,target:'fit'},true))
 assert.throws(()=>layout(8000,8000,{...sr,target:'fit'}))
 console.log('Fractional MP, side and scale limits and incompatible BigTIFF passed')
+
+// An isolated spike must not affect the middle observation. A missing pixel
+// with fewer than three valid samples retains its ordinary finite mean.
+const trimmed=await combine([a,b,exposure(3000,9)],()=>{},true,true)
+const trimmedImage=readFits(trimmed.fits)
+assert.equal(trimmedImage.at(0),26)
+assert.equal(trimmedImage.at(1),26)
+await assert.rejects(combine([a,b],()=>{},false,true),/nejméně tři/)
