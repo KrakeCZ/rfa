@@ -56,6 +56,12 @@ async function decode(file,opt,role){
   if(kind==='jpeg'&&!opt.jpeg)throw Error('JPEG vyžaduje souhlas s 8bitovou ztrátovou kompresí.')
   const cap=fits?72:kind==='tiff'?320:256
   if(!file.size||file.size>cap*1048576)throw Error(role+' · Limit '+cap+' MiB.')
+  if(!fits){
+    const header=new Uint8Array(await file.slice(0,8).arrayBuffer())
+    const jpeg=header[0]===255&&header[1]===216&&header[2]===255
+    const png=header.join()==='137,80,78,71,13,10,26,10'
+    if((kind==='jpeg')!==jpeg||(kind==='png')!==png)throw Error(role+' · Přípona neodpovídá obsahu JPEG nebo PNG.')
+  }
   if(fits)return {...readFits(await file.arrayBuffer()),format:'fits'}
   if(opt.hdr||opt.dark||opt.bias||opt.flat)throw Error('Kalibrace a expoziční HDR vyžadují původní FITS. Fotografie nemají ověřené údaje o snímači a EXPTIME.')
   const img=await new Promise((resolve,reject)=>{
@@ -107,7 +113,8 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
     if(img.format==='fits'&&!(Number.isFinite(img.exposure)&&img.exposure>0))logs.push((j+1)+' · Chybí platný EXPTIME.')
     if(!mean) {
       w=img.w;h=img.h
-      reference=img
+      reference={w,h,width:img.width,height:img.height,bin:img.bin,format:img.format,
+        sensor:img.sensor,bayer:img.bayer,bitpix:img.bitpix,exposure:img.exposure}
       if(opt.sigma&&w*h*files.length>16000000)throw Error('Sigma-clipping podporuje součet do 16 Mpx.')
       bias=await calibration(opt.bias,'Bias')
       dark=await calibration(opt.dark,'Dark')

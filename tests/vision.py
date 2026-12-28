@@ -197,7 +197,7 @@ def vision(browser, url, video=False):
             '-show_entries','stream=width,height','-of','csv=p=0',output])
         assert dims.strip()==b'128,96', dims
         # Exercise the actual tiled codec path separately from trained-model speed.
-        for mode,seconds,source,expected in [('fill2160',1,'128x72','3840,2160'),('native',310,'128x72','128,72')]:
+        for mode,seconds,source,expected in [('fill2160',3,'128x72','3840,2160'),('native',310,'128x72','128,72')]:
             path=Path(d)/(mode+'.webm')
             subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size='+source+':rate=1',
                 '-f','lavfi','-i','sine=frequency=440','-t',str(seconds),'-c:v','libvpx','-c:a','libopus',str(path)],check=True)

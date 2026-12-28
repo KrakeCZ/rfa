@@ -165,7 +165,8 @@ if __name__ == '__main__':
             check(browser, f'http://127.0.0.1:{server.server_port}/')
             models(browser, f'http://127.0.0.1:{server.server_port}/')
             if os.getenv('GITHUB_EVENT_NAME')=='pull_request' or os.getenv('TEST_TRAINED_VIDEO')=='1':
-                from trained_video import trained, precision_pair
+                from trained_video import trained, precision_pair, portrait_sr
                 trained(browser, f'http://127.0.0.1:{server.server_port}/')
                 precision_pair(browser, f'http://127.0.0.1:{server.server_port}/')
+                portrait_sr(browser, f'http://127.0.0.1:{server.server_port}/')
             browser.close()

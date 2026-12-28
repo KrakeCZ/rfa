@@ -200,7 +200,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       (best?'Podle měření · '+labels[preview.accelerator]:'Bez měření · CPU'):labels[preview.accelerator]
     el('method').textContent=full?estimate(config):'PNG · rychlý náhled do 512 px'
     const video=videoBounds(config)
-    el('videoBackend').textContent=size==='sr'?'Vyber ONNX v Real-ESRGAN. Vstup do 960 × 540 px, nejvýše 60 sekund.':
+    el('videoBackend').textContent=size==='sr'?(srFile?'Real-ESRGAN ×4 · '+srFile.name:'Vyber ONNX v Real-ESRGAN.')+' · Vstup do 960 × 540 px nebo na výšku, nejvýše 60 sekund.':
       config.title+' · '+target+(Number(size)<=512?' · nejvýše ':' · dlaždice ')+video.w+' × '+video.h+' px.'
     const sr=settings(true)
     const requested=[preview,config,sr].map(c=>c.accelerator)

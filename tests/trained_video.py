@@ -159,3 +159,42 @@ def precision_pair(browser,url):
         print('FP16 vs FP32 Zero-DCE LiteRT WASM',result,flush=True)
     finally:
         p.close()
+
+
+def portrait_sr(browser,url):
+    from tempfile import TemporaryDirectory
+    from pathlib import Path
+    from playwright.sync_api import expect
+    import subprocess
+    link='https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/488e5dda07333179f229a6205d92135eea4c25e9/realesr-general-x4v3.onnx?download=true'
+    try:
+        with urlopen(link,timeout=30) as f:
+            model=f.read(6000000)
+    except (URLError,TimeoutError) as e:
+        print('SR download unavailable',str(e),flush=True)
+        return
+    assert hashlib.sha256(model).hexdigest()=='09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4'
+    p=browser.new_page()
+    try:
+        p.goto(url)
+        p.wait_for_selector('#before[data-ready]')
+        p.click('#fast')
+        p.set_input_files('#srFile',dict(name='x4v3.onnx',mimeType='application/octet-stream',buffer=model))
+        p.click('#movie summary')
+        p.select_option('#videoSize','sr')
+        with TemporaryDirectory() as d:
+            for src,duration,dst in [('72x128',11,'288,512'),('288x512',1,'1152,2048')]:
+                clip=Path(d)/(src+'.webm')
+                subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size='+src+':rate=1',
+                    '-f','lavfi','-i','sine=frequency=440','-t',str(duration),'-c:v','libvpx','-c:a','libopus',str(clip)],check=True)
+                p.set_input_files('#clip',str(clip))
+                p.click('#convert')
+                expect(p.locator('#labStatus')).to_contain_text('se zvukem',timeout=160000)
+                with p.expect_download() as save:
+                    p.click('#labDownload')
+                result=subprocess.check_output(['ffprobe','-v','error','-count_frames','-select_streams','v:0',
+                    '-show_entries','stream=width,height,nb_read_frames','-of','csv=p=0',str(save.value.path())])
+                print('Portrait SR',src,result,p.inner_text('#labStatus'),flush=True)
+                assert result.decode().strip()==dst+','+str(duration)
+    finally:
+        p.close()
