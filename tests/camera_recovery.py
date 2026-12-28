@@ -71,10 +71,10 @@ def recovery(browser, url, video):
     p.evaluate('window.delayFrame=110')
     p.click('#nightTools summary')
     p.check('#adaptivePreview')
-    p.wait_for_function("document.querySelector('#processed').width < 640 && document.querySelector('#processed').width >= 240",timeout=12000)
+    expect(p.locator('#processed')).to_have_attribute('width', re.compile(r'^(480|360|320|240)$'), timeout=12000)
     p.uncheck('#adaptivePreview')
     p.evaluate('window.delayFrame=0')
-    p.wait_for_function("document.querySelector('#processed').width === 640")
+    expect(p.locator('#processed')).to_have_attribute('width','640')
     assert p.evaluate('attempts') == ['webgpu']
     print('Adaptive preview reduced and restored without restarting worker',flush=True)
     p.evaluate("window.delayInit=250;current.emit({type:'lost'})")
