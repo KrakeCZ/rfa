@@ -56,7 +56,7 @@ Výběr CPU, WebGPU nebo experimentálního WebNN je ve výchozím stavu společ
 
 ### Video
 
-V [sekci videa](https://krakecz.github.io/rfa/#movie) vyber místní klip do 5 minut a 256 MiB. Začni několika sekundami s Fast Retinexem. Výběr modelu, barev, kontrastu, síly a výpočtu je stejný jako u fotky. [Převod](../assets/lab/video.js) používá WebCodecs a [Mediabunny 1.66.8](https://github.com/Vanilagy/mediabunny/tree/v1.66.8) pod [MPL 2.0](https://krakecz.github.io/rfa/assets/media/LICENSE.txt). Modul se načte při prvním použití z Pages. Není potřeba kamera ani mikrofon.
+V [sekci videa](https://krakecz.github.io/rfa/#movie) vyber místní klip do 15 minut a 512 MiB. Začni několika sekundami s Fast Retinexem. Výběr modelu, barev, kontrastu, síly a výpočtu je stejný jako u fotky. [Převod](../assets/lab/video.js) používá WebCodecs a [Mediabunny 1.66.8](https://github.com/Vanilagy/mediabunny/tree/v1.66.8) pod [MPL 2.0](https://krakecz.github.io/rfa/assets/media/LICENSE.txt). Modul se načte při prvním použití z Pages. Není potřeba kamera ani mikrofon.
 
 Zpracovává se hlavní obrazová stopa po snímcích do vstupního rozměru modelu, nejvýš 512 px na stranu. V roletě **Delší strana videa** můžeš omezit výstup na 480, 360, 256 nebo 128 px. Menší zdroj se nezvětšuje. Rozměry se zaokrouhlí dolů na sudá čísla. Výstup MP4 nebo WebM se vybírá podle dostupných kodeků. Hlavní zvuk se podle možností kopíruje nebo znovu kóduje. Po exportu se ověří přítomnost stop a délka zvuku s tolerancí 250 ms. Další stopy a popisná metadata se nepřenášejí. Výstup vzniká v RAM, ponech kartu otevřenou. Při potížích zkus kratší klip nebo jiný prohlížeč.
 

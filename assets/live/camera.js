@@ -1,6 +1,6 @@
-import {pace,stability,previewBudget} from './sustained.js?v=long'
+import {pace,stability,previewBudget,tensorBudget} from './sustained.js?v=tensors'
 import {pipeline,describe} from './pipeline.js?v=percentiles'
-import {restoreInput,changeInput,showInput} from './input-size.js?v=size1'
+import {restoreInput,changeInput,showInput,sides} from './input-size.js?v=size1'
 import {computeWorker} from './nn-window.js?v=auto1'
 import {nnReasons,nnStatus} from './nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from '../lab/policy.js?v=auto1'
@@ -60,8 +60,8 @@ function measure(s) {
     mirTimings:s.mirTimings,
     p95Ms:round(p95),setupMs:round(s.setupMs),firstInferenceMs:round(s.firstMs),benchmark:s.benchmark,
     source:s.test?'pred.png':'camera',engine:s.backend,
-    model:s.model,inputShape:input?.shape,inputType:input?.dtype,
-    outputShape:output?.shape,outputType:output?.dtype,
+    model:s.model,inputShape:s.model.shape??input?.shape,inputType:input?.dtype,
+    outputShape:customSpec?.profile?.sizes&&mode==="custom"?s.model.shape:output?.shape,outputType:output?.dtype,
     settings:s.tuning,night:s.night,tracking:s.tracking,requestedBackend:s.requested,fallbackReason:s.reason,
     camera:dimensions?{...dimensions,facing:dimensions.facingMode}:null,
     preview:s.preview,frames:s.count,
@@ -611,7 +611,7 @@ $('#direct').onclick=()=>{
 function submit(s) {
   const vw=video.videoWidth,vh=video.videoHeight
   const selected=Number($('#previewSize').value)
-  const modelSide=mode==='mir'?s.edge:mode==='custom'?Math.max(customSpec.input.w,customSpec.input.h):0
+  const modelSide=mode==='mir'?s.edge:mode==='custom'?Math.max(s.tensorW,s.tensorH):0
   const ceiling=Math.min(Math.max(vw,vh),selected||Math.max(640,modelSide))
   const fps=Math.min(rate()||30,s.requestedCameraFps||30)
   const enabled=$('#adaptivePreview').checked
@@ -663,7 +663,7 @@ function sendFrame(s,videoFrame) {
   const {width,height}=buffer
   let input=buffer
   if(!videoFrame&&(mode==='mir'||mode==='custom')) {
-    const k=mode==='mir'?s.edge/Math.max(width,height):Math.min(customSpec.input.w/width,customSpec.input.h/height)
+    const k=mode==='mir'?s.edge/Math.max(width,height):Math.min(s.tensorW/width,s.tensorH/height)
     if(k!==1){
       sizeCanvas(small,Math.max(1,Math.round(width*k)),Math.max(1,Math.round(height*k)))
       const c=context(small)
@@ -683,7 +683,7 @@ function sendFrame(s,videoFrame) {
   if(mode==='custom')s.tuning.ranges=customOptions()
   s.model={kind:mode}
   if(mode==='zero')s.model.look=comparison()||'saved'
-  if(mode==='custom')Object.assign(s.model,s.tuning.ranges,{shape:customSpec.input.shape,profile:customSpec.profile?.name})
+  if(mode==='custom')Object.assign(s.model,s.tuning.ranges,{shape:s.edge===s.ceiling?customSpec.input.shape:[1,3,s.edge,s.edge],profile:customSpec.profile?.name})
   if(mode==='mir'||mode==='zero'){
     s.model.hash=mode==='mir'?MIR:files.zero.size===336156?LOCAL_FP32:ZERO
     s.model.edge=s.edge
@@ -807,7 +807,7 @@ function draw(s,data) {
     $('#rate').textContent=Number.isFinite(fps)&&s.phase==='on'?fps.toLocaleString('cs-CZ',{maximumFractionDigits:2}):'—'
     $('#duration').textContent=data.ms>1000?(data.ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:1})+' s':Math.max(1,Math.round(data.ms))+' ms'
     const k=s.model.edge/Math.max(w,h)
-    $('#size').textContent=mode==='custom'?customSpec.input.w+'×'+customSpec.input.h:mode==='mir'?s.model.edge+'×'+s.model.edge:mode==='zero'?Math.round(w*k)+'×'+Math.round(h*k):w+'×'+h
+    $('#size').textContent=mode==='custom'?s.tensorW+'×'+s.tensorH:mode==='mir'?s.model.edge+'×'+s.model.edge:mode==='zero'?Math.round(w*k)+'×'+Math.round(h*k):w+'×'+h
     s.lastStats=now
   }
   if(s.test) {
@@ -824,7 +824,17 @@ function draw(s,data) {
     } else displayState('frozen','Test kresby','Vpravo je výsledek tvého modelu. Kamera zůstala vypnutá.')
     return
   }
+  s.rollback=null
   const elapsed=performance.now()-s.prepareAt
+  if(s.adjust&&!night.active&&!trace.active){
+    const next=s.adjust(s.edge,data.ms,Math.min(rate()||30,s.requestedCameraFps||30),performance.now())
+    if(next){
+      s.rollback=s.edge
+      s.edge=next
+      $('#tensorStatus').textContent='Vstup '+next+' × '+next+' px · strop '+s.ceiling+' px'
+      return boot(s,s.activeBackend,s.reason)
+    }
+  }
   if($('#adaptiveRate').checked)s.pace.record(elapsed)
   if(!night.active&&!trace.active)s.budget?.record(elapsed)
   night.frame(s,dst,config[mode].name,data.tracking)
@@ -929,12 +939,21 @@ function selectBackend(s) {
   s.retries=0
   s.retryReason=undefined
   s.edge=mode==='custom'?customSpec.input.w:choices[mode]||128
+  const levels=mode==='mir'?mirSizes.map(([n])=>n):mode==='custom'?sides(customSpec.profile):[]
+  s.ceiling=s.edge
+  s.rollback=null
+  s.adjust=!s.test&&$('#adaptiveTensor').checked?tensorBudget(levels,s.edge):null
+  $('#tensorStatus').textContent=s.adjust?'Strop '+s.edge+' px':$('#adaptiveTensor').checked&&!s.test?'Bez změny tenzoru pro tento vstup.':''
   boot(s,s.requested)
 }
 // Replace only the compute worker. Keep the stream, camera constraints and
 // single capture loop alive. Never publish frames from a retired worker.
 function boot(s,accelerator,reason) {
   trace.stop(s.videoError||reason||'Změna výpočtu')
+  if(mode==='custom'){
+    s.tensorW=s.edge
+    s.tensorH=s.edge===s.ceiling?customSpec.input.h:s.edge
+  }
   s.budgetKey=null
   s.pace=pace()
   clearTimeout(s.timeout)
@@ -959,6 +978,12 @@ function boot(s,accelerator,reason) {
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
+      if(s.rollback){
+        s.edge=s.rollback
+        s.rollback=s.adjust=null
+        $('#tensorStatus').textContent='Obnoven původní funkční vstup '+s.edge+' px po chybě změny.'
+        return boot(s,accelerator,reason)
+      }
       if(accelerator==='wasm')return stop(text,true)
       if(s.path==='videoFrame'&&!s.videoError)return fallbackVideo(s)
       const why=lost?(accelerator==='webnn'?nnReasons.lost:'Prohlížeč oznámil ztrátu zařízení WebGPU.'):fallbackReason(text,!!s.backend)
@@ -988,6 +1013,7 @@ function boot(s,accelerator,reason) {
       if(data.type==='ready') {
         clearTimeout(s.timeout)
         s.setupMs=performance.now()-s.initStart
+        s.activeBackend=accelerator
         s.backend=data.backend
         s.support=data.support
         if(s.support)$('#workerSupport').textContent='Výpočetní vlákno · WebGPU '+(s.support.webgpu?'ano':'ne')+
@@ -995,7 +1021,7 @@ function boot(s,accelerator,reason) {
         if(!matches(accelerator,s.backend)){
           if(accelerator==='webnn'&&s.policy.gpu)return fail('Modul nepotvrdil akceleraci.')
           s.reason=transition(reason,accelerator,'Modul zvolil CPU.')
-          accelerator='wasm'
+          s.activeBackend=accelerator='wasm'
         }
         $('#backendStatus').textContent=backendLabel(s.requested,s.backend,s.reason)+
           (s.retries&&!s.reason?' · nový pokus po přerušení':'')
@@ -1039,6 +1065,9 @@ function change(next) {
 }
 for(const button of controls)button.onclick=()=>{if(mode!==button.dataset.mode)change(button.dataset.mode)}
 $('#previewSize').addEventListener('change',()=>{profile();showPreset()})
+$('#adaptiveTensor').onchange=()=>{
+  if(session&&!session.test&&['mir','custom'].includes(mode))selectBackend(session)
+}
 $('#customSize').onchange=()=>{
   if(mode!=='custom'||!customSpec)return
   presentSpec(changeInput('live',customSpec,Number($('#customSize').value)),true)

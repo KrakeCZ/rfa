@@ -125,3 +125,12 @@ assert.equal(videoSize(288,512,{size:'sr'},10.74).h,2048)
 await assert.rejects(stack([fits([3])],{dark:fits([1],2)}),/EXPTIME/)
 await assert.rejects(stack([Object.assign(new Blob(['bad']),{name:'bad.jpg'})],{photos:true}),/JPEG/)
 console.log('Photo bridge, orientation, dark exposure, JPEG gate and portrait video passed')
+
+import {tensorBudget} from '../assets/live/sustained.js'
+assert.equal(tensorBudget([],96),null)
+const govern=tensorBudget([64,96,128],96)
+for(let i=0;i<16;i++)assert.equal(govern(96,100,30,i),undefined)
+assert.equal(govern(96,100,30,16),64)
+for(let i=0;i<100;i++)assert.equal(govern(64,5,30,200),undefined)
+for(let i=0;i<94;i++)assert.equal(govern(64,5,30,21000+i),undefined)
+assert.equal(govern(64,5,30,21100),96)
