@@ -1,3 +1,5 @@
+import './studio.mjs'
+import './pipeline.mjs'
 import './families.mjs'
 import './night.mjs'
 import './lab.mjs'

@@ -336,3 +336,4 @@ footer.wrap{padding:8px 0 32px;flex-wrap:wrap;font-size:14px;gap:12px}
  #miniLive a{font-size:13px;font-weight:650}
  #night #nightMini{width:63%;max-height:min(20svh,148px)}
 }
+#stabilityGraph{width:100%;background:#102133;border-radius:8px}

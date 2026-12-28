@@ -160,7 +160,7 @@ export async function gpuEngine(weights,onLost) {
     }
     return {buffers,steps,input,output,read,size}
   }
-  return async(pixels,w,h,edge)=>{
+  const run=async(pixels,w,h,edge)=>{
     const scale=weights?edge/Math.max(w,h):1
     const nw=Math.round(w*scale),nh=Math.round(h*scale)
     if(failed||nw<1||nh<1||nw>640||nh>640||weights&&edge>512)throw Error('WebGPU není dostupné pro tento rozměr.')
@@ -190,4 +190,14 @@ export async function gpuEngine(weights,onLost) {
     if(failed)throw Error('Spojení s GPU bylo přerušeno.')
     return {pixels,w,h}
   }
+  if(!weights){
+    let renderer
+    run.video=async(...args)=>{
+      renderer??=await (await import('./video-gpu.js?v=1')).videoRenderer(device)
+      const image=await renderer(...args)
+      if(failed){image.close();throw Error('WebGPU')}
+      return image
+    }
+  }
+  return run
 }

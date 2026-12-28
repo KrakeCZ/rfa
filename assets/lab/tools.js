@@ -1,5 +1,6 @@
+import {ports,showPorts} from './ports.js?v=200'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
-import {cancelHardware} from './hardware.js?v=141'
+import {cancelHardware} from './hardware.js?v=200'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
 import {threadLimit,policy} from './policy.js?v=auto1'
 import {library} from '../live/library.js?v=1'
@@ -18,7 +19,7 @@ function clearDraft(){
 }
 function fits(files,signal,status) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=3',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=200',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -44,7 +45,10 @@ function fits(files,signal,status) {
       else if(data.done)status('Expozice '+data.done+' / '+data.total,data.done/data.total)
       else end(data)
     }
-    worker.postMessage({files,preview:el('quickFits').checked,trim:el('trimFits').checked})
+    worker.postMessage({files,preview:el('quickFits').checked,trim:el('trimFits').checked,opt:{
+      align:el('alignFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
+      hdr:el('hdrFits').checked,white:el('whiteFits').valueAsNumber,
+      dark:el('darkFits').files[0],bias:el('biasFits').files[0],flat:el('flatFits').files[0]}})
   })
 }
 
@@ -93,7 +97,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         tr.insertCell().textContent=(1000/row.ms).toFixed(1)
       }
     }
-    const data={version:'V1',date:new Date().toISOString(),model:c.kind,hash:c.hash,
+    const data={version:'V1',release:'2.0.0',date:new Date().toISOString(),model:c.kind,hash:c.hash,
       width:c.w,height:c.h,scale:c.kind==='sr'?4:c.scale,tuning:c.frameTuning,hardwarePolicy:c.policy,device,...record}
     if(benchUrl)URL.revokeObjectURL(benchUrl)
     benchUrl=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
@@ -121,9 +125,10 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('upscale').onclick=()=>run('sr')
   el('srTone').addEventListener('adjust',()=>describe())
   el('labBackend').onchange=describe
+  el('videoLock').onchange=describe
   el('videoSize').onchange=el('srBackend').onchange=describe
   function videoBounds(c){
-    const limit=Number(el('videoSize').value)
+    const limit=Number(el('videoSize').value)||Infinity
     return {w:Math.min(c.w,limit),h:Math.min(c.h,limit)}
   }
   function settings(sr=false,exporting=false){
@@ -186,7 +191,11 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       (best?'Podle měření · '+labels[preview.accelerator]:'Bez měření · CPU'):labels[preview.accelerator]
     el('method').textContent=full?estimate(config):'PNG · rychlý náhled do 512 px'
     const video=videoBounds(config)
-    el('videoBackend').textContent=config.title+' · '+target+' · nejvýše '+video.w+' × '+video.h+' px.'
+    const size=el('videoSize').value
+    el('videoCustom').hidden=size!=='custom'
+    el('videoHeight').disabled=el('videoLock').checked
+    el('videoBackend').textContent=size==='sr'?'Vyber ONNX v Real-ESRGAN. Vstup do 960 × 540 px, nejvýše 10 sekund.':
+      config.title+' · '+target+(Number(size)<=512?' · nejvýše ':' · dlaždice ')+video.w+' × '+video.h+' px.'
     const sr=settings(true)
     const requested=[preview,config,sr].map(c=>c.accelerator)
     el('backendInfo').textContent=(preview.accelerator===config.accelerator&&config.accelerator===sr.accelerator&&
@@ -246,7 +255,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     controller=null
     busy(false)
   }
-  async function run(task){
+  async function run(task,retryFile){
     if(controller||!input)return
     if(!el('cancel').hidden)el('cancel').click()
     const compare=task==='threads'||task==='srThreads'
@@ -274,8 +283,24 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     let engine,stream
     try {
       const ev=Number(el('rawEV').value),roll=el('rawRoll').checked
+      if(task==='ports'){
+        showPorts()
+        const outputs=await ports(signal)
+        signal.throwIfAborted()
+        showPorts(outputs)
+        status('Hotovo · ONNX CPU · výstupy '+outputs.length,1)
+        return
+      }
+      if(task==='linear'){
+        const {develop}=await import('./batch.js?v=200')
+        const {tiff,w,h}=await develop(el('negative').files[0],0,signal,false,true)
+        signal.throwIfAborted()
+        deliver(tiff,'tiff',null,'RGB16')
+        status('Hotovo · lineární TIFF RGB16 · '+w+' × '+h,1)
+        return
+      }
       if(task==='develop'){
-        const {develop}=await import('./batch.js?v=2')
+        const {develop}=await import('./batch.js?v=200')
         const img=await develop(el('negative').files[0],ev,signal,roll)
         signal.throwIfAborted()
         original?.close?.()
@@ -289,6 +314,8 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
       if(task==='fits'){
         const files=[...el('fits').files]
+        el('astroLog').textContent=''
+        el('coverage').hidden=true
         const data=await fits(files,signal,status)
         signal.throwIfAborted()
         const img=canvas(data.w,data.h)
@@ -298,16 +325,29 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         sample=false
         step=0
         use(img,false)
-        deliver(new Blob([data.fits],{type:'application/fits'}),'fits',null,'FITS · '+files.length+' expozic')
-        status('Hotovo · '+(data.trim?'ořezaný průměr · ':'')+'počet expozic '+files.length+'. Náhled je nahoře připravený pro další model.')
+        el('astroLog').textContent=data.logs.join('\n')
+        const map=el('coverage'),stride=Math.ceil(Math.max(data.w,data.h)/320)
+        map.width=Math.ceil(data.w/stride);map.height=Math.ceil(data.h/stride)
+        const g=map.getContext('2d'),im=g.createImageData(map.width,map.height)
+        for(let y=0;y<map.height;y++)for(let x=0;x<map.width;x++){
+          const v=data.coverage[(data.h-1-y*stride)*data.w+x*stride]/data.used
+          im.data.set([0,240*v,200*v,255],4*(y*map.width+x))
+        }
+        g.putImageData(im,0,0)
+        map.hidden=false
+        deliver(new Blob([data.fits],{type:'application/fits'}),'fits',null,'FITS · '+data.used+' expozic')
+        status('Hotovo · '+(data.trim?'ořezaný průměr · ':'')+'počet expozic '+data.used+' / '+files.length+'. Náhled je nahoře připravený pro další model.')
         return
       }
-      const c=settings(task==='sr'||task==='srBench'||task==='srThreads',true)
+      const srVideo=task==='video'&&el('videoSize').value==='sr'
+      const c=settings(srVideo||task==='sr'||task==='srBench'||task==='srThreads',true)
+      if(srVideo){c.scale=4;c.target=undefined;c.title='Real-ESRGAN ×4'}
       if(c.kind==='sr'&&c.file?.size>20*1024*1024)throw Error('Vyber ONNX do 20 MiB.')
       if(!['zero','fast'].includes(c.kind)&&!c.file)throw Error('Nejdřív vyber soubor pro '+c.title+'.')
-      c.frameTuning={...c.tuning,contrast:task==='video'&&c.tuning.contrast}
+      const tiledVideo=task==='video'&&['native','1080','2160','custom','sr'].includes(el('videoSize').value)
+      c.frameTuning={...c.tuning,contrast:task==='video'&&!tiledVideo&&c.tuning.contrast}
       // A full photo uses one global contrast pass after blending tiles.
-      if((task==='photo'||task==='batch')&&c.tuning.contrast)delete c.frameTuning.tone
+      if((task==='photo'||task==='batch'||tiledVideo)&&c.tuning.contrast)delete c.frameTuning.tone
       if(measuring){
         if(compare){
           const limit=threadLimit()
@@ -343,19 +383,40 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
       engine=session({...c,transferFrames:true},signal,status)
       if(task==='batch'){
-        const files=queued.slice()
+        const files=retryFile?[retryFile]:queued.slice()
         if(!files.length||files.length>50)throw Error('Vyber 1 až 50 fotografií.')
-        const {batch}=await import('./batch.js?v=2')
-        const {blob,ok}=await batch(files,ev,c,engine,signal,status,el('batchList'),roll)
+        const {batch}=await import('./batch.js?v=200')
+        signal.throwIfAborted()
+        const pause=el('pauseBatch')
+        let gate,resume
+        const reset=()=>{
+          resume?.()
+          gate=resume=null
+          pause.textContent='Pozastavit'
+        }
+        reset()
+        pause.hidden=false
+        pause.onclick=()=>{
+          if(gate)return reset()
+          gate=new Promise(resolve=>{resume=resolve})
+          pause.textContent='Pokračovat'
+          status('Pozastavuji po dokončení aktuální dlaždice…')
+        }
+        const close=()=>{reset();pause.hidden=true;pause.onclick=null}
+        signal.addEventListener('abort',close,{once:true})
+        const {blob,ok}=await batch(files,ev,c,engine,signal,status,el('batchList'),roll,{
+          wait:()=>gate,retry:file=>run('batch',file)
+        }).finally(()=>{signal.removeEventListener('abort',close);if(!signal.aborted)close()})
         signal.throwIfAborted()
         deliver(blob,'zip',null,c.title+' · '+ok+' PNG')
         status('Hotovo · '+ok+' / '+files.length+' · '+c.title+' · '+engine.backend,1)
         return
       }
       if(task==='video'){
-        const {video}=await import('./video.js?v=4')
+        const {video}=await import('./video.js?v=200')
         signal.throwIfAborted()
-        Object.assign(c,videoBounds(c),{motion:el('videoMotion').value})
+        Object.assign(c,{bounds:videoBounds(c),size:el('videoSize').value,customWidth:el('videoWidth').valueAsNumber,
+          customHeight:el('videoHeight').valueAsNumber,lock:el('videoLock').checked,motion:el('videoMotion').value})
         const data=await video(el('clip').files[0],c,engine.process,signal,(n,p)=>
           status(c.title+' · snímek '+n+' · '+Math.floor(100*p)+' % · '+engine.backend,p))
         signal.throwIfAborted()
@@ -444,6 +505,9 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('discard').onclick=clear
   preference(el('quickFits'),'fits:preview')
   el('quickFits').onchange=()=>{if(!el('quickFits').checked)clearDraft()}
+  el('runPorts').onclick=()=>run('ports')
+  for(const id of ['portModel','portManifest','portFiles'])el(id).onchange=()=>showPorts()
+  el('linearRaw').onclick=()=>run('linear')
   el('halt').onclick=()=>{cancel();report('Zpracování zastaveno.')}
   let queued=[]
   const folder=el('folderInput'),queue=el('fileQueue'),list=el('queuedFiles')
@@ -466,6 +530,8 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     function update(){
       queued=files.filter((f,i)=>checks[i].box.checked)
       el('queueCount').textContent=el('batchName').textContent=files.length?'Vybráno '+queued.length+' z '+files.length+' · limit 50 fotografií':'Žádné podporované fotografie.'
+      const total=queued.reduce((n,f)=>n+f.size,0)
+      el('queueBudget').textContent=queued.length?'Vstupy '+(total/1048576).toFixed(1)+' MiB · postupně po jedné fotce. Dvě RGBA plochy při 12 Mpx potřebují asi 92 MiB plus model, dekodér a archiv. Před opakováním chyby ulož hotový ZIP.':''
       el('runBatch').disabled=!queued.length||queued.length>50
       el('batchList').replaceChildren()
       clear()

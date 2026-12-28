@@ -1,0 +1,54 @@
+import {strict as assert} from 'node:assert'
+import {align,stars,warp,clipped} from '../assets/lab/registration.js'
+import {videoSize} from '../assets/lab/video-size.js'
+import {validate,verifyTensor} from '../assets/rt/ports.js'
+import {linearTiff} from '../assets/lab/linear.js'
+import {pace} from '../assets/live/sustained.js'
+import {combine,readFits} from '../assets/lab/fits.js'
+
+const field=new Float32Array(64*64)
+for(const [x,y,a] of [[12,11,330],[38,16,230],[43,37,120],[16,49,80]])field[y*64+x]=a
+const moved=new Float32Array(field.length)
+moved.set(field.subarray(0,field.length-130),130)
+const ref=stars(field,64,64)
+const fit=align(ref,stars(moved,64,64))
+assert.ok(Math.abs(fit.dx-2)<.01&&Math.abs(fit.dy-2)<.01)
+assert.equal(warp(moved,64,64,fit)[11*64+12],330)
+const rotated=align(ref,ref.map(p=>({x:63-p.y,y:p.x})))
+assert.ok(Math.abs(rotated.s-1)<.001)
+assert.equal(align(ref,[]),null)
+const values=[3,4,5,6,1500]
+clipped(values)
+assert.deepEqual(values,[3,4,5,6])
+function fits(values,exposure=1,w=values.length){
+  const cards={SIMPLE:'T',BITPIX:-32,NAXIS:2,NAXIS1:w,NAXIS2:values.length/w,EXPTIME:exposure}
+  const header=Object.entries(cards).map(([k,v])=>(k.padEnd(8)+'= '+String(v).padStart(20)).padEnd(80)).join('')+'END'
+  const view=new DataView(new ArrayBuffer(4*values.length))
+  values.forEach((v,i)=>view.setFloat32(i*4,v))
+  return new Blob([header.padEnd(2880),view])
+}
+async function stack(files,opt){
+  return readFits((await combine(files,()=>{},false,false,opt)).fits)
+}
+assert.equal((await stack([fits([12,32])],{bias:fits([1,1]),dark:fits([2,2]),flat:fits([2,4])})).at(0),20)
+assert.equal((await stack([fits([2]),fits([6],3),fits([256])],{hdr:true,white:255})).at(0),2)
+assert.equal((await stack([3,4,5,6,1500].map(v=>fits([v])),{sigma:true})).at(0),4.5)
+assert.equal((await stack([fits(field,1,64),fits(moved,1,64)],{align:true})).at(11*64+12),330)
+const tiff=new DataView(await linearTiff(new Uint16Array([1,32768,65535]),1,1).arrayBuffer())
+assert.equal(tiff.getUint16(164,true),65535)
+assert.equal(videoSize(2160,3840,{size:'1080'},1).h,1920)
+assert.equal(videoSize(960,540,{size:'sr'},1).w,3840)
+assert.throws(()=>videoSize(960,540,{size:'sr'},11))
+assert.throws(()=>videoSize(7680,4320,{size:'native'},1))
+assert.equal(videoSize(480,360,{size:'custom',customWidth:1280,lock:true},1).h,960)
+const port={name:'a',file:'a.f32',shape:[2]}
+const profile={version:1,sha256:'f'.repeat(64),inputs:[port],outputs:[port]}
+assert.equal(validate(profile),profile)
+assert.throws(()=>validate({...profile,inputs:[port,port]}))
+assert.throws(()=>verifyTensor(port,new Float32Array([0,NaN]),[2]))
+const p=pace()
+for(let i=0;i<20;i++)p.record(100)
+assert.ok(p.interval>100)
+for(let i=0;i<30;i++)p.record(5)
+assert.ok(p.interval<40)
+console.log('Studio calibration, registration, HDR, rejection, TIFF, video geometry, ports and pacing passed')

@@ -2,7 +2,7 @@ import {restoreInput,changeInput,showInput} from './live/input-size.js?v=size1'
 import {computeWorker} from './live/nn-window.js?v=auto1'
 import {nnReasons} from './live/nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from './lab/policy.js?v=auto1'
-import {mountHardware,cancelHardware} from './lab/hardware.js?v=141'
+import {mountHardware,cancelHardware} from './lab/hardware.js?v=200'
 import {catalog} from './live/catalog.js?v=size1'
 catalog(document.querySelector('#families'))
 import './lab/offline.js?v=2'
@@ -39,7 +39,7 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=141'
+import {tools} from './lab/tools.js?v=200'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,

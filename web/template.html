@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b111b">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/">
-  <title>AiChat Vision Lab V1 · Noční režim, fotografie a video</title>
+  <title>Vision Studio 2.0 · Noční režim, fotografie a video</title>
   <meta name="description" content="Porovnej tmavý snímek před úpravou a po ní. Vyzkoušej Zero-DCE 512 přímo v telefonu a prozkoumej 19 zdrojových souborů z AiChatu.">
   <link rel="manifest" href="assets/vision.webmanifest">
   <link rel="icon" href="assets/mark.svg">
@@ -28,7 +28,7 @@
 </svg>
 <a class="skip" href="#ukazka">Přeskočit na ukázku</a>
 <header><div class="wrap bar">
-  <a class="wordmark" href="#nahoru"><img src="assets/mark.svg" width="35" height="35" alt=""> AiChat <span>/</span> <small>Android</small></a>
+  <a class="wordmark" href="#nahoru"><img src="assets/mark.svg" width="35" height="35" alt=""> Vision <span>/</span> <small>Studio 2.0</small></a>
   <nav aria-label="Sekce"><a href="#ukazka">Ukázka</a><a href="#android">Návod</a><a href="#kod">Kód</a><a href="#integrace">Integrace</a><a href="#prompty">Prompty</a></nav>
   <div class="tools"><a class="git" href="https://github.com/KrakeCZ/rfa"><svg><use href="#github"/></svg> GitHub <svg><use href="#arrow"/></svg></a>
    <button id="theme" type="button" aria-label="Přepnout vzhled" hidden>
@@ -39,8 +39,8 @@
 <main>
 <section class="wrap hero" id="ukazka">
  <div class="intro">
-  <p class="eyebrow"><i></i> Interaktivní ukázka</p>
-  <h1>Noční režim<br> <span>v AiChatu</span></h1>
+  <p class="eyebrow"><i></i> Lokální zpracování obrazu</p>
+  <h1>Vision<br> <span>Studio</span></h1>
   <p class="lead">Co se skrývá ve stínech? Vyber fotku a porovnej originál s úpravou. Posuvníkem si prohlédneš stejné místo před výpočtem i po něm.</p>
   <div class="buttons">
     <a class="btn dark" href="kamera/"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11q0 1-1 1H3q-1 0-1-1V8q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg> Živá kamera</a>
@@ -51,7 +51,7 @@
   <p class="privacy"><svg><use href="#shield"/></svg> Fotka zůstává ve tvém zařízení.</p>
   <p><a class="underline" href="#modely">Modely ke stažení</a> · <a class="underline" href="#custom">Vlastní model</a></p>
   <p><a class="underline" href="kamera/#series">Noční studio a skládání</a> · <a class="underline" href="#sky">Astro FITS</a></p>
-  <p><a class="underline" href="#labTools">Výkon · Real-ESRGAN · video · FITS</a></p>
+  <div class="studioLinks"><a href="#batch">Fronta fotek</a><a href="#movie">Video</a><a href="#develop">RAW / HDR</a><a href="#sky">Astro Studio</a><a href="#ports">Adaptéry</a><a href="#labTools">Výkon a export</a></div>
   <button id="reset" class="underline" hidden>Vrátit testovací obrázek</button>
  </div>
  <div class="lab" id="foto">
@@ -167,9 +167,17 @@
    <small id="zeroInfo">Bez uložené kopie se po spuštění stáhne <a href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth">Epoch99.pth · 320 kB</a> přímo z GitHubu autorů. <a href="https://github.com/Li-Chongyi/Zero-DCE#license">Autoři Zero-DCE uvádějí nekomerční akademické využití.</a> <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md">Jak to funguje</a><br><a class="hfLink" href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true" target="_blank" rel="noopener noreferrer">Stáhnout zerodce_512.tflite · 336 kB ↗</a> <br>Převod od <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert" target="_blank" rel="noopener noreferrer">mlboydaisuke na Hugging Face</a>. Ulož soubor a zvol <b>Vybrat model</b>.</small>
   </div>
   <section id="labTools" aria-label="Zpracování souborů">
-    <div class="labbar"><b>AiChat Vision Lab V1</b><span id="sourceSize"></span></div>
+    <div class="labbar"><b>Vision Studio 2.0</b><span id="sourceSize"></span></div>
     <div id="labActions">
      <!-- HARDWARE -->
+     <details id="ports"><summary>Adaptéry ONNX · více vstupů a výstupů <svg><use href="#plus"/></svg></summary>
+      <p>Expertní režim pro důvěryhodné lokální exporty. Výpočet na CPU přijímá až osm pojmenovaných tenzorů float32 v každém směru. Profil určuje jejich tvary a SHA-256 modelu. Shoda s vlastním profilem nepotvrzuje původ souboru.</p>
+      <label>Graf ONNX<input type="file" id="portModel" accept=".onnx"></label>
+      <label>Profil JSON<input type="file" id="portManifest" accept=".json"></label>
+      <label>Vstupní tenzory<input id="portFiles" type="file" multiple accept=".f32"></label>
+      <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/STUDIO.md">Formát profilu a příklad ↗</a>
+      <button id="runPorts">Spustit adaptér</button><div id="portResults"></div>
+     </details>
      <details id="performanceBox">
        <summary>Výkon a diagnostika <svg><use href="#plus"/></svg></summary>
        <p>Automatická volba používá měření pro daný model, jinak CPU. Pořadí záloh nastavíš v části Hardware a zálohy výpočtu. WebNN nezaručuje použití NPU.</p>
@@ -222,10 +230,13 @@
      </details>
      <details id="movie"><summary>Video se zvukem <svg><use href="#plus"/></svg></summary>
        <p><a href="#foto">Model a rozlišení</a> · <a href="#studio">Nastavení obrazu</a></p>
-       <label>Delší strana videa<select id="videoSize"><option value="512">Podle modelu · nejvýše 512 px</option><option value="480">480 px</option><option value="360">360 px</option><option value="256">256 px</option><option value="128">128 px</option></select></label>
+       <label>Výstup videa<select id="videoSize"><option value="512">Podle modelu · nejvýše 512 px</option><option value="480">480 px</option><option value="360">360 px</option><option value="256">256 px</option><option value="128">128 px</option><option value="native">Původní rozlišení do 4K</option><option value="1080">Do Full HD · 1920 × 1080</option><option value="2160">Do 4K · 3840 × 2160</option><option value="custom">Vlastní rozlišení</option><option value="sr">Real-ESRGAN ×4 · experiment</option></select></label>
+       <div id="videoCustom" hidden><label>Šířka <input type="number" id="videoWidth" min="2" max="3840" step="2" value="1920"></label>
+       <label class="check"><input type="checkbox" id="videoLock" checked> Zachovat poměr stran</label>
+       <label>Výška <input type="number" id="videoHeight" min="2" max="3840" step="2" value="1080"></label></div>
        <label>Zpracování pohybu<select id="videoMotion"><option value="off">Vypnuto</option><option value="noise">Časové odšumování</option><option value="steady">Stabilizace</option><option value="both">Stabilizace a odšumování</option></select></label>
        <small>Stabilizace mírně ořízne okraje. Při střihu nebo velkém pohybu se staré snímky nepřimíchají.</small>
-       <p><span id="videoBackend"></span> Menší zdroj se nezvětšuje. Zachová se hlavní zvuková stopa, podle kodeku se může převést. Limit 5 minut a 256 MiB. Začni krátkým klipem a nech stránku otevřenou.</p>
+       <p><span id="videoBackend"></span> Zvětšení umožňuje vlastní rozměr a Real-ESRGAN. Dlaždice mohou výrazně prodloužit výpočet. Ve 4K počítej asi se 127 MiB na čtyři obrazové plochy plus model, kodeky a výstup. Zachová se hlavní zvuková stopa, podle kodeku se může převést. Limit 5 minut a 256 MiB. Začni krátkým klipem a nech stránku otevřenou.</p>
        <div class="labbuttons"><label class="pick">Vybrat video<input id="clip" type="file" accept="video/*,.webm,.mov,.mp4"></label><button id="convert" disabled>Zpracovat video</button></div><small id="clipName"></small>
      </details>
      <details id="develop"><summary>RAW, DNG a HDR · experiment <svg><use href="#plus"/></svg></summary>
@@ -234,6 +245,8 @@
        <label class="check"><input type="checkbox" id="rawRoll"> Zjemnit přechod do světel u RAW a DNG</label>
        <small>Platí i pro dávku. Při kladné expozici omezí přepaly při převodu do 8 bitů. Už přepálená data snímače neobnoví.</small>
        <div class="labbuttons"><label class="pick">Vybrat RAW nebo HDR<input id="negative" type="file" accept=".raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef,.hdr"></label><button id="developOne" disabled>Vyvolat pro model</button></div>
+       <button id="linearRaw">Exportovat lineární TIFF RGB16</button>
+       <small>RAW a DNG po vyvolání a vyvážení bílé, před EV a tónováním. Náhled pro model je 8bitový. Jednokanálový model může odstranit barvu.</small>
        <small id="rawName"></small>
      </details>
      <details id="batch"><summary>Dávkové zpracování fotografií <svg><use href="#plus"/></svg></summary>
@@ -247,9 +260,9 @@
         <ol id="queuedFiles"></ol>
         <button type="button" id="closeQueue">Hotovo</button>
        </dialog>
-       <small id="batchName"></small><ol id="batchList"></ol>
+       <small id="batchName"></small><small id="queueBudget"></small><ol id="batchList"></ol>
      </details>
-     <details id="offline"><summary>Offline balíček · V1 <svg><use href="#plus"/></svg></summary>
+     <details id="offline"><summary>Offline balíček · 2.0 <svg><use href="#plus"/></svg></summary>
        <p>Pro uložení souboru do telefonu zvol ZIP. Pro spuštění bez sítě na tomto zařízení ulož web do prohlížeče. Modely, fotky a videa zůstávají mimo balíček.</p>
        <div class="labbuttons"><a class="btn" id="portable" download="AiChat-Vision-Lab-V1.zip">Stáhnout ZIP · asi 30 MB</a></div>
        <small>Na počítači rozbal ZIP a ve složce spusť <code>python spustit.py</code> (Python 3.9+). Otevři http://127.0.0.1:8080/. Pokud stažení nezačne, otevři stránku přímo v prohlížeči.</small>
@@ -258,16 +271,28 @@
        <p id="offlineState" role="status"></p>
        <small>Po uložení do prohlížeče vyzkoušej novou kartu bez připojení. Web můžeš přidat na plochu. Po vydání nové verze balíček aktualizuj.</small>
      </details>
-     <details id="sky"><summary>Astro · FITS a skládání <svg><use href="#plus"/></svg></summary>
-       <p>Vyber 1 až 64 již zarovnaných 2D expozic stejné velikosti do 8 Mpx. Pro další modely se použije 8bitový náhled se zvýrazněnými stíny. Průměr bez úprav lze uložit jako nový FITS bez původních metadat.</p>
+     <details id="sky"><summary>Astro Studio · FITS <svg><use href="#plus"/></svg></summary>
+       <p>Vyber 1 až 64 2D expozic stejné velikosti do 8 Mpx. Pro další modely se použije 8bitový náhled se zvýrazněnými stíny. Lineární výsledek lze uložit jako nový FITS bez původních metadat.</p>
+       <label class="check"><input type="checkbox" id="alignFits"> Zarovnat hvězdy · posun a rotace</label>
+       <label class="check"><input type="checkbox" id="rejectFits"> Vynechat rozmazané expozice</label>
+       <label class="check"><input type="checkbox" id="sigmaFits"> Sigma-clipping · 3 σ podle mediánu a MAD</label>
+       <small>Pro zarovnání zvol první ostrý snímek s alespoň třemi hvězdami. Sigma-clipping vyžaduje 5 snímků, celkem do 16 Mpx, bez ořezu.</small>
+       <label class="check"><input type="checkbox" id="hdrFits"> HDR · přepočítat na sekundu podle EXPTIME</label>
+       <label>Práh saturace v datech FITS<input type="number" id="whiteFits" value="65535" min="1"></label>
+       <p>Kalibrace je volitelná. Dark včetně biasu musí mít shodný čas. Flat se normalizuje po odečtu biasu. Pro různé časy připrav předem kalibrovaná data.</p>
+       <label>Bias<input id="biasFits" type="file" accept=".fits,.fit,.fts"></label>
+       <label>Dark<input id="darkFits" type="file" accept=".fits,.fit,.fts"></label>
+       <label>Flat<input id="flatFits" type="file" accept=".fits,.fit,.fts"></label>
        <label class="check"><input type="checkbox" id="trimFits"> Vynechat nejnižší a nejvyšší hodnotu každého pixelu</label>
        <small>Od tří expozic. Potlačí jednotlivé výkyvy, může odstranit i krátký skutečný jev. Rychlý náhled ukazuje průběžný průměr před vyřazením.</small>
        <label class="check"><input type="checkbox" id="quickFits" checked> Rychlý náhled při skládání · do 384 px</label>
        <div class="labbuttons"><label class="pick">Vybrat FITS<input type="file" multiple id="fits" accept=".fits,.fit,.fts,application/fits"></label><button id="stack" disabled>Načíst a zprůměrovat</button></div><small id="fitsName"></small>
+       <div id="astroLog"></div><canvas id="coverage" hidden aria-label="Mapa pokrytí"></canvas>
+       <small>Mapa pokrytí · světlejší místa mají více platných expozic. Zkontroluj shodu hvězd a případné stopy pohybu.</small>
      </details>
     </div>
     <figure id="fitsProgress" hidden><canvas id="fitsDraft" aria-label="Průměr načtených expozic"></canvas><figcaption id="fitsCount"></figcaption></figure>
-    <div id="labJob" hidden><progress id="labMeter" max="1" aria-label="Zpracování souboru"></progress><button id="halt">Zastavit</button></div>
+    <div id="labJob" hidden><progress id="labMeter" max="1" aria-label="Zpracování souboru"></progress><button id="pauseBatch" hidden>Pozastavit</button><button id="halt">Zastavit</button></div>
     <small id="wakeState"></small>
     <p id="labStatus" role="status"></p>
     <small id="fileInfo" hidden></small>
@@ -364,7 +389,7 @@
  </div>
 </section>
 </main>
-<footer><div class="wrap"><a class="wordmark" href="#nahoru"><img src="assets/mark.svg" width="30" height="30" alt="">AiChat <span>/</span> <small>Noční režim</small></a>
+<footer><div class="wrap"><a class="wordmark" href="#nahoru"><img src="assets/mark.svg" width="30" height="30" alt="">Vision <span>/</span> <small>Studio 2.0</small></a>
  <div><a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md">Ověření výpočtu</a><a href="https://github.com/KrakeCZ/rfa/blob/main/repo/LICENSE">Licence zdrojů</a><a href="https://github.com/KrakeCZ/rfa/actions">GitHub Actions ↗</a></div>
 <a href="#offline">Web <!-- UI --> · aktualizace offline</a>
 </div></footer>

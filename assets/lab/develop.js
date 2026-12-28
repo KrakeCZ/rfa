@@ -19,7 +19,7 @@ function render(w,h,ev,hdr,roll=false){
     rgba[i]=255
   }}
 }
-async function raw(bytes,ev,roll){
+async function raw(bytes,ev,roll,linear){
   const init=(await import('../raw/libraw.mjs')).default
   const m=await init()
   const lr=m._libraw_init(0),p=m._malloc(bytes.length),error=m._malloc(4)
@@ -43,6 +43,10 @@ async function raw(bytes,ev,roll){
   check(w,h)
   if(info.getUint16(8,true)!==3||info.getUint16(10,true)!==16||info.getUint32(12,true)!==6*w*h)fail()
   const rgb=new Uint16Array(m.HEAPU8.buffer,ptr+16,3*w*h)
+  if(linear){
+    const {linearTiff}=await import('./linear.js?v=200')
+    return {tiff:linearTiff(rgb,w,h),w,h}
+  }
   const {rgba,pixel}=render(w,h,ev,false,roll)
   for(let i=0,j=0;i<rgb.length;i+=3,j+=4)pixel(j,rgb[i]/65535,rgb[i+1]/65535,rgb[i+2]/65535)
   return {rgba,w,h}
@@ -83,10 +87,11 @@ function radiance(bytes,ev){
   }
   return {rgba,w,h}
 }
-self.onmessage=async({data:{file,ev,roll}})=>{
+self.onmessage=async({data:{file,ev,roll,linear}})=>{
   try{
     const bytes=new Uint8Array(await file.arrayBuffer())
-    const image=await (/\.hdr$/i.test(file.name)?radiance:raw)(bytes,ev,roll)
-    postMessage(image,[image.rgba.buffer])
+    if(linear&&/\.hdr$/i.test(file.name))throw Error('RGB16 TIFF vyžaduje RAW nebo DNG.')
+    const image=await (/\.hdr$/i.test(file.name)?radiance:raw)(bytes,ev,roll,linear)
+    postMessage(image,image.rgba?[image.rgba.buffer]:[])
   }catch(e){postMessage({error:e.message||'Chyba dekodéru RAW/HDR.'})}
 }

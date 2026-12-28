@@ -1,10 +1,10 @@
 import {canvas,ctx,tiled,checkSize} from './tiles.js?v=5'
 
-export function develop(file,ev,signal,roll=false){
+export function develop(file,ev,signal,roll=false,linear=false){
   signal.throwIfAborted()
   if(!file?.size||file.size>128*1024*1024)throw Error('Vyber neprázdný soubor do 128 MiB.')
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/develop.js?v=2',{type:'module'})
+    const worker=new Worker('./assets/lab/develop.js?v=200',{type:'module'})
     const stop=()=>finish(signal.reason)
     const timer=setTimeout(()=>finish(Error('Vypršel čas pro vyvolání snímku.')),90000)
     function finish(error,img){
@@ -16,15 +16,16 @@ export function develop(file,ev,signal,roll=false){
     }
     signal.addEventListener('abort',stop,{once:true})
     worker.onerror=()=>finish(Error('Dekodér nelze spustit. Aktualizuj offline balíček.'))
-    worker.onmessage=({data:{w,h,rgba,error}})=>{
+    worker.onmessage=({data:{w,h,rgba,error,tiff}})=>{
       if(error)return finish(Error(error))
+      if(tiff)return finish(null,{tiff,w,h})
       try{
         const img=canvas(w,h)
         ctx(img).putImageData(new ImageData(rgba,w,h),0,0)
         finish(null,img)
       }catch(e){finish(e)}
     }
-    worker.postMessage({file,ev,roll})
+    worker.postMessage({file,ev,roll,linear})
   })
 }
 
@@ -86,14 +87,17 @@ function zip(){
     }
   }
 }
-export async function batch(files,ev,c,engine,signal,status,list,roll=false){
+export async function batch(files,ev,c,engine,signal,status,list,roll=false,control){
   const archive=zip()
   let ok=0
   list.replaceChildren()
   for(const [i,file] of files.entries()){
     signal.throwIfAborted()
+    await control.wait()
+    signal.throwIfAborted()
     let img,out
     const row=document.createElement('li')
+    row.textContent=file.name+' · zpracovávám…'
     list.append(row)
     const prefix=(i+1)+' / '+files.length+' · '+file.name
     try{
@@ -103,7 +107,7 @@ export async function batch(files,ev,c,engine,signal,status,list,roll=false){
         await createImageBitmap(file):await develop(file,ev,signal,roll)
       signal.throwIfAborted()
       checkSize(img.width,img.height)
-      out=await tiled(img,c,engine.process,(a,b)=>status(prefix+' · '+a+' / '+b+' · '+engine.backend,(i+a/b)/files.length))
+      out=await tiled(img,c,async(...args)=>{await control.wait();signal.throwIfAborted();return engine.process(...args)},(a,b)=>status(prefix+' · '+a+' / '+b+' · '+engine.backend,(i+a/b)/files.length))
       signal.throwIfAborted()
       const png=await new Promise(resolve=>out.toBlob(resolve,'image/png'))
       if(!png)throw Error('Nelze vytvořit PNG.')
@@ -114,7 +118,11 @@ export async function batch(files,ev,c,engine,signal,status,list,roll=false){
       row.textContent=name+' · '+out.width+' × '+out.height+' · '+engine.backend
     }catch(e){
       signal.throwIfAborted()
-      row.textContent=file.name+' · přeskočeno · '+e.message
+      row.textContent=file.name+' · přeskočeno · '+e.message+' '
+      const retry=document.createElement('button')
+      retry.textContent='Opakovat tento soubor'
+      retry.onclick=()=>control.retry(file)
+      row.append(retry)
     }finally{
       if(img?.close)img.close()
       else if(img)img.width=0

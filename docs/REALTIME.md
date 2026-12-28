@@ -1,0 +1,41 @@
+# Vision Lab · samostatné zpracování živého obrazu
+
+Web má vlastní vývojový plán. Pro spuštění kamery, načtení lokálního modelu ani měření nevyžaduje instalaci AiChatu. Původní adresy, názvy exportů a uložené profily zatím zůstávají kvůli kompatibilitě.
+
+## První krok · měření
+
+V Nočním studiu otevři Živé úpravy. Před startem zvol 24, 30 nebo 60 snímků/s. Prohlížeč dostane měkký požadavek při výběru kamery. Poslední pokus o otevření libovolné kamery může proběhnout bez omezení. Pro test nastav limit zpracování na Podle výkonu. Po spuštění otevři Čas od snímku po plátno v části s výsledky měření.
+
+JSON uvádí requestedCameraFps, případně camera.frameRate hlášené ovladačem a samostatný objekt pipeline. Vždy porovnávej shodný model, vstup, rozlišení náhledu, backend, efekty a scénu. Zaznamenej si také verzi prohlížeče a zařízení. Nepřenášej výsledky Fast Retinex na MIRNet.
+
+| Pole | Co měříme |
+| --- | --- |
+| callbackFps | Změnu počtu oznámení zdroje mezi prvním a posledním použitým snímkem za sekundu, včetně přeskočených oznámení |
+| completedFps | Dokončené úpravy za sekundu podle časů odeslání kresby na plátno |
+| waitMs | Od oznámení dostupného snímku do přípravy. Při obsazeném vlákně se vybírá nejnovější dostupný obraz |
+| prepareMs | Výřez, změnu velikosti, čtení pixelů, histogram a přípravu zprávy |
+| workerMs | Čas hlášený výpočetním vláknem včetně souvisejících obrazových operací |
+| overheadMs | Čas od předání do návratu po odečtení workerMs. Zahrnuje plánování i další práci mimo časovač vlákna. Záporné rozdíly při zaokrouhlení hodin vynecháváme |
+| canvasMs | Zpracování odpovědi a odeslání kresby na obě plátna |
+| totalMs | Od oznámení vstupu do zadání kresby. Nezahrnuje expozici, dekódování před oznámením, fyzické zobrazení ani navazující skládání |
+
+Okno obsahuje nejvýše 60 dokončených úprav. Po výpadku, změně parametrů zpracování nebo výměně výpočetního vlákna se plní znovu. Jediný vzorek nestačí na FPS. Medián a P95 vycházejí z jednotlivých časů, součet mediánů se může lišit od mediánu celku. Při zastavení zdroje ber v úvahu také previewState a sourceGaps. Starší browserFrameMs končí při přijetí odpovědi. Měření na kresbě dál používá vlastní protokol.
+
+## Další kroky a podmínky přijetí
+
+1. Zachovat JavaScript pro řízení a přenositelné rozhraní mezi zdrojem, adaptérem modelu a zobrazením. Udržet nejvýše jeden rozpracovaný výpočet a uvolnit prostředky při změně kamery, skrytí stránky a ztrátě zařízení.
+2. Jako první experiment porovnat Fast Retinex na současné cestě a na cestě přes VideoFrame, WebGPU a WGSL. Použít jeden GPUDevice, omezit čtení na CPU a měřit i čekání na dokončení GPU. Zkontrolovat rozsah barev, orientaci, zrcadlení, výřez, sílu úpravy a oprávnění. Při nepodporované kombinaci automaticky použít dosavadní cestu.
+3. Pro LiteRT a ONNX samostatně ověřit, zda lze sdílet vstupní a výstupní GPU buffery. U každého modelu porovnat s referenčním výstupem na stejných snímcích. Ověřit i obnovu po chybě a běh offline. WebNN hodnotit podle výsledku konkrétního grafu.
+4. Výchozí volbu změnit až po opakovaných měřeních na fyzických zařízeních. Pro 30 úprav/s sledovat odstup dokončených úprav kolem 33,3 ms, P95 latence, podíl přeskočených vstupů a stáří zobrazeného výsledku. Zvlášť uvádět obnovování náhledu a nové výstupy modelu. Dlouhodobou stabilitu prověřit v závěrečné fázi.
+
+Původní plán pro export, video, astro a adaptéry pokračuje v [plánu V1](PLAN-V1.md).
+
+## Druhý krok · experiment Fast Retinex
+
+V živé kameře vyber Fast Retinex a ručně WebGPU. Ponech RGB, sílu 100 %, neutrální tón, vypnutý automatický kontrast a vypnuté časové úpravy i digitální zisk. Přepínač VideoFrame přes WebGPU je ve výchozím stavu vypnutý. Během snímání lze přepínat obě cesty. Vyčkej na změnu stavu a dostatek vzorků. Ulož JSON pro každou cestu zvlášť. Zkontroluj engine i framePath (rgba nebo videoFrame). Pro srovnání na telefonu zopakuj měření v opačném pořadí při stejném rozlišení, scéně a osvětlení.
+
+Pracovní vlákno importuje VideoFrame jako externí texturu. Fragmentový shader kreslí originál i výsledek vedle sebe z jednoho zdroje, se společným výřezem a zrcadlením. Po dokončení práce GPU přenese ImageBitmap do stránky. Čas vlákna zahrnuje i čekání na frontu GPU. Plátno zahrnuje rozdělení obrazu a občasné měření jasu. Pro histogram a odhad tmavých míst se čte zmenšenina s osminovými stranami nejvýše pětkrát za sekundu. Hodnoty se mohou lišit od běžného vzorkování. Skládání snímků dál čte upravené plátno. Prohlížeč může při přenosu interně kopírovat data.
+
+Při změně barev nebo úprav se automaticky obnoví cesta RGBA. Při chybě přenosu se experiment odstaví pro danou relaci a znovu se spustí běžné WebGPU bez nového otevření kamery. Další chyby řeší stávající záloha. Vypnutím přepínače se experiment přestane používat.
+
+Po sestavení spusť volitelný test python tests/video_gpu.py v izolovaném testovacím prostředí Chromium se SwiftShaderem. Kontroluje výřez, zrcadlení, matici na pohyblivém vzoru, změnu efektů a chybu načtení shaderu. Softwarové vykreslování slouží k ověření funkcí. O nasazení na konkrétním GPU rozhodnou měření na zařízení.

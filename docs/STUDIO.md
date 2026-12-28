@@ -1,0 +1,40 @@
+# Vision Studio 2.0
+
+Samostatná webová aplikace pro lokální práci s obrazem. [Fotografie](https://krakecz.github.io/rfa/) · [Kamera](https://krakecz.github.io/rfa/kamera/) · [Offline](https://krakecz.github.io/rfa/#offline). Historický název ZIPu AiChat-Vision-Lab-V1.zip zachovává dostupnost starších odkazů. Po nasazení aktualizuj offline kopii na obou stránkách ze stejného původu. Modely zůstávají mimo balíček.
+
+## Fotografie a video
+
+Vyber soubory nebo složku a v okně výběru označ nejvýše 50 položek. Výpočet postupuje po jedné fotografii. Pauza se uplatní mezi dlaždicemi nebo soubory. Zastavení dávku zruší. Před opakováním jednotlivé chyby ulož předchozí ZIP, nový výsledek jej v rozhraní nahradí. Každý PNG má pořadové číslo. Přerušení po zavření karty lze obnovit jen u podporovaného CPU exportu BigTIFF.
+
+U videa zachovává rychlá volba rozměry omezené modelem. Pro větší obraz vyber původní rozlišení, Full HD, 4K nebo vlastní sudé rozměry. Full HD a 4K zachovají poměr stran a menší záběr nezvětší. U vlastních rozměrů zámek odvodí výšku ze šířky. Překryvy zmírňují viditelnost hran dlaždic. Ověř krátký úsek včetně střihu a pohybu. Výstup závisí na enkodéru. Platí limit 5 minut a 256 MiB na vstupu a odhad výstupu do 256 MiB. Výstup je v paměti. Délka hlavních stop se kontroluje s tolerancí 250 ms, přesnou synchronizaci ověř poslechem.
+
+Pro experimentální zvětšení vyber podporovaný ONNX v Real-ESRGAN a v sekci Video zvol ×4. Použije se pevné čtyřnásobné zvětšení po snímcích do 10 s ze zdroje nejvýše 960 × 540 včetně otočení. Detaily se mohou mezi snímky měnit.
+
+## Astro Studio a RAW
+
+Lineární TIFF RGB16 je vyvolaný RAW po demosaikování a vyvážení bílé bez tónování náhledu. Skládání pracuje s primárním monochromatickým FITS, výsledný FITS je float64. Automatické zarovnání a sigma-clipping používají pracovní float32 snímky. Mapa pokrytí zobrazuje počet přijatých vzorků. Porovnej záznam posunů a ostrosti. Rotaci a posun odhadujeme z jasných bodů vůči prvnímu snímku. Slabá nebo pravidelná pole mohou vést k falešné shodě. U HDR nastav práh v jednotkách hodnot pixelů a použij statický motiv. Nasycená data se vyloučí před přepočtem na sekundu. Sigma-clipping používá medián a trojnásobek robustního odhadu odchylky, při nulovém MAD ponechá jen medián. Ulož lineární výsledek před dalšími úpravami. Volitelnou dekonvoluci prováděj před odšumováním.
+
+## Vlastní adaptéry ONNX
+
+Oddělený expertní režim očekává samostatný důvěryhodný graf bez externích vah, JSON a binární vstupy little-endian float32 v pořadí rozměrů grafu. Každý port musí být uveden právě jednou. Vzor pro dva vstupy a dva výstupy vyžaduje nahrazení otisku a jmen podle vlastního exportu.
+
+```json
+{
+  "version": 1,
+  "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "inputs": [
+    {"name":"a","shape":[1,3,128,128],"file":"a.f32"},
+    {"name":"b","shape":[1,3,128,128],"file":"b.f32"}
+  ],
+  "outputs": [
+    {"name":"sum","shape":[1,3,128,128]},
+    {"name":"difference","shape":[1,3,128,128]}
+  ]
+}
+```
+
+Limit 128 MiB na ONNX, 16 KiB na JSON a součet 64 MiB pro vstupní a výstupní tenzory. Vnitřní spotřeba grafu může být vyšší. Po dvou minutách se pracovní vlákno ukončí. Výstupy lze uložit jednotlivě jako .f32. Přípravu senzorových dat, normalizaci, časová okna a rekonstrukci zajišťuje autor exportu. Šest výzkumných rodin v [plánu](PLAN-V1.md) zatím nemá ověřené profily autorů. Nepoužívej neznámé grafy.
+
+## Živá kamera
+
+[Diagnostika snímků a VideoFrame](REALTIME.md). Adaptivní režim upravuje frekvenci odesílání podle klouzavé latence přibližně po deseti úpravách. Ruční limit má přednost. Samostatnou automatiku rozlišení Zero-DCE lze vypnout pevným vstupem. Změna nastavení, přepnutí výpočtu nebo ukončení kamery přeruší měření stability. JSON obsahuje sekundové vzorky výkonu bez obrazových dat. Pro test spotřeby zaznamenej mimo aplikaci stav baterie, jas, délku, teplotu a ostatní běžící aplikace. Změna FPS sama nedokazuje přehřátí.

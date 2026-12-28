@@ -310,3 +310,11 @@ textarea{width:100%;display:block;margin:10px 0}
 #compareTools small{width:100%;font-size:13px;color:var(--soft)}
 #compareTools small:empty{display:none}
 #comparison .tag{max-width:45%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.studioLinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:18px 0}
+.studioLinks a{padding:10px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;font-size:14px;font-weight:650}
+.studioLinks a:hover,.studioLinks a:focus-visible{border-color:var(--aqua)}
+#labTools input[type=file],#labTools input[type=number]{max-width:100%;min-width:0}
+#ports label,#sky label:not(.check),#videoCustom label:not(.check){display:grid;gap:6px;margin-block:12px}
+#portResults,#astroLog{display:grid;gap:8px;white-space:pre-line;overflow-wrap:anywhere;max-height:14rem;overflow:auto}
+#coverage{width:100%;max-width:320px}
+#labTools #labJob{flex-wrap:wrap}

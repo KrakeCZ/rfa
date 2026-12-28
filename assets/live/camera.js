@@ -1,12 +1,14 @@
+import {pace,stability} from './sustained.js?v=200'
+import {pipeline,describe} from './pipeline.js?v=1'
 import {restoreInput,changeInput,showInput} from './input-size.js?v=size1'
 import {computeWorker} from './nn-window.js?v=auto1'
 import {nnReasons,nnStatus} from './nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from '../lab/policy.js?v=auto1'
-import {mountHardware,cancelHardware} from '../lab/hardware.js?v=141'
+import {mountHardware,cancelHardware} from '../lab/hardware.js?v=200'
 import {catalog} from './catalog.js?v=size1'
 catalog(document.querySelector('#families'))
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
-import {connect,cameras} from './devices.js?v=rear2'
+import {connect,cameras} from './devices.js?v=rate1'
 import {attachCamera,setupTuning,tuning} from './controls.js?v=auto1'
 import {prepareWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=prep1'
 
@@ -17,6 +19,8 @@ const controls=[...document.querySelectorAll('[data-mode]')]
 import {library} from './library.js?v=1'
 import {nightPanel} from './night-panel.js?v=1'
 const night=nightPanel(download)
+const trace=stability(download)
+$('#startStability').onclick=()=>trace.start(session)
 const profiles=setupTuning()
 const files={zero:null,mir:null,custom:null}
 let customSpec=null
@@ -61,7 +65,7 @@ function measure(s) {
     settings:s.tuning,night:s.night,tracking:s.tracking,requestedBackend:s.requested,fallbackReason:s.reason,
     camera:dimensions?{...dimensions,facing:dimensions.facingMode}:null,
     preview:s.preview,frames:s.count,
-    ...(s.test?{}:{browserFrameMs:round(s.frameMs),inputLevels:s.levels,
+    ...(s.test?{}:{adaptiveIntervalMs:s.adaptiveIntervalMs,framePath:s.path,pipeline:s.pipeline.report(),requestedCameraFps:s.requestedCameraFps,browserFrameMs:round(s.frameMs),inputLevels:s.levels,
       sourceCallbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,
       discardedResults:s.discarded,
       previewState:session?.phase||'frozen',sourceGaps:s.gaps,slowFrames:s.slowFrames}),
@@ -79,6 +83,8 @@ function measure(s) {
   }
   $('#median').textContent=s.benchmark?'Medián '+n+' běhů · '+fmt(mid):s.test?'Kresba · '+round(ms).toLocaleString('cs-CZ')+' ms':
     'Medián '+fmt(mid)+' · P95 '+fmt(p95)+' · posledních '+n+' měření'
+  $('#pipelineStats').hidden=s.test
+  if(!s.test)$('#pipelineText').textContent=(s.path==='videoFrame'?'VideoFrame · ':'RGBA · ')+describe(measurement.pipeline)
   $('#flow').hidden=s.test
   if(!s.test)$('#flow').textContent='Přijato '+s.callbacks+' · přeskočeno při výpočtu '+s.skippedBusy+
     ' · kvůli limitu '+s.skippedRate+' · výpadky kamery '+s.gaps
@@ -116,7 +122,7 @@ try{
   if(config.zero.sizes.some(([n])=>n===side))choices.zero=side
 }catch{}
 const buffer=document.createElement('canvas'), small=document.createElement('canvas')
-const context=canvas=>canvas.getContext('2d',{alpha:false,willReadFrequently:true})
+const context=canvas=>canvas.getContext('2d',{alpha:false,willReadFrequently:canvas!==src&&canvas!==dst})
 const safeStop=s=>s?.getTracks().forEach(t=>t.stop())
 const labels={user:'Přední',environment:'Zadní'}
 const initial=new URLSearchParams(location.search).get('mode')
@@ -229,7 +235,7 @@ $('#imagePanel').addEventListener('adjust',useSaved)
 $('#nightTools').addEventListener('input',useSaved)
 $('#nightTools').addEventListener('change',useSaved)
 $('#resetNight').addEventListener('click',useSaved)
-import {controller} from './automatic.js?v=prep1'
+import {controller} from './automatic.js?v=200'
 function liveConfig(){
   if(mode==='custom'&&!customSpec||(mode==='mir'||mode==='custom')&&!files[mode])return null
   const tuning=imageSettings(),preview=Number($('#previewSize').value)||
@@ -274,6 +280,7 @@ function settings() {
     (customSpec.profile?.name||'Pevný vstup')+' · '+customSpec.input.w+' × '+customSpec.input.h+' px. Velikost náhledu lze měnit.':
     'Vyber vlastní TFLite nebo přesný soubor z nabídky modelů.'):mode==='fast'?'Fast Retinex počítá přímo v rozlišení náhledu.':''
   const lite=custom||mode==='mir'
+  $('#videoGpuBox').hidden=mode!=='fast'
   $('#normalization').hidden=mode==='fast'
   $('#manualBox').hidden=!lite
   $('#locked').hidden=lite
@@ -314,6 +321,7 @@ function settings() {
   labelCamera()
 }
 function ui(active) {
+  $('#captureRate').disabled=active
   $('#lab').classList.toggle('livePreview',active&&!session?.test)
   $('#start').hidden=active
   $('#stopCam').hidden=!active
@@ -381,6 +389,8 @@ async function demo() {
   } catch { /* The camera can operate without the optional sample. */ }
 }
 function release() {
+  trace.stop('Kamera ukončena')
+  videoStatus('')
   night.close()
   $('#retryBackend').hidden=true
   const old=session
@@ -514,7 +524,9 @@ function submitLatest(s) {
   try {
     s.fresh=false
     const cap=rate()
-    if(cap&&s.frameAt!=null&&s.sourceAt-s.frameAt<1000/cap-1){s.skippedRate++;return}
+    const spacing=Math.max(cap?1000/cap:0,$('#adaptiveRate').checked?s.pace.interval:0)
+    if(spacing&&s.frameAt!=null&&s.sourceAt-s.frameAt<spacing-1){s.skippedRate++;return}
+    s.prepareAt=performance.now()
     s.frameAt=s.sourceAt
     submit(s)
   } catch {stop('Čtení obrazu se nezdařilo. Zkus kameru znovu.',true)}
@@ -532,6 +544,8 @@ function monitor(s,force=false) {
   if(changed&&missing){
     night.reset()
     s.gaps++
+    s.scopeAt=null
+    s.pipeline.reset()
     s.resultAt=null
     s.fresh=false
     s.times.length=0
@@ -599,6 +613,23 @@ function submit(s) {
   const factor=Math.min(1,limit/Math.max(vw,vh))
   const width=Math.max(1,Math.round(vw*factor)),height=Math.max(1,Math.round(vh*factor))
   sizeCanvas(buffer,width,height)
+  if(mode==='fast'&&$('#videoGpu').checked){
+    const t=imageSettings(),tone=t.tone
+    const reason=s.videoError||(
+      $('#accelerator').value!=='webgpu'?'Vyber ručně WebGPU.':
+      s.backend!=='WebGPU'?'WebGPU není aktivní.':
+      typeof VideoFrame!=='function'?'VideoFrame není dostupný.':
+      night.options()||t.color!=='rgb'||t.contrast||t.strength!==100||tone.brightness||tone.ev||tone.gain!==100||tone.gamma!==1?
+        'Aktivní úpravy vyžadují běžnou cestu.':'')
+    if(!reason){
+      let frame
+      try{frame=new VideoFrame(video)}catch{s.videoError='Kamera neposkytla VideoFrame.'}
+      if(frame){
+        try{return sendFrame(s,frame)}finally{frame.close()}
+      }
+    }
+    videoStatus('Běžná cesta · '+(reason||s.videoError))
+  }else videoStatus('')
   const b=context(buffer)
   b.setTransform(s.front?-1:1,0,0,1,s.front?width:0,0)
   const crop=s.camera?.crop||1
@@ -607,7 +638,11 @@ function submit(s) {
   b.resetTransform()
   sendFrame(s)
 }
-function sendFrame(s) {
+function videoStatus(text){
+  const node=$('#videoGpuStatus')
+  if(node.textContent!==text)node.textContent=text
+}
+function sendFrame(s,videoFrame) {
   const {width,height}=buffer
   let input=buffer
   if(mode==='mir'||mode==='custom') {
@@ -621,10 +656,9 @@ function sendFrame(s) {
     }
   }
   const w=input.width,h=input.height
-  const rgba=context(input).getImageData(0,0,w,h).data
+  const rgba=videoFrame?null:context(input).getImageData(0,0,w,h).data
   if(!s.test){
-    s.levels=levels(rgba)
-    night.histogram(rgba,s.frameAt)
+    if(rgba){s.levels=levels(rgba);night.histogram(rgba,s.frameAt)}
     s.night=comparison()?null:night.options()
   }
   s.nightRate=rate()
@@ -638,16 +672,34 @@ function sendFrame(s) {
     s.model.edge=s.edge
   }
   s.cameraSettings=s.camera?.snapshot()
-  const key=JSON.stringify([s.tuning,s.model,width,height,s.cameraSettings?.crop,s.cameraSettings?.zoom,s.cameraSettings?.exposureMode,s.night,night.epoch])
+  s.path=videoFrame?'videoFrame':'rgba'
+  const key=JSON.stringify([$('#adaptiveRate').checked,s.path,s.nightRate,s.tuning,s.model,width,height,s.cameraSettings?.crop,s.cameraSettings?.zoom,s.cameraSettings?.exposureMode,s.night,night.epoch])
   if(key!==s.key) {
     s.key=key
+    trace.changed(s)
+    s.pace=pace()
+    s.scopeAt=null
+    s.pipeline.reset()
     s.durations.length=s.times.length=0
     s.lastStats=-Infinity
   }
   const options=s.night?{...s.night,time:s.frameAt,epoch:s.gaps+'|'+s.key}:null
   // Only an outstanding inference can time out. Capture gaps are handled by monitor().
   if(!s.test)s.watch=setTimeout(s.fail,s.frameLimit,'Výpočet trvá příliš dlouho.',true)
+  s.postAt=performance.now()
+  s.frameCallbacks=s.callbacks
+  if(videoFrame){
+    try{
+      s.worker.postMessage({type:'frame',videoFrame,w,h,mirror:s.front,crop:s.cameraSettings?.crop||1,number:++s.sent},[videoFrame])
+    }catch{fallbackVideo(s)}
+    return
+  }
   s.worker.postMessage({type:'frame',rgba,w,h,night:options,benchmark:s.benchmark,number:++s.sent,edge:s.edge,tuning:s.tuning},[rgba.buffer])
+}
+function fallbackVideo(s){
+  s.videoError='Přímý přenos selhal.'
+  videoStatus('Běžná cesta · '+s.videoError)
+  boot(s,'webgpu',s.reason)
 }
 function draw(s,data) {
   if(data.number!==s.sent || data.number<=s.count)return
@@ -670,19 +722,36 @@ function draw(s,data) {
     const margin=Math.max(crop.borderX,crop.borderY)
     ctx.drawImage(input,(margin+crop.x)*iw,(margin+crop.y)*ih,iw*(1-2*margin),ih*(1-2*margin),0,0,w,h)
   }
-  render(context(src),buffer)
-  $('#left').textContent=crop?'Výřez':'Originál'
-  const image=new ImageData(data.pixels,data.w,data.h)
-  if(!crop&&data.w===w&&data.h===h&&s.tuning.strength===100) context(dst).putImageData(image,0,0)
-  else {
-    sizeCanvas(small,data.w,data.h)
-    context(small).putImageData(image,0,0)
-    const out=context(dst)
-    if(s.tuning.strength<100)out.drawImage(src,0,0)
-    out.globalAlpha=s.tuning.strength/100
-    render(out,small)
-    out.globalAlpha=1
+  if(data.bitmap){
+    context(src).drawImage(data.bitmap,0,0,w,h,0,0,w,h)
+    context(dst).drawImage(data.bitmap,w,0,w,h,0,0,w,h)
+    if(s.scopeAt==null||s.frameAt-s.scopeAt>=200){
+      sizeCanvas(small,Math.max(1,Math.round(w/8)),Math.max(1,Math.round(h/8)))
+      const c=context(small)
+      c.drawImage(src,0,0,small.width,small.height)
+      const sample=c.getImageData(0,0,small.width,small.height).data
+      s.levels=levels(sample)
+      night.histogram(sample,s.frameAt)
+      s.scopeAt=s.frameAt
+    }
+    $('#left').textContent='Originál'
+    videoStatus('Aktivní · VideoFrame → WebGPU')
+  }else{
+    render(context(src),buffer)
+    $('#left').textContent=crop?'Výřez':'Originál'
+    const image=new ImageData(data.pixels,data.w,data.h)
+    if(!crop&&data.w===w&&data.h===h&&s.tuning.strength===100) context(dst).putImageData(image,0,0)
+    else {
+      sizeCanvas(small,data.w,data.h)
+      context(small).putImageData(image,0,0)
+      const out=context(dst)
+      if(s.tuning.strength<100)out.drawImage(src,0,0)
+      out.globalAlpha=s.tuning.strength/100
+      render(out,small)
+      out.globalAlpha=1
+    }
   }
+  if(!s.test)s.pipeline.record(s,now,performance.now(),data.ms)
   s.count++
   s.switching=false
   if(mode==='zero'){
@@ -708,7 +777,7 @@ function draw(s,data) {
   else s.durations.push(data.ms)
   if(s.durations.length>30)s.durations.shift()
   const fps=(s.times.length-1)*1000/(now-s.times[0])
-  s.lastResult={mirTimings:data.mirTimings,night:{...s.night,rate:s.nightRate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
+  s.lastResult={adaptiveIntervalMs:$('#adaptiveRate').checked?s.pace?.interval:undefined,path:s.path,pipeline:s.pipeline,requestedCameraFps:s.requestedCameraFps,mirTimings:data.mirTimings,night:{...s.night,rate:s.nightRate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
     callbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,discarded:s.discarded,
     policy:s.policy,nnPage:s.nnPage,retries:s.retries,retryReason:s.retryReason,support:s.support,
     frameMs:now-s.frameAt,levels:s.levels,gaps:s.gaps,slowFrames:s.slowFrames,
@@ -738,6 +807,7 @@ function draw(s,data) {
     } else displayState('frozen','Test kresby','Vpravo je výsledek tvého modelu. Kamera zůstala vypnutá.')
     return
   }
+  if($('#adaptiveRate').checked)s.pace.record(performance.now()-s.prepareAt)
   night.frame(s,dst,config[mode].name,data.tracking)
   if(mode==='zero'&&!choices.zero&&!night.active) {
     s.avg=s.avg===undefined?data.ms:.72*s.avg+.28*data.ms
@@ -754,7 +824,8 @@ async function camera(s) {
   displayState('loading','Připojuji','Čekám na povolení kamery…')
   try {
     const wanted=facing
-    const opened=await connect(navigator.mediaDevices,wanted,deviceId,()=>session===s&&!document.hidden,listCameras)
+    s.requestedCameraFps=Number($('#captureRate').value)
+    const opened=await connect(navigator.mediaDevices,wanted,deviceId,()=>session===s&&!document.hidden,listCameras,s.requestedCameraFps)
     if(!opened)return
     const {stream,track,actual,selected}=opened
     if(session!==s||document.hidden){safeStop(stream);return}
@@ -844,11 +915,13 @@ function selectBackend(s) {
 // Replace only the compute worker. Keep the stream, camera constraints and
 // single capture loop alive. Never publish frames from a retired worker.
 function boot(s,accelerator,reason) {
+  trace.stop('Změna výpočtu')
+  s.pace=pace()
   clearTimeout(s.timeout)
   clearTimeout(s.watch)
   s.worker?.terminate()
   clearMetrics()
-  Object.assign(s,{initStart:performance.now(),reason,backend:null,frameAt:null,resultAt:null,
+  Object.assign(s,{pipeline:pipeline(),path:null,initStart:performance.now(),reason,backend:null,frameAt:null,resultAt:null,
     lastResult:null,fresh:false,switching:!!s.track,avg:undefined,changed:0,lastStats:-Infinity,
     discarded:0,slowFrames:0,invalidThrough:0,times:[],durations:[],count:0,sent:0,
     callbacks:0,skippedBusy:0,skippedRate:0})
@@ -862,11 +935,12 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=141',accelerator,mode)
+    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=video1',accelerator,mode)
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
       if(accelerator==='wasm')return stop(text,true)
+      if(s.path==='videoFrame'&&!s.videoError)return fallbackVideo(s)
       const why=lost?(accelerator==='webnn'?nnReasons.lost:'Prohlížeč oznámil ztrátu zařízení WebGPU.'):fallbackReason(text,!!s.backend)
       // A context can be lost before the first frame. Otherwise require live results.
       // No FPS threshold, retry loop, or second wait after a timeout.
@@ -880,7 +954,8 @@ function boot(s,accelerator,reason) {
     }
     s.timeout=setTimeout(fail,90000,'Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.',true)
     worker.onmessage=({data})=>{
-      if(!current())return
+      if(!current()){data.bitmap?.close();return}
+      if(data.type==='videoFallback')return fallbackVideo(s)
       if(data.type==='lost')return fail('Spojení s akcelerátorem se přerušilo.',false,true)
       if(data.type==='error')return fail(data.error,false,data.error===nnReasons.lost)
       if(data.type==='progress'&&s.benchmark) {
@@ -920,7 +995,10 @@ function boot(s,accelerator,reason) {
           $('#backendStatus').textContent=s.backend+(s.retries?' · nový pokus po přerušení':'')
           if(!s.test)$('#device').textContent=s.cameraName+' · '+s.backend
         }
-        try {draw(s,data)} catch {stop('Zobrazení selhalo. Zkus jinou velikost náhledu.',true)}
+        try {draw(s,data)}catch{
+          if(data.bitmap)fallbackVideo(s)
+          else stop('Zobrazení selhalo. Zkus jinou velikost náhledu.',true)
+        }finally{data.bitmap?.close()}
       }
     }
     worker.onerror=worker.onmessageerror=()=>{fail('Výpočet se přerušil. Zkus jej spustit znovu s menším náhledem.')}
@@ -1122,7 +1200,7 @@ $('#quick').onclick=()=>{
   $('#start').focus({preventScroll:true})
 }
 function openSection() {
-  if(['#hwManager','#series','#nightTools','#nightGuide','#vlastni','#benchmark','#imagePanel','#normalization','#exposure','#compat'].includes(location.hash))$(location.hash).open=true
+  if(['#stability','#hwManager','#series','#nightTools','#nightGuide','#vlastni','#benchmark','#imagePanel','#normalization','#exposure','#compat'].includes(location.hash))$(location.hash).open=true
 }
 window.addEventListener('hashchange',openSection)
 openSection()

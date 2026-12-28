@@ -2,6 +2,12 @@
 
 **Verdikt pro veřejnou laboratoř** – po úspěšných testech konkrétního commitu lze zveřejnit experimentální verzi. Pro garantovanou akceleraci na telefonu a dlouhé úlohy chybí měření na skutečných zařízeních. WebNN zůstává experimentální.
 
+## Vision Studio 2.0 · lokální kontrola
+
+- Krátké syntetické video přes Fast Retinex a dlaždice prošlo ve 1920 × 1080 i 3840 × 2160. Ve tří­snímkovém klipu 128 × 72 byla ověřena konverze Real-ESRGAN ×4 na 512 × 288. VP9 a Opus ověřeny přes ffprobe. Dlouhé 4K záznamy a proměnlivá frekvence vyžadují další kontrolu.
+- Samostatný test `tests/studio.py` vyžaduje Python onnx. Kontroluje TIFF RGB16 ze syntetického DNG, dvě operace na dvojici vstupů ONNX, stažení obou výstupů, pozastavení a pokračování dávky a desetisekundový průběh kamery. `tests/studio.mjs` ověřuje matematiku na umělých datech.
+- Zatím chybí fyzická měření na telefonech, delší stabilita a odběr, ověření dalších rodin modelů, kalibrace na skutečných hvězdných polích a přímé sdílení GPU bufferů pro neuronové sítě. [Rozsah a omezení](STUDIO.md).
+
 ## Ověření v1.3.0
 
 Na místním HTTP serveru bez izolačních hlaviček se v Chromiu 158 po zapnutí izolace zpřístupnila sdílená paměť. Pro MobileIE-6Ch na CPU jsme v seznamu cílů prohlížeče viděli vedle výpočetního workeru jeden další worker ONNX při limitu 2 a tři při limitu 4. Po instalaci offline kopie izolace přežila výpadek sítě a šla vypnout i offline. Softwarový adaptér nehlásil shader-f16. Srovnání FP16 na podporovaném zařízení a ověření fyzické závěrky zbývá.
@@ -42,7 +48,7 @@ Při porovnání cest souborů, identifikátorů ovládacích prvků a hodnot ro
 3. Na telefonu ověř přepnutí objektivu, zoom, čas a ISO, deset minut obrazu, návrat z pozadí, plnou fotografii 12 Mpx a delší video se zvukem. Zkontroluj rozměry, synchronizaci, možnost zastavení a stabilitu po zahřátí. Pro 50 a 200 Mpx ověř zvlášť dekódování vstupu, paměť a možnost přímého zápisu. Limity souboru nezaručují dostatek RAM.
 4. Při opakovaném pádu ulož diagnostiku bez snímků a porovnej identický vstup na CPU a WebGPU. Při regresi webu vrať změnu opravným commitem na hlavní větvi a znovu spusť celou kontrolu.
 
-Dávky vybraných souborů, experimentální RAW a časové filtry videa jsou dostupné. Čeká nás obnovení exportu BigTIFF a ověření původního rozlišení videa. Viz [plán a přejímací testy](PLAN-V1.md).
+Dávky vybraných souborů, experimentální RAW a časové filtry videa jsou dostupné. CPU BigTIFF podporuje obnovu. U videa lze zachovat původní rozlišení do 4K. Viz [plán a přejímací testy](PLAN-V1.md).
 
 ## Doplnění 27. 12. 2026
 

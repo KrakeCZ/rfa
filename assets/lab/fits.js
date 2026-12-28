@@ -18,7 +18,7 @@ export function readFits(buffer) {
   const scale=fields.has('BSCALE')?n('BSCALE'):1,zero=fields.has('BZERO')?n('BZERO'):0
   const blank=type>0?n('BLANK'):NaN
   if(!Number.isFinite(scale)||!Number.isFinite(zero))throw Error('Chybné měřítko FITS.')
-  return {w,h,at(i) {
+  return {w,h,exposure:n('EXPTIME'),sensor:fields.get('INSTRUME'),bayer:fields.get('BAYERPAT'),at(i) {
     const v=view[method](start+i*step)
     return v===blank?NaN:v*scale+zero
   }}
@@ -46,7 +46,24 @@ function thumbnail(mean,count,w,h){
   }
   return {pixels,width,height}
 }
-export async function combine(files,progress,preview=false,trim=false) {
+export async function combine(files,progress,preview=false,trim=false,opt={}) {
+  const {stars,align,warp,clipped}=await import('./registration.js?v=200')
+  const logs=[],frames=[]
+  let ref,reference,flat,dark,bias,flatMean=1,used=0
+  if(opt.sigma&&(trim||files.length<5))throw Error('Pro sigma-clipping vypni ořez a vyber alespoň 5 snímků.')
+  if(opt.hdr&&(!(opt.white>0)||!Number.isFinite(opt.white)))throw Error('Pro HDR nastav mez saturace.')
+  function compatible(img){
+    if(img.w!==w||img.h!==h||img.sensor!==reference.sensor||img.bayer!==reference.bayer)
+      throw Error('Nesouhlasí rozměry, snímač nebo Bayerova maska.')
+    if(img.bayer&&opt.align)throw Error('Před zarovnáním převeď Bayer na jasový obraz.')
+  }
+  async function calibration(file){
+    if(!file)return
+    if(file.size>72*1024*1024)throw Error('Kalibrační FITS přesahuje 72 MiB.')
+    const data=readFits(await file.arrayBuffer())
+    compatible(data)
+    return data
+  }
   let nextPreview=0
   if(!files.length||files.length>64)throw Error('Vyber 1 až 64 souborů FITS.')
   if(trim&&files.length<3)throw Error('Pro vynechání krajních hodnot vyber nejméně tři expozice.')
@@ -56,6 +73,20 @@ export async function combine(files,progress,preview=false,trim=false) {
     const img=readFits(await files[j].arrayBuffer())
     if(!mean) {
       w=img.w;h=img.h
+      reference=img
+      if(opt.sigma&&w*h*files.length>16000000)throw Error('Sigma-clipping podporuje součet do 16 Mpx.')
+      bias=await calibration(opt.bias)
+      dark=await calibration(opt.dark)
+      flat=await calibration(opt.flat)
+      if(flat){
+        let sum=0,n=0
+        for(let i=0;i<w*h;i++){
+          const v=flat.at(i)-(bias?.at(i)??0)
+          if(v>0&&Number.isFinite(v)){sum+=v;n++}
+        }
+        if(!n)throw Error('Neplatný flat.')
+        flatMean=sum/n
+      }
       mean=new Float64Array(w*h)
       count=new Uint8Array(w*h)
       if(trim){
@@ -64,9 +95,40 @@ export async function combine(files,progress,preview=false,trim=false) {
         max=new Float64Array(w*h).fill(-Infinity)
       }
     }
-    if(img.w!==w||img.h!==h)throw Error('Expozice mají různé rozměry.')
+    compatible(img)
+    if(opt.hdr&&!(img.exposure>0&&Number.isFinite(img.exposure)))throw Error('Pro HDR musí mít všechny snímky EXPTIME.')
+    if(dark&&(!(dark.exposure>0)||dark.exposure!==img.exposure))throw Error('Dark vyžaduje stejný EXPTIME jako snímek.')
+    if(!opt.hdr&&Number.isFinite(reference.exposure)&&img.exposure!==reference.exposure)
+      throw Error('Pro různé expoziční časy použij HDR.')
+    const calibrated=i=>{
+      const value=img.at(i)
+      if(opt.hdr&&value>=opt.white)return NaN
+      const base=bias?.at(i)??0
+      const gain=flat?(flat.at(i)-base)/flatMean:1
+      return gain>0?(value-(dark?.at(i)??base))/gain/(opt.hdr?img.exposure:1):NaN
+    }
+    let pixels
+    if(opt.align||opt.sigma||opt.reject)pixels=Float32Array.from({length:w*h},(_,i)=>calibrated(i))
+    if(opt.align||opt.reject){
+      const points=stars(pixels,w,h)
+      const sharp=points.reduce((s,p)=>s+p.sharp,0)/points.length
+      if(!ref){
+        if(points.length<3)throw Error('První snímek potřebuje alespoň tři výrazné hvězdy.')
+        ref={points,sharp}
+      }
+      const fit=opt.align&&j?align(ref.points,points):null
+      if(opt.reject&&!(sharp>=ref.sharp*.65)||opt.align&&j&&!fit){
+        logs.push((j+1)+' · vynecháno · '+(fit||!opt.align?'ostrost':'shoda hvězd'))
+        progress(j+1,files.length)
+        continue
+      }
+      if(fit)pixels=warp(pixels,w,h,fit)
+      logs.push((j+1)+' · '+points.length+' hvězd'+(fit?' · posun '+fit.dx.toFixed(2)+' / '+fit.dy.toFixed(2)+' px · '+(Math.atan2(fit.s,fit.c)*180/Math.PI).toFixed(2)+'°':''))
+    }
+    used++
+    if(opt.sigma)frames.push(pixels)
     for(let i=0;i<mean.length;i++){
-      const v=img.at(i)
+      const v=pixels?pixels[i]:calibrated(i)
       if(!Number.isFinite(v))continue
       if(trim){min[i]=Math.min(min[i],v);max[i]=Math.max(max[i],v)}
       mean[i]+=(v-mean[i])/++count[i]
@@ -79,6 +141,13 @@ export async function combine(files,progress,preview=false,trim=false) {
     progress(j+1,files.length,draft)
   }
   const samples=[]
+  if(used<(opt.sigma?5:trim?3:1))throw Error('Po vyřazení nezůstalo dost snímků.')
+  if(opt.sigma)for(let i=0;i<w*h;i++){
+    const values=frames.map(f=>f[i]).filter(Number.isFinite)
+    clipped(values)
+    count[i]=values.length
+    mean[i]=values.reduce((a,b)=>a+b,0)/values.length
+  }
   let valid=0
   const step=Math.max(1,Math.floor(w*h/150000))
   for(let i=0;i<mean.length;i++){
@@ -99,19 +168,21 @@ export async function combine(files,progress,preview=false,trim=false) {
     rgba[j]=rgba[j+1]=rgba[j+2]=255*Math.asinh(15*(mean[i]-black)/span)/Math.asinh(15)
   }
   // New minimal FITS file. Do not copy stale calibration, pointing or personal metadata.
-  const cards={SIMPLE:'T',BITPIX:-64,NAXIS:2,NAXIS1:w,NAXIS2:h,NCOMBINE:files.length}
+  const cards={SIMPLE:'T',BITPIX:-64,NAXIS:2,NAXIS1:w,NAXIS2:h,NCOMBINE:used}
+  if(opt.hdr)cards.BUNIT="'ADU/s'"
+  if(opt.sigma)cards.COMBINE="'SIGMA'"
   if(trim)cards.COMBINE="'TRIMMEAN'"
   const header=Object.entries(cards).map(([k,v])=>(k.padEnd(8)+'= '+String(v).padStart(20)).padEnd(80)).join('')+'END'
   const fits=new ArrayBuffer(2880+Math.ceil(mean.byteLength/2880)*2880)
   new Uint8Array(fits).set(new TextEncoder().encode(header.padEnd(2880)))
   const data=new DataView(fits,2880)
   for(let i=0;i<mean.length;i++)data.setFloat64(i*8,mean[i])
-  return {rgba,w,h,fits,trim}
+  return {rgba,w,h,fits,trim,used,logs,coverage:count}
 }
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope)self.onmessage=async({data})=>{
   try {
     const result=await combine(data.files,(done,total,draft)=>
-      postMessage({done,total,draft},draft?[draft.pixels.buffer]:[]),data.preview,data.trim)
-    postMessage(result,[result.rgba.buffer,result.fits])
+      postMessage({done,total,draft},draft?[draft.pixels.buffer]:[]),data.preview,data.trim,data.opt)
+    postMessage(result,[result.rgba.buffer,result.fits,result.coverage.buffer])
   }catch(e){postMessage({error:e.message})}
 }

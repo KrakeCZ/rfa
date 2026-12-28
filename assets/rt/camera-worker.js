@@ -174,7 +174,7 @@ async function nn(weights,{target,pageNN,power}) {
 }
 async function gpu(weights) {
   note('Připravuji WebGPU…')
-  const {gpuEngine}=await import('../live/webgpu.js?v=2')
+  const {gpuEngine}=await import('../live/webgpu.js?v=video1')
   runner=await gpuEngine(weights,onLost)
   backend='WebGPU'
 }
@@ -222,6 +222,19 @@ self.onmessage=async({data})=>{
   try {
     if(data.type==='init') return await init(data)
     const {rgba,w,h,edge,number}=data
+    if(data.videoFrame){
+      let bitmap
+      try{
+        const start=performance.now()
+        if(family!=='fast'||!runner.video||!(w>0&&h>0&&w<=640&&h<=640))throw Error('video')
+        bitmap=await runner.video(data.videoFrame,w,h,data.mirror,data.crop)
+        postMessage({type:'frame',number,w,h,bitmap,ms:performance.now()-start},[bitmap])
+      }catch{
+        bitmap?.close()
+        postMessage({type:'videoFallback'})
+      }finally{data.videoFrame.close()}
+      return
+    }
     const max=family==='custom'?1024:640
     if(!runner||w<1||h<1||w>max||h>max||rgba.length!==w*h*4||
        (family==='mir' && edge!==limit)) throw Error('Neplatný vstup kamery.')

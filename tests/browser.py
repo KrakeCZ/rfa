@@ -93,7 +93,8 @@ VIDEO = """() => {
   const devices=navigator.mediaDevices
   if(!devices) throw Error('MediaDevices unavailable')
   Object.defineProperty(navigator,'mediaDevices',{value:devices,configurable:true})
-  devices.getUserMedia=async ({audio})=>{
+  devices.getUserMedia=async ({audio,video})=>{
+    window.captureHint=video?.frameRate?.ideal
     if(audio!==false)throw Error('Unexpected microphone request')
     const stream=c.captureStream(16)
     const track=stream.getVideoTracks()[0]
@@ -304,8 +305,11 @@ def exercise(browser, options, url, profile, zero=None):
         assert p.input_value('#inScale') == '254.5'
         p.click('#resetNorm')
         assert p.input_value('#inScale') == '255'
+        p.locator('#captureRate').select_option('60',force=True)
         p.click('#start')
         p.locator('#state[data-state=on]').wait_for()
+        assert p.evaluate('window.captureHint') == 60
+        expect(p.locator('#captureRate')).to_be_disabled()
         p.click('#exposure summary')
         expect(p.locator('#exposureTime')).to_be_disabled()
         p.select_option('#exposureMode', 'manual')
@@ -379,6 +383,11 @@ def exercise(browser, options, url, profile, zero=None):
         assert report['settings']['color'] == 'gray'
         assert report['camera']['crop'] == 1.05
         assert report['preview'][0] == 360
+        assert report['requestedCameraFps'] == 60
+        timing = report['pipeline']
+        assert 1 <= timing['samples'] <= 60
+        assert timing['totalMs']['p95'] >= timing['totalMs']['median'] >= timing['workerMs']['median']
+        expect(p.locator('#captureRate')).to_be_enabled()
         assert report['sourceGaps'] >= 1 and report['browserFrameMs'] >= 0
         assert 0 <= report['inputLevels']['darkPct'] <= 100
         assert 0 <= report['inputLevels']['brightPct'] <= 100
