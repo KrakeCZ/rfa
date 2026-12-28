@@ -27,7 +27,8 @@ COMPARE = """async ({kind,hash,side})=>{
     const options={live:true,accelerator:'webgpu',threads:1,hash,side}
     const ready=await ask({type:'init',kind,file,edge:side,options})
     if(!ready.support.directVideo)return {unsupported:ready.backend}
-    const w=64,h=64,c=new OffscreenCanvas(w,h),g=c.getContext('2d')
+    const {w,h}=side?{w:side,h:side}:(await (await import('../assets/live/custom.js')).readCustom(file)).spec.input
+    const c=new OffscreenCanvas(w,h),g=c.getContext('2d')
     const tuning={color:'rgb',ranges:{order:'rgb',inRange:'unit',outRange:'unit'}}
     const errors=[]
     for(const color of ['#203048','#704030']){
@@ -59,6 +60,7 @@ def trained(browser,url):
         return re.search(r"const "+key+r" = '([^']+)'",source)[1]
     cases=[p for p in profiles if p['name'] in ('MobileIE-6Ch','Multinex-Nano · LOL-v1','Multinex · LOL-v1','MobileIE · LOL-v1')]
     cases.append(dict(name='MIRNet',url=value('MIR_URL'),hash=value('MIR')))
+    failures=[]
     for case in cases:
         name=case['name']
         try:
@@ -84,6 +86,11 @@ def trained(browser,url):
                                            side=64 if mir else 128 if case.get('sizes') else None))
             print('direct trained',name,result,flush=True)
             if 'errors' in result:
-                assert all(row['max']<=4 and row['mean']<1 for row in result['errors']),name
+                if not all(row['max']<=4 and row['mean']<1 for row in result['errors']):
+                    failures.append(name)
+        except Exception as error:
+            print('direct failure',name,str(error)[:350],flush=True)
+            failures.append(name)
         finally:
             p.close()
+    assert not failures,failures
