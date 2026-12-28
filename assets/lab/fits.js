@@ -18,7 +18,7 @@ export function readFits(buffer) {
   const scale=fields.has('BSCALE')?n('BSCALE'):1,zero=fields.has('BZERO')?n('BZERO'):0
   const blank=type>0?n('BLANK'):NaN
   if(!Number.isFinite(scale)||!Number.isFinite(zero))throw Error('Chybné měřítko FITS.')
-  return {w,h,exposure:n('EXPTIME'),sensor:fields.get('INSTRUME'),bayer:fields.get('BAYERPAT'),at(i) {
+  return {w,h,bitpix:type,exposure:n('EXPTIME'),sensor:fields.get('INSTRUME'),bayer:fields.get('BAYERPAT'),at(i) {
     const v=view[method](start+i*step)
     return v===blank?NaN:v*scale+zero
   }}
@@ -46,22 +46,52 @@ function thumbnail(mean,count,w,h){
   }
   return {pixels,width,height}
 }
+async function decode(file,opt,role){
+  const ext=file.name?.split('.').pop().toLowerCase()||'fits'
+  const fits=['fits','fit','fts'].includes(ext)
+  const kind=ext==='jpg'?'jpeg':ext==='tif'?'tiff':ext
+  if(!fits&&!opt.photos)throw Error(role+' · Vyber FITS nebo povol import fotografií.')
+  if(!fits&&!/^(jpeg|png|tiff|raw|dng|cr2|cr3|nef|arw|raf|rw2|orf|pef|hdr)$/.test(kind))
+    throw Error(role+' · Neznámý formát.')
+  if(kind==='jpeg'&&!opt.jpeg)throw Error('JPEG vyžaduje souhlas s 8bitovou ztrátovou kompresí.')
+  const cap=fits?72:kind==='tiff'?320:256
+  if(!file.size||file.size>cap*1048576)throw Error(role+' · Limit '+cap+' MiB.')
+  if(fits)return {...readFits(await file.arrayBuffer()),format:'fits'}
+  if(opt.hdr||opt.dark||opt.bias||opt.flat)throw Error('Kalibrace a expoziční HDR vyžadují původní FITS. Fotografie nemají ověřené údaje o snímači a EXPTIME.')
+  const img=await new Promise((resolve,reject)=>{
+    const worker=new Worker(new URL('./develop.js?v=astro',import.meta.url),{type:'module'})
+    const timer=setTimeout(()=>end(null,'Vyvolání trvá příliš dlouho.'),120000)
+    function end(data,error){
+      clearTimeout(timer)
+      worker.terminate()
+      if(error)reject(Error(role+' · '+error))
+      else resolve(data)
+    }
+    worker.onerror=()=>end(null,'Dekodér fotografie nelze spustit.')
+    worker.onmessage=({data})=>end(data,data.error)
+    worker.postMessage({file,stack:true,ev:0})
+  })
+  return {...img,format:kind,exposure:NaN,at:i=>img.values[i]}
+}
 export async function combine(files,progress,preview=false,trim=false,opt={}) {
   const {stars,align,warp,clipped}=await import('./registration.js?v=200')
   const logs=[],frames=[]
   let ref,reference,flat,dark,bias,flatMean=1,used=0
   if(opt.sigma&&(trim||files.length<5))throw Error('Pro sigma-clipping vypni ořez a vyber alespoň 5 snímků.')
   if(opt.hdr&&(!(opt.white>0)||!Number.isFinite(opt.white)))throw Error('Pro HDR nastav mez saturace.')
-  function compatible(img){
+  function compatible(img,role='Snímek'){
+    if(img.format!==reference.format||img.width!==reference.width||img.height!==reference.height)
+      throw Error(role+' · Nesouhlasí formát nebo původní rozlišení.')
+    if(img.format==='fits'&&img.bitpix!==reference.bitpix)throw Error(role+' · Odlišný BITPIX ve FITS.')
     if(img.w!==w||img.h!==h||img.sensor!==reference.sensor||img.bayer!==reference.bayer)
-      throw Error('Nesouhlasí rozměry, snímač nebo Bayerova maska.')
+      throw Error(role+' · Nesouhlasí rozměry, snímač nebo Bayerova maska.')
     if(img.bayer&&opt.align)throw Error('Před zarovnáním převeď Bayer na jasový obraz.')
   }
-  async function calibration(file){
+  async function calibration(file,role){
     if(!file)return
-    if(file.size>72*1024*1024)throw Error('Kalibrační FITS přesahuje 72 MiB.')
-    const data=readFits(await file.arrayBuffer())
-    compatible(data)
+    const data=await decode(file,opt,role)
+    compatible(data,role)
+    if(!(data.exposure>=0&&Number.isFinite(data.exposure)))logs.push(role+' · Chybí platný EXPTIME.')
     return data
   }
   let nextPreview=0
@@ -69,15 +99,19 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   if(trim&&files.length<3)throw Error('Pro vynechání krajních hodnot vyber nejméně tři expozice.')
   let w,h,mean,count,min,max
   for(let j=0;j<files.length;j++){
-    if(files[j].size>72*1024*1024)throw Error('Jeden soubor FITS smí mít nejvýše 72 MiB.')
-    const img=readFits(await files[j].arrayBuffer())
+    const img=await decode(files[j],opt,'Snímek '+(j+1))
+    if(!j&&img.format!=='fits'){
+      logs.push(img.format.toUpperCase()+' · jasový FITS · bez EXPTIME · '+img.width+' × '+img.height+' → '+img.w+' × '+img.h+' · blok '+img.bin+' × '+img.bin)
+      if(['jpeg','png'].includes(img.format))logs.push('8bitový převod sRGB, pouze orientační jas.')
+    }
+    if(img.format==='fits'&&!(Number.isFinite(img.exposure)&&img.exposure>0))logs.push((j+1)+' · Chybí platný EXPTIME.')
     if(!mean) {
       w=img.w;h=img.h
       reference=img
       if(opt.sigma&&w*h*files.length>16000000)throw Error('Sigma-clipping podporuje součet do 16 Mpx.')
-      bias=await calibration(opt.bias)
-      dark=await calibration(opt.dark)
-      flat=await calibration(opt.flat)
+      bias=await calibration(opt.bias,'Bias')
+      dark=await calibration(opt.dark,'Dark')
+      flat=await calibration(opt.flat,'Flat')
       if(flat){
         let sum=0,n=0
         for(let i=0;i<w*h;i++){
@@ -97,8 +131,8 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
     }
     compatible(img)
     if(opt.hdr&&!(img.exposure>0&&Number.isFinite(img.exposure)))throw Error('Pro HDR musí mít všechny snímky EXPTIME.')
-    if(dark&&(!(dark.exposure>0)||dark.exposure!==img.exposure))throw Error('Dark vyžaduje stejný EXPTIME jako snímek.')
-    if(!opt.hdr&&Number.isFinite(reference.exposure)&&img.exposure!==reference.exposure)
+    if(dark&&(!Number.isFinite(dark.exposure)||!(dark.exposure>0)||dark.exposure!==img.exposure))throw Error('Dark vyžaduje stejný EXPTIME jako snímek.')
+    if(!opt.hdr&&(Number.isFinite(reference.exposure)||Number.isFinite(img.exposure))&&img.exposure!==reference.exposure)
       throw Error('Pro různé expoziční časy použij HDR.')
     const calibrated=i=>{
       const value=img.at(i)
@@ -169,6 +203,10 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   }
   // New minimal FITS file. Do not copy stale calibration, pointing or personal metadata.
   const cards={SIMPLE:'T',BITPIX:-64,NAXIS:2,NAXIS1:w,NAXIS2:h,NCOMBINE:used}
+  if(reference.format!=='fits'){
+    cards.SRCFMT="'"+reference.format.toUpperCase()+"'"
+    cards.BINNING=reference.bin
+  }
   if(opt.hdr)cards.BUNIT="'ADU/s'"
   if(opt.sigma)cards.COMBINE="'SIGMA'"
   if(trim)cards.COMBINE="'TRIMMEAN'"

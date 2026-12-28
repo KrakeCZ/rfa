@@ -20,7 +20,7 @@ function clearDraft(){
 }
 function fits(files,signal,status) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=200',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=astro',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -47,7 +47,7 @@ function fits(files,signal,status) {
       else end(data)
     }
     worker.postMessage({files,preview:el('quickFits').checked,trim:el('trimFits').checked,opt:{
-      align:el('alignFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
+      photos:el('photoFits').checked,jpeg:el('jpegFits').checked,align:el('alignFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
       hdr:el('hdrFits').checked,white:el('whiteFits').valueAsNumber,
       dark:el('darkFits').files[0],bias:el('biasFits').files[0],flat:el('flatFits').files[0]}})
   })
@@ -200,7 +200,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       (best?'Podle měření · '+labels[preview.accelerator]:'Bez měření · CPU'):labels[preview.accelerator]
     el('method').textContent=full?estimate(config):'PNG · rychlý náhled do 512 px'
     const video=videoBounds(config)
-    el('videoBackend').textContent=size==='sr'?'Vyber ONNX v Real-ESRGAN. Vstup do 960 × 540 px, nejvýše 10 sekund.':
+    el('videoBackend').textContent=size==='sr'?'Vyber ONNX v Real-ESRGAN. Vstup do 960 × 540 px, nejvýše 60 sekund.':
       config.title+' · '+target+(Number(size)<=512?' · nejvýše ':' · dlaždice ')+video.w+' × '+video.h+' px.'
     const sr=settings(true)
     const requested=[preview,config,sr].map(c=>c.accelerator)
@@ -298,16 +298,16 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         return
       }
       if(task==='linear'){
-        const {develop}=await import('./batch.js?v=200')
-        const {tiff,w,h}=await develop(el('negative').files[0],0,signal,false,true)
+        const {develop}=await import('./batch.js?v=astro')
+        const {tiff,w,h}=await develop(el('negative').files[0],0,signal,false,true,el('largeRaw').checked)
         signal.throwIfAborted()
         deliver(tiff,'tiff',null,'RGB16')
         status('Hotovo · lineární TIFF RGB16 · '+w+' × '+h,1)
         return
       }
       if(task==='develop'){
-        const {develop}=await import('./batch.js?v=200')
-        const img=await develop(el('negative').files[0],ev,signal,roll)
+        const {develop}=await import('./batch.js?v=astro')
+        const img=await develop(el('negative').files[0],ev,signal,roll,false,el('largeRaw').checked)
         signal.throwIfAborted()
         original?.close?.()
         original=input=img
@@ -350,7 +350,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       if(srVideo){c.scale=4;c.target=undefined;c.title='Real-ESRGAN ×4'}
       if(c.kind==='sr'&&c.file?.size>20*1024*1024)throw Error('Vyber ONNX do 20 MiB.')
       if(!['zero','fast'].includes(c.kind)&&!c.file)throw Error('Nejdřív vyber soubor pro '+c.title+'.')
-      const tiledVideo=task==='video'&&['native','1080','2160','custom','sr'].includes(el('videoSize').value)
+      const tiledVideo=task==='video'&&['fill1080','fill2160','native','1080','2160','custom','sr'].includes(el('videoSize').value)
       c.frameTuning={...c.tuning,contrast:task==='video'&&!tiledVideo&&c.tuning.contrast}
       // A full photo uses one global contrast pass after blending tiles.
       if((task==='photo'||task==='batch'||tiledVideo)&&c.tuning.contrast)delete c.frameTuning.tone
@@ -426,7 +426,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
       engine=session({...c,transferFrames:true},signal,status)
       if(task==='video'){
-        const {video}=await import('./video.js?v=200')
+        const {video}=await import('./video.js?v=scale')
         signal.throwIfAborted()
         Object.assign(c,{bounds:videoBounds(c),size:el('videoSize').value,customWidth:el('videoWidth').valueAsNumber,
           customHeight:el('videoHeight').valueAsNumber,lock:el('videoLock').checked,motion:el('videoMotion').value})
@@ -516,6 +516,15 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('continue').onclick=()=>{if(result)change(result)}
   el('undoInput').onclick=()=>change(original,true)
   el('discard').onclick=clear
+  el('photoFits').onchange=()=>{
+    const photo=el('photoFits').checked
+    el('fits').accept=photo?'.jpg,.jpeg,.png,.tif,.tiff,.hdr,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef':'.fits,.fit,.fts,application/fits'
+    el('fitsPick').textContent=photo?'Vybrat fotografie':'Vybrat FITS'
+    el('jpegFits').disabled=!photo
+    el('jpegFits').checked=false
+    el('fits').value=''
+    el('fits').onchange()
+  }
   preference(el('quickFits'),'fits:preview')
   el('quickFits').onchange=()=>{if(!el('quickFits').checked)clearDraft()}
   el('runPorts').onclick=()=>run('ports')

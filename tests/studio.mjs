@@ -38,7 +38,7 @@ const tiff=new DataView(await linearTiff(new Uint16Array([1,32768,65535]),1,1).a
 assert.equal(tiff.getUint16(164,true),65535)
 assert.equal(videoSize(2160,3840,{size:'1080'},1).h,1920)
 assert.equal(videoSize(960,540,{size:'sr'},1).w,3840)
-assert.throws(()=>videoSize(960,540,{size:'sr'},11))
+assert.throws(()=>videoSize(960,540,{size:'sr'},61))
 assert.throws(()=>videoSize(7680,4320,{size:'native'},1))
 assert.equal(videoSize(480,360,{size:'custom',customWidth:1280,lock:true},1).h,960)
 const port={name:'a',file:'a.f32',shape:[2]}
@@ -112,3 +112,16 @@ console.log('Preview latency thresholds, shape floor and manual ceiling passed')
     for(const name in mocks)if(old[name])Object.defineProperty(globalThis,name,old[name]);else delete globalThis[name]
   }
 }
+
+import {fromRGB,studioTiff,plane} from '../assets/lab/astro-photo.js'
+assert.equal(studioTiff(new Uint8Array(tiff.buffer)).rgb[1],32768)
+assert.throws(()=>studioTiff(new Uint8Array(160)))
+const mono=fromRGB(Uint16Array.of(65535,65535,65535,0,0,0),1,2)
+assert.deepEqual([...mono.values],[0,1])
+assert.equal(plane(4000,3000).image.bin,2)
+assert.equal(videoSize(288,512,{size:'fill2160'},10.74).w,2160)
+assert.equal(videoSize(288,512,{size:'2160'},10.74).w,288)
+assert.equal(videoSize(288,512,{size:'sr'},10.74).h,2048)
+await assert.rejects(stack([fits([3])],{dark:fits([1],2)}),/EXPTIME/)
+await assert.rejects(stack([Object.assign(new Blob(['bad']),{name:'bad.jpg'})],{photos:true}),/JPEG/)
+console.log('Photo bridge, orientation, dark exposure, JPEG gate and portrait video passed')
