@@ -33,12 +33,13 @@ export function graphDevices(graph){
   }catch{}
   return []
 }
-export async function openNN(target='auto'){
+export async function openNN(target='auto',power){
   const status=nnStatus()
   if(status!=='available')throw Error(nnReasons[status])
   const routes=target==='auto'?['npu','gpu','default']:[target]
   for(const route of routes){
     const options={accelerated:route!=='cpu'}
+    if(['low-power','high-performance'].includes(power))options.powerPreference=power
     if(route!=='default')options.deviceType=route
     let context
     try{context=await navigator.ml.createContext(options)}

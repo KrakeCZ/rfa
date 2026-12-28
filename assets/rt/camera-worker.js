@@ -38,7 +38,7 @@ async function compile(bytes,options) {
   const nn=options.accelerator==='webnn',target=options.target==='gpu'?'gpu':'npu'
   const graphs=[]
   if(nn){
-    const {graphDevices}=await import('../live/nn-support.js?v=nn3')
+    const {graphDevices}=await import('../live/nn-support.js?v=auto1')
     self.visionGraphReady=graph=>graphs.push(graphDevices(graph))
   }
   let model
@@ -112,7 +112,7 @@ async function customEngine(file,options) {
   if(spec.hash!==options.hash)throw Error('Soubor se změnil. Vyber ho znovu.')
   if(spec.profile?.edge){
     note('Sestavuji profil · '+spec.profile.name)
-    const {familyEngine}=await import('./family.js?v=size1')
+    const {familyEngine}=await import('./family.js?v=auto1')
     const engine=await familyEngine(bytes,spec,options.accelerator,api,options.threads,options.target)
     confirmed=engine.confirmed
     backend=engine.backend
@@ -150,11 +150,11 @@ async function customEngine(file,options) {
   }
 }
 let pageContext=false, liteNN
-async function nn(weights,{target,pageNN}) {
+async function nn(weights,{target,pageNN,power}) {
   if(!pageContext){
-    const {nnEngine}=await import('../live/webnn.js?v=nn3')
-    const {nnReasons}=await import('../live/nn-support.js?v=nn3')
-    try{runner=await nnEngine(weights,onLost,target)}
+    const {nnEngine}=await import('../live/webnn.js?v=auto1')
+    const {nnReasons}=await import('../live/nn-support.js?v=auto1')
+    try{runner=await nnEngine(weights,onLost,target,power)}
     catch(e){
       // A worker can expose the interface but reject context creation.
       // Never retry access denied by policy on a different global.
@@ -163,8 +163,8 @@ async function nn(weights,{target,pageNN}) {
     }
   }
   if(pageContext){
-    const {windowEngine}=await import('../live/nn-window.js?v=nn3')
-    runner=await windowEngine(weights,onLost,target)
+    const {windowEngine}=await import('../live/nn-window.js?v=auto1')
+    runner=await windowEngine(weights,onLost,target,power)
   }
   backend='WebNN'+(pageContext?' · přes stránku':'')
 }
@@ -176,7 +176,7 @@ async function gpu(weights) {
 }
 async function init({kind,file,edge,options={}}) {
   effects=await import('../live/effects.js?v=studio2')
-  const {nnStatus,nnReasons}=await import('../live/nn-support.js?v=nn3')
+  const {nnStatus,nnReasons}=await import('../live/nn-support.js?v=auto1')
   const nnState=nnStatus()
   if(options.accelerator==='webnn'&&nnState!=='available'){
     if(!['absent','partial'].includes(nnState))throw Error(nnReasons[nnState])

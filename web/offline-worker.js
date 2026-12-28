@@ -11,7 +11,7 @@ self.addEventListener('fetch',event=>{
   const url=new URL(request.url)
   url.search=url.hash=''
   if(url.pathname.endsWith('/'))url.pathname+='index.html'
-  event.respondWith((async()=>{
+  const load=async()=>{
     try{return await fetch(request,request.mode==='navigate'?{cache:'no-cache'}:{})}
     catch(e){
       const index=await caches.open(prefix)
@@ -23,5 +23,18 @@ self.addEventListener('fetch',event=>{
       if(saved)return saved
       throw e
     }
+  }
+  event.respondWith((async()=>{
+    const response=await load()
+    if(!response.ok||response.redirected||response.type==='opaque')return response
+    const navigation=request.mode==='navigate'&&['index.html','kamera/index.html'].some(p=>url.href===root+p)
+    if(!navigation&&request.destination!=='worker')return response
+    try{
+      if(!await (await caches.open(prefix)).match(root+'.isolate'))return response
+      const headers=new Headers(response.headers)
+      headers.set('Cross-Origin-Embedder-Policy','require-corp')
+      if(navigation)headers.set('Cross-Origin-Opener-Policy','same-origin')
+      return new Response(response.body,{headers,status:response.status,statusText:response.statusText})
+    }catch{return response}
   })())
 })

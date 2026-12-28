@@ -41,7 +41,7 @@ export async function familyEngine(bytes,spec,accelerator,api,threads,target){
   if(gpu&&!navigator.gpu)throw Error('WebGPU není k dispozici.')
   const graph=spec.profile.hvi&&!gpu&&!nn?new Uint8Array(bytes):await materialize(bytes,spec.hash)
   setGraphSize(graph,spec.profile,spec.input.w)
-  const {openGraph}=await import('./onnx.js?v=nn3')
+  const {openGraph}=await import('./onnx.js?v=auto1')
   const {ort,session,backend,verify}=await openGraph(graph,accelerator,threads,target)
   const names=spec.profile.hvi?['input','alpha_s','alpha_i','gamma']:['input']
   if(session.inputNames.join()!==names.join()||session.outputNames.join()!=='output')

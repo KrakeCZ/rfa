@@ -53,3 +53,12 @@
 #hwSave:not([hidden]){display:flex;align-items:center;min-height:44px}
 #labTools #hwManager summary::after{content:"+";font:22px var(--mono);color:var(--aqua)}
 #labTools #hwManager[open] summary::after{content:"−"}
+#hwManager button,#compareLive,#forgetLive,#fileQueue button,#openQueue{min-height:44px;background:var(--field);color:var(--blue);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+#recentRuns,#queuedFiles{max-height: min(45vh,24rem);overflow:auto;overflow-wrap:anywhere}
+#compareNote,#isolateNote{display:block;overflow-wrap:anywhere}
+#fileQueue{color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:16px;width:min(92vw,40rem)}
+#fileQueue::backdrop{background:#0009}
+#queuedFiles label{display:flex;align-items:center;gap:12px;min-height:44px}
+#queuedFiles input{width:20px;height:20px;flex-shrink:0}
+.shutter{display:flex;flex-wrap:wrap;gap:6px}
+.shutter button{min-height:44px;background:var(--field);color:var(--blue);border:1px solid var(--line);border-radius:8px;padding:8px}

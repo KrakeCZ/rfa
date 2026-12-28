@@ -1,4 +1,4 @@
-import {threadLimit} from '../lab/policy.js?v=nn3'
+import {threadLimit} from '../lab/policy.js?v=auto1'
 
 // An output on the requested device does not guarantee all ops ran there.
 export async function openGraph(bytes,accelerator,threads,target){

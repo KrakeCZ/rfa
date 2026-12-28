@@ -1,6 +1,6 @@
-import {computeWorker} from '../live/nn-window.js?v=nn3'
-import {nnReasons} from '../live/nn-support.js?v=nn3'
-import {policy,nextBackend,transition} from './policy.js?v=nn3'
+import {computeWorker} from '../live/nn-window.js?v=auto1'
+import {nnReasons} from '../live/nn-support.js?v=auto1'
+import {policy,nextBackend,transition} from './policy.js?v=auto1'
 export const labels={wasm:'CPU',webgpu:'WebGPU',webnn:'WebNN'}
 export function matches(requested,actual){
   if(requested==='wasm')return !/WebGPU|WebNN/.test(actual)
@@ -61,9 +61,9 @@ export function session(config,signal,report) {
     signal.throwIfAborted()
     try {
       if(!ready){
-        worker=computeWorker(new URL(onnx?'../rt/astro-worker.js?v=nn3':'../rt/camera-worker.js?v=size1',import.meta.url),accelerator,config.kind)
+        worker=computeWorker(new URL(onnx?'../rt/astro-worker.js?v=auto1':'../rt/camera-worker.js?v=auto1',import.meta.url),accelerator,config.kind)
         const msg=await ask({type:'init',kind:config.kind,edge:config.edge,file:config.file,
-          options:{side:config.w,hash:config.hash,accelerator,target:settings.target,threads:settings.threads}})
+          options:{side:config.w,hash:config.hash,accelerator,power:settings.power,target:settings.target,threads:settings.threads}})
         backend=msg.backend
         if(config.strict&&msg.confirmed===false)throw Error('Nelze ověřit akceleraci')
         if(!matches(accelerator,backend)){

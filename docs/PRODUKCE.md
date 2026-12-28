@@ -1,6 +1,12 @@
-# Kontrola nasazení Vision Lab · 26. 12. 2026
+# Kontrola nasazení Vision Lab · 28. 12. 2026
 
 **Verdikt pro veřejnou laboratoř** – po úspěšných testech konkrétního commitu lze zveřejnit experimentální verzi. Pro garantovanou akceleraci na telefonu a dlouhé úlohy chybí měření na skutečných zařízeních. WebNN zůstává experimentální.
+
+## Ověření v1.3.0
+
+Na místním HTTP serveru bez izolačních hlaviček se v Chromiu 158 po zapnutí izolace zpřístupnila sdílená paměť. Pro MobileIE-6Ch na CPU jsme v seznamu cílů prohlížeče viděli vedle výpočetního workeru jeden další worker ONNX při limitu 2 a tři při limitu 4. Po instalaci offline kopie izolace přežila výpadek sítě a šla vypnout i offline. Softwarový adaptér nehlásil shader-f16. Srovnání FP16 na podporovaném zařízení a ověření fyzické závěrky zbývá.
+
+Automatika kamery je dostupná na vyžádání. Okno dávky podporuje i výběr složky podle možností prohlížeče. Výsledky staršího auditu níže platí pro tehdejší testované konfigurace.
 
 ## Co je v hlavní větvi
 
@@ -36,7 +42,7 @@ Při porovnání cest souborů, identifikátorů ovládacích prvků a hodnot ro
 3. Na telefonu ověř přepnutí objektivu, zoom, čas a ISO, deset minut obrazu, návrat z pozadí, plnou fotografii 12 Mpx a delší video se zvukem. Zkontroluj rozměry, synchronizaci, možnost zastavení a stabilitu po zahřátí. Pro 50 a 200 Mpx ověř zvlášť dekódování vstupu, paměť a možnost přímého zápisu. Limity souboru nezaručují dostatek RAM.
 4. Při opakovaném pádu ulož diagnostiku bez snímků a porovnej identický vstup na CPU a WebGPU. Při regresi webu vrať změnu opravným commitem na hlavní větvi a znovu spusť celou kontrolu.
 
-Dávky vybraných souborů, experimentální RAW a časové filtry videa jsou dostupné. Čeká nás obnovení exportu, volba složky a ověření původního rozlišení videa. Viz [plán a přejímací testy](PLAN-V1.md).
+Dávky vybraných souborů, experimentální RAW a časové filtry videa jsou dostupné. Čeká nás obnovení exportu BigTIFF a ověření původního rozlišení videa. Viz [plán a přejímací testy](PLAN-V1.md).
 
 ## Doplnění 27. 12. 2026
 

@@ -275,3 +275,17 @@ try{
   else delete globalThis.localStorage
 }
 console.log('WebNN routing, readback, confirmed CPU ranking and saved choice OK')
+
+import {recommend,automatic} from '../assets/live/automatic.js'
+const candidates=[
+  {accelerator:'wasm',ms:10,samples:[9,10,10,11,12]},
+  {accelerator:'webnn',ms:9.8,samples:[9,9,9.8,11,14]},
+  {accelerator:'webgpu',ms:1,error:'nepotvrzeno'}
+]
+assert.equal(recommend(candidates,'auto'),'wasm')
+assert.equal(recommend(candidates,'maximum'),'webnn')
+assert.equal(recommend(candidates,'balanced'),'wasm')
+assert.equal(recommend(candidates.slice(2),'auto'),undefined)
+assert.equal(automatic('webgpu'),false)
+assert.equal(automatic('eco'),true)
+console.log('Live recommendations, CPU margin and uncertain backend rejection OK')

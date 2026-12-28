@@ -1,6 +1,6 @@
 // Probe the same execution environment as inference, without requesting a camera.
 self.onmessage=async()=>{
-  const {nnStatus,inspectNN}=await import('../live/nn-support.js?v=nn3')
+  const {nnStatus,inspectNN}=await import('../live/nn-support.js?v=auto1')
   const flags={logical:navigator.hardwareConcurrency||null,isolated:!!self.crossOriginIsolated,
     shared:typeof SharedArrayBuffer==='function',webnn:nnStatus()==='available',
     webgpu:!!navigator.gpu?.requestAdapter,adapter:false,fp16:null,subgroups:null,software:null,

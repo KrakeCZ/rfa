@@ -169,7 +169,19 @@
    </div>
    <p id="shapeInfo"></p>
    <div id="liveCompute">
-     <label id="backendBox">Výpočet živého náhledu<select id="accelerator"><option value="wasm">CPU · výchozí</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option><option value="webnn">WebNN · experiment</option></select></label>
+     <label id="backendBox">Výpočet živého náhledu<select id="accelerator">
+       <option value="auto">Automaticky · podle měření</option>
+       <option value="maximum">Maximální výkon · medián</option>
+       <option value="balanced">Vyvážený · nejkratší nejhorší čas</option>
+       <option value="eco">Úsporný · nejvýše 10 úprav/s</option>
+       <optgroup label="Ruční výběr"><option selected value="wasm">CPU · výchozí</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option><option value="webnn">WebNN · experiment</option></optgroup></select></label>
+     <button id="compareLive" type="button">Porovnat a vybrat pro kameru</button>
+     <small id="compareNote" role="status"></small>
+     <details><summary>Jak se vybírá výkon</summary>
+      <p>Bez zapnutí kamery porovnáme CPU, WebGPU a WebNN na stejném vzoru. Po zahřátí měříme pět běhů včetně přenosu. Maximální výkon volí nejnižší medián. Automatika ponechá CPU při rozdílu do 5 %. Vyvážený režim porovná nejpomalejší běh. Úsporný omezí počet úprav, skutečnou spotřebu neměří.</p>
+      <p>Volba se použije při spuštění. Po změně rozměrů nebo úprav měření zopakuj. Výsledek platí pro testovací vzor, živé FPS mohou být jiné.</p>
+      <button id="forgetLive" type="button">Zapomenout měření tohoto vstupu</button>
+     </details>
      <p id="backendStatus" role="status"></p>
      <button id="retryBackend" type="button" hidden>Zkusit znovu</button>
      <label for="previewSize">Delší strana náhledu</label>

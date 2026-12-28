@@ -1,15 +1,17 @@
-import {nnReasons,nnStatus,inspectNN} from '../live/nn-support.js?v=nn3'
+import {manager} from './manager.js?v=1'
+import {isolation} from './isolation.js?v=1'
+import {nnReasons,nnStatus,inspectNN} from '../live/nn-support.js?v=auto1'
 import {preference} from '../live/preferences.js?v=1'
-import {policy,threadLimit} from './policy.js?v=nn3'
-import {benchmark} from './performance.js?v=size1'
-import {labels,fallbackReason} from './session.js?v=size1'
+import {policy,threadLimit} from './policy.js?v=auto1'
+import {benchmark} from './performance.js?v=auto1'
+import {labels,fallbackReason} from './session.js?v=auto1'
 
 const el=id=>document.getElementById(id)
 let current
 export function cancelHardware(){current?.abort()}
 function probe(signal){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('../rt/probe.js?v=nn3',import.meta.url))
+    const worker=new Worker(new URL('../rt/probe.js?v=auto1',import.meta.url))
     const timer=setTimeout(()=>end(null),10000)
     const abort=()=>end(null)
     function end(data){
@@ -74,7 +76,18 @@ export function mountHardware(change,busy){
   el('threadInfo').textContent=threads.disabled?
     'Více vláken vyžaduje izolovanou stránku se sdílenou pamětí a alespoň dva logické procesory.':
     'Vyšší počet vláken nemusí být rychlejší. Zkus měření se stejným modelem.'
-  for(const input of [fallback,threads,el('nnTarget')]){
+  const test=document.getElementById('precisionTest'),note=document.getElementById('precisionNote')
+  test.onclick=async()=>{
+    if(current||busy()){note.textContent='Nejdřív ukonči probíhající výpočet.';return}
+    test.disabled=true
+    note.textContent='Měřím…'
+    try{note.textContent=await (await import('./precision.js?v=1')).precision()}
+    catch{note.textContent='Porovnání selhalo nebo výsledek neprošel kontrolou.'}
+    finally{test.disabled=false}
+  }
+  manager(()=>!!current||busy())
+  isolation(()=>!!current||busy())
+  for(const input of [fallback,threads,el('nnTarget'),el('nnPower')]){
     preference(input,'hw:'+input.id)
     if(input.selectedOptions[0]?.disabled)input.value='1'
     input.addEventListener('change',change)

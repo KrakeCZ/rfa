@@ -16,6 +16,12 @@ Prohlédni si, jak se na stejné kresbě liší **Zero-DCE 512**, **MIRNet** a b
 
 Testovací [kresba víčka](assets/target.svg) ukazuje změnu barev a kontrastu. Jasnější skvrna sama nepotvrzuje vlastní svit předmětu. Z obrazu nelze určit radioaktivitu ani dávku. K pokusu stačí obyčejné oranžové víčko, bílý papír a dvě různá osvětlení.
 
+## Výkon v1.3.0
+
+V [nastavení hardwaru](https://krakecz.github.io/rfa/kamera/#hwManager) můžeš zapnout izolaci stránky. Ulož rozdělanou práci, stránka se obnoví. Zkontroluj sdílenou paměť a zkus u stejného ONNX modelu 1, 2 a podle podpory 4 vlákna. Počet vláken je limit pro ONNX na CPU. V [kameře](https://krakecz.github.io/rfa/kamera/) použij **Porovnat a vybrat pro kameru** po volbě modelu a velikosti. Rychlý test hardwaru měří jen Fast Retinex.
+
+[Podrobný postup](docs/KAMERA.md#výběr-výkonu) · [Další etapy](docs/PLAN-V1.md). V dávkách můžeš procházet soubory v samostatném okně a v podporovaných prohlížečích vybrat složku. Uživatelé offline kopie ji mohou [aktualizovat](https://krakecz.github.io/rfa/#offline) bez mazání knihovny.
+
 ## Noční studio V1
 
 [Otestovat hardware](https://krakecz.github.io/rfa/#hwManager) · [Nastavit zálohy v kameře](https://krakecz.github.io/rfa/kamera/#hwManager) · [Jak číst výsledky](docs/WEB.md#webnn-a-výběr-zařízení)

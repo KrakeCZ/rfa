@@ -1,13 +1,13 @@
-import {openNN,nnError,nnReasons,graphDevices} from './nn-support.js?v=nn3'
+import {openNN,nnError,nnReasons,graphDevices} from './nn-support.js?v=auto1'
 // Fixed NHWC graphs. Only called with verified Zero-DCE weights or no weights.
 // deviceType is a preference. The browser may choose a different device.
-export async function nnEngine(weights,onLost,target='auto'){
+export async function nnEngine(weights,onLost,target='auto',power){
   let active,closed=false
   async function create(route){
     let engine
     engine=await createEngine(weights,()=>{
       if(engine&&active===engine&&!closed)onLost?.()
-    },route)
+    },route,power)
     if(closed){engine.close();throw Error(nnReasons.lost)}
     return engine
   }
@@ -47,8 +47,8 @@ export async function nnEngine(weights,onLost,target='auto'){
   run.close=()=>{closed=true;active.close()}
   return run
 }
-async function createEngine(weights,onLost,target) {
-  const {context:ctx,route}=await openNN(target)
+async function createEngine(weights,onLost,target,power) {
+  const {context:ctx,route}=await openNN(target,power)
   let closed=false,lost=false,stage
   ctx.lost?.then(()=>{
     if(closed)return

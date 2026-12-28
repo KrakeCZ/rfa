@@ -8,6 +8,13 @@
         <option value="npu">Preferovat NPU</option>
       </select>
     </label>
+    <label>Spotřeba WebNN
+      <select id="nnPower">
+        <option value="default">Podle prohlížeče</option>
+        <option value="high-performance">Maximální výkon</option>
+        <option value="low-power">Úsporný režim</option>
+      </select>
+    </label>
     <label>Když WebNN selže
       <select id="nnFallback">
         <option value="gpu">WebNN → WebGPU → CPU</option>
@@ -22,8 +29,23 @@
   </div>
   <p id="nnHint">U Zero-DCE a Fast Retinexu automatika zkusí po NPU také GPU, pokud prohlížeč požadavek odmítne nebo ohlásí jen CPU. U LiteRT a ONNX automatika žádá NPU. WebGPU je samostatná záloha.</p>
   <small id="threadInfo"></small>
+  <p>Preferenci spotřeby předáváme přímo WebNN pro Zero-DCE a Fast Retinex. Prohlížeč ji může ignorovat. LiteRT a ONNX řídí vlastní runtime.</p>
+  <button type="button" id="isolate" hidden></button>
+  <small id="isolateNote"></small>
+  <details><summary>Konfigurace a poslední měření</summary>
+    <p>JSON obsahuje volby WebNN, zálohy a počet vláken. Měření zůstávají na tomto zařízení.</p>
+    <button id="exportHw" type="button">Uložit konfiguraci</button>
+    <button id="resetHw" type="button">Výchozí hardware</button>
+    <label>Načíst konfiguraci <input type="file" id="importHw" accept=".json"></label>
+    <p role="status" id="configStatus"></p>
+    <ol id="recentRuns"></ol>
+    <button type="button" id="clearRuns">Vymazat historii</button>
+  </details>
   <p>Volby platí pro další spuštění v laboratoři i kameře. U WebNN vybírá zařízení prohlížeč. Použití NPU nelze zaručit.</p>
   <p>Pokud má WebNN jen stránka, Zero-DCE a Fast Retinex ho mohou využít přes ni. LiteRT a ONNX vyžadují podporu ve výpočetním vlákně.</p>
+  <button type="button" id="precisionTest">Porovnat FP16 a FP32 ve WebGPU</button>
+  <small>Testovací křivka na 65 536 hodnotách, medián pěti běhů včetně čtení. Přesnost modelů se nemění.</small>
+  <p id="precisionNote" role="status"></p>
   <strong>Test bez kamery a modelů</strong>
   <p>Fast Retinex na kresbě 256 × 192 px. Po zahřátí porovnám medián pěti výpočtů včetně přenosu a odchylku od CPU. Pro konkrétní model použij jeho vlastní měření.</p>
   <button type="button" class="btn" id="hardwareTest">Otestovat hardware</button>

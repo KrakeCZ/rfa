@@ -1,12 +1,12 @@
-import {nnStatus} from '../live/nn-support.js?v=nn3'
-import {cancelHardware} from './hardware.js?v=size1'
-import {policy} from './policy.js?v=nn3'
+import {nnStatus} from '../live/nn-support.js?v=auto1'
+import {cancelHardware} from './hardware.js?v=auto1'
+import {policy} from './policy.js?v=auto1'
 import {library} from '../live/library.js?v=1'
-import {setupSR} from '../live/controls.js?v=nn3'
-import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=size1'
+import {setupSR} from '../live/controls.js?v=auto1'
+import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=auto1'
 import {layout,render} from './large.js?v=3'
 import {canvas,ctx,tiled,tileCount} from './tiles.js?v=5'
-import {session,labels} from './session.js?v=size1'
+import {session,labels} from './session.js?v=auto1'
 
 import {preference} from '../live/preferences.js?v=1'
 const el=id=>document.getElementById(id)
@@ -47,6 +47,7 @@ function fits(files,signal,status) {
   })
 }
 
+import {recordRun} from './manager.js?v=1'
 export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend}) {
   let original,sample,input,result,url,controller,step=0
   function report(text,progress,error=false){
@@ -300,6 +301,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       if(measuring){
         const record=await benchmark(c,signal,status)
         signal.throwIfAborted()
+        recordRun('Laboratoř',c,record)
         results(c,record)
         if(!record.winner){
           remember(profile(c),null)
@@ -322,7 +324,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
       engine=session({...c,transferFrames:true},signal,status)
       if(task==='batch'){
-        const files=Array.from(el('photos').files)
+        const files=queued.slice()
         if(!files.length||files.length>50)throw Error('Vyber 1 až 50 fotografií.')
         const {batch}=await import('./batch.js?v=2')
         const {blob,ok}=await batch(files,ev,c,engine,signal,status,el('batchList'),roll)
@@ -403,10 +405,42 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   preference(el('quickFits'),'fits:preview')
   el('quickFits').onchange=()=>{if(!el('quickFits').checked)clearDraft()}
   el('halt').onclick=()=>{cancel();report('Zpracování zastaveno.')}
-  for(const [id,label,button,task] of [['negative','rawName','developOne','develop'],['photos','batchName','runBatch','batch'],['clip','clipName','convert','video'],['fits','fitsName','stack','fits']]){
+  let queued=[]
+  const folder=el('folderInput'),queue=el('fileQueue'),list=el('queuedFiles')
+  el('batchFolder').hidden=!('webkitdirectory' in folder)
+  el('openQueue').onclick=()=>queue.showModal()
+  el('closeQueue').onclick=()=>queue.close()
+  el('runBatch').onclick=()=>run('batch')
+  folder.onchange=el('photos').onchange=event=>{
+    const extensions=el('photos').accept.split(',')
+    const files=Array.from(event.target.files).filter(f=>event.target!==folder||extensions.some(ext=>f.name.toLowerCase().endsWith(ext)))
+    event.target.value=''
+    const checks=files.map((file,i)=>{
+      const box=Object.assign(document.createElement('input'),{type:'checkbox',checked:i<50})
+      const label=document.createElement('label')
+      label.append(box,file.webkitRelativePath||file.name)
+      const li=document.createElement('li')
+      li.append(label)
+      return {box,li}
+    })
+    function update(){
+      queued=files.filter((f,i)=>checks[i].box.checked)
+      el('queueCount').textContent=el('batchName').textContent=files.length?'Vybráno '+queued.length+' z '+files.length+' · limit 50 fotografií':'Žádné podporované fotografie.'
+      el('runBatch').disabled=!queued.length||queued.length>50
+      el('batchList').replaceChildren()
+      clear()
+    }
+    list.replaceChildren(...checks.map(x=>x.li))
+    list.onchange=update
+    el('openQueue').disabled=!files.length
+    el('queueAll').onclick=()=>{checks.forEach(({box},i)=>box.checked=i<50);update()}
+    el('queueNone').onclick=()=>{checks.forEach(({box})=>box.checked=false);update()}
+    update()
+    if(files.length>50)queue.showModal()
+  }
+  for(const [id,label,button,task] of [['negative','rawName','developOne','develop'],['clip','clipName','convert','video'],['fits','fitsName','stack','fits']]){
     el(id).onchange=()=>{
       const files=el(id).files
-      if(id==='photos')el('batchList').replaceChildren()
       el(label).textContent=files.length>1?files.length+' souborů':files[0]?.name||''
       el(button).disabled=!files.length
       clear()

@@ -82,7 +82,7 @@ def vision(browser, url, video=False):
             body="export async function gpuEngine(){throw Error('unavailable')}"))
     p.evaluate('''async () => {
       const {profile,remember}=await import('./assets/lab/performance.js')
-      const {tuning}=await import('./assets/live/controls.js?v=nn3')
+      const {tuning}=await import('./assets/live/controls.js?v=auto1')
       remember(profile({kind:'fast',w:512,h:512,tuning:tuning('fast')}),'webgpu')
     }''')
     p.click('#nativeSize')

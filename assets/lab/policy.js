@@ -15,7 +15,8 @@ export function policy(){
   const gpu=globalThis.document?.getElementById('nnFallback')?.value!=='cpu'
   const requested=Number(globalThis.document?.getElementById('cpuThreads')?.value)
   const target=globalThis.document?.getElementById('nnTarget')?.value
-  return {gpu,...(['gpu','npu'].includes(target)?{target}:{}),threads:[2,4].includes(requested)&&requested<=threadLimit()?requested:1}
+  const power=globalThis.document?.getElementById('nnPower')?.value
+  return {gpu,...(['low-power','high-performance'].includes(power)?{power}:{}),...(['gpu','npu'].includes(target)?{target}:{}),threads:[2,4].includes(requested)&&requested<=threadLimit()?requested:1}
 }
 export function nextBackend(current,settings){
   if(current==='webnn'&&settings.gpu)return 'webgpu'

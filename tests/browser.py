@@ -526,6 +526,50 @@ def hardware(browser, url):
     print('Shared HW settings, strict benchmark, stop and local report passed', flush=True)
 
 
+def isolated_camera(browser, url):
+    p = browser.new_page(viewport={'width': 390, 'height': 820})
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.on('dialog', lambda d: d.accept())
+    p.goto(url + 'kamera/#hwManager')
+    p.select_option('#nnPower', 'low-power')
+    p.click('#isolate')
+    p.wait_for_function("() => crossOriginIsolated && typeof SharedArrayBuffer==='function'")
+    expect(p.locator('#nnPower')).to_have_value('low-power')
+    if p.evaluate('navigator.hardwareConcurrency') >= 2:
+        p.select_option('#cpuThreads', '2')
+    p.evaluate(VIDEO)
+    p.click('[data-mode=fast]')
+    p.select_option('#accelerator', 'balanced')
+    p.click('#compareLive')
+    expect(p.locator('#compareNote')).to_contain_text('Vybráno', timeout=120000)
+    assert not p.evaluate('window.calls')
+    expect(p.locator('#accelerator')).to_have_value('balanced')
+    p.reload()
+    p.click('[data-mode=fast]')
+    expect(p.locator('#compareNote')).to_contain_text('Uloženo')
+    p.select_option('#previewSize', '360')
+    expect(p.locator('#compareNote')).to_contain_text('Bez měření')
+    p.goto(url + '#hwManager')
+    assert p.evaluate('crossOriginIsolated')
+    expect(p.locator('#recentRuns li')).to_have_count(1)
+    p.click('#isolate')
+    p.wait_for_function('() => !crossOriginIsolated')
+    expect(p.locator('#cpuThreads')).to_be_disabled()
+    p.goto(url + '#batch')
+    p.set_input_files('#photos',[{'name':str(i)+'.png','mimeType':'image/png','buffer':b'x'} for i in range(52)])
+    expect(p.locator('#fileQueue')).to_be_visible()
+    expect(p.locator('#queuedFiles input:checked')).to_have_count(50)
+    p.click('#queueNone')
+    expect(p.locator('#runBatch')).to_be_disabled()
+    p.check('#queuedFiles input >> nth=51')
+    p.click('#closeQueue')
+    expect(p.locator('#runBatch')).to_be_enabled()
+    assert not errors, errors
+    p.close()
+    print('Isolation, live recommendation, settings, history and batch window OK',flush=True)
+
+
 def main():
     name = sys.argv[1]
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT/'_site')) as server:
@@ -540,6 +584,8 @@ def main():
                 kw['executable_path'] = os.environ['BROWSER_PATH']
             browser = engine.launch(**kw)
             print(name, browser.version, sys.platform, flush=True)
+            if name == 'chromium':
+                isolated_camera(browser, url)
             hardware(browser,url)
             from photo_import import photo_import
             photo_import(browser, url)

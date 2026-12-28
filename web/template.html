@@ -228,7 +228,15 @@
      </details>
      <details id="batch"><summary>Dávkové zpracování fotografií <svg><use href="#plus"/></svg></summary>
        <p>Vyber nahoře model a nastavení pro celou fotku. Zpracuje se postupně až 50 souborů. Každý výsledek bude PNG v původní velikosti do 64 Mpx. Výsledný ZIP má limit 256 MiB. BigTIFF a zvětšení jsou dostupné samostatně.</p>
-       <div class="labbuttons"><label class="pick">Vybrat fotky<input type="file" multiple id="photos" accept=".jpg,.jpeg,.png,.webp,.avif,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef,.hdr"></label><button id="runBatch" disabled>Zpracovat dávku</button></div>
+       <div class="labbuttons"><label class="pick">Vybrat fotky<input type="file" multiple id="photos" accept=".jpg,.jpeg,.png,.webp,.avif,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef,.hdr"></label><label class="pick" id="batchFolder" hidden>Vybrat složku<input type="file" id="folderInput" webkitdirectory multiple></label><button id="openQueue" disabled>Prohlédnout výběr</button><button id="runBatch" disabled>Zpracovat dávku</button></div>
+       <dialog id="fileQueue" aria-labelledby="queueTitle">
+        <h3 id="queueTitle">Fotografie v dávce</h3>
+        <p id="queueCount" role="status"></p>
+        <button id="queueAll" type="button">Prvních 50</button>
+        <button id="queueNone" type="button">Odznačit vše</button>
+        <ol id="queuedFiles"></ol>
+        <button type="button" id="closeQueue">Hotovo</button>
+       </dialog>
        <small id="batchName"></small><ol id="batchList"></ol>
      </details>
      <details id="offline"><summary>Offline balíček · V1 <svg><use href="#plus"/></svg></summary>

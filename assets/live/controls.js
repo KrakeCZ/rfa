@@ -1,4 +1,4 @@
-import {nnStatus} from './nn-support.js?v=nn3'
+import {nnStatus} from './nn-support.js?v=auto1'
 // The browser may advertise a control without granting write access to it.
 // Keep requested values separate from the settings exposed by the track.
 const $=id=>document.getElementById(id)
@@ -54,6 +54,15 @@ function slider(slot,id,title,{min,max,step},initial,onchange,unit='',live=true)
   const reset=button('↺','Obnovit',()=>{input.value=initial})
   row.append(label,output,reset,down,input,up)
   slot.append(row)
+  if(id==='exposureTime'){
+    const presets=document.createElement('div')
+    presets.className='shutter'
+    for(const [text,fraction] of [['Nejkratší',0],['Polovina rozsahu',.5],['Nejdelší',1]]){
+      const value=min+Math.floor((max-min)/step*fraction+1e-8)*step
+      presets.append(button(text+' · '+num(value),text,()=>{input.value=value}))
+    }
+    slot.append(presets)
+  }
   render()
   return {
     set(value){if(Number.isFinite(value))input.value=value;render()},
@@ -125,7 +134,7 @@ export function attachCamera(track) {
     const missing=['iso','exposureTime','exposureCompensation'].filter(k=>!sliders[k]).map(k=>names[k])
     const parts=[]
     if(missing.length)parts.push('Kamera nezpřístupnila tyto volby – '+missing.join(', ')+'.')
-    if(sliders.exposureTime)parts.push('Čas je v jednotkách zařízení. Pokud je k dispozici volba režimu, čas upravuj ručně a EV v automatice.')
+    if(sliders.exposureTime)parts.push('Delší čas může prosvětlit scénu, snížit FPS a rozmazat pohyb. Čas je v jednotkách zařízení. Pokud je k dispozici volba režimu, čas upravuj ručně a EV v automatice.')
     const report=Object.entries(sliders).map(([k])=>Number.isFinite(actual[k])?names[k]+' '+num(actual[k]):null).filter(Boolean)
     if(report.length)parts.push('Kamera hlásí '+report.join(' · ')+'.')
     $('cameraHint').textContent=parts.join(' ')

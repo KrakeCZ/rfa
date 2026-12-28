@@ -1,13 +1,13 @@
 import {restoreInput,changeInput,showInput} from './input-size.js?v=size1'
-import {computeWorker} from './nn-window.js?v=nn3'
-import {nnReasons,nnStatus} from './nn-support.js?v=nn3'
-import {policy,nextBackend,transition} from '../lab/policy.js?v=nn3'
-import {mountHardware,cancelHardware} from '../lab/hardware.js?v=size1'
+import {computeWorker} from './nn-window.js?v=auto1'
+import {nnReasons,nnStatus} from './nn-support.js?v=auto1'
+import {policy,nextBackend,transition} from '../lab/policy.js?v=auto1'
+import {mountHardware,cancelHardware} from '../lab/hardware.js?v=auto1'
 import {catalog} from './catalog.js?v=size1'
 catalog(document.querySelector('#families'))
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
 import {connect,cameras} from './devices.js?v=rear2'
-import {attachCamera,setupTuning,tuning} from './controls.js?v=nn3'
+import {attachCamera,setupTuning,tuning} from './controls.js?v=auto1'
 import {readWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=mir2'
 
 const $=q=>document.querySelector(q)
@@ -84,7 +84,7 @@ $('#report').onclick=()=>{
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
   download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
 }
-import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=size1'
+import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=auto1'
 import {preference,modelBackends} from './preferences.js?v=1'
 import {resolution,mirSizes} from './resolution.js?v=2'
 const mirResolution=resolution(select,'camera',64,()=>mode==='mir')
@@ -224,6 +224,30 @@ $('#imagePanel').addEventListener('adjust',useSaved)
 $('#nightTools').addEventListener('input',useSaved)
 $('#nightTools').addEventListener('change',useSaved)
 $('#resetNight').addEventListener('click',useSaved)
+import {controller} from './automatic.js?v=1'
+function liveConfig(){
+  if(mode==='custom'&&!customSpec||(mode==='mir'||mode==='custom')&&!files[mode])return null
+  const tuning=imageSettings(),preview=Number($('#previewSize').value)||
+    (mode==='custom'?Math.max(640,customSpec.input.w,customSpec.input.h):640)
+  const edge=mode==='custom'?customSpec.input.w:choices[mode]||128
+  const size=mode==='mir'?edge:preview
+  const {w,h}=mode==='custom'?customSpec.input:{w:size,h:mode==='mir'?size:Math.round(size*.75)}
+  if(mode==='custom')tuning.ranges=customOptions()
+  const hash=mode==='custom'?customSpec.hash:mode==='mir'?MIR:mode==='zero'?(files.zero?.size===336156?LOCAL_FP32:ZERO):null
+  return {kind:mode,hash,file:files[mode],edge,w,h,preview,adaptive:mode==='zero'&&!choices.zero,
+    title:mode==='custom'?customSpec.profile?.name||'TFLite':config[mode].name,
+    policy:policy(),tuning,frameTuning:tuning}
+}
+$('#compareLive').addEventListener('click',cancelHardware)
+const auto=controller(liveConfig,()=>!!session,c=>{
+  if(c.kind==='zero'&&c.file)files.zero=c.file
+  backends.save()
+  stop('Volba výpočtu je připravená. Spusť kameru.')
+})
+function rate(){
+  const cap=comparison()?0:night.rate
+  return $('#accelerator').value==='eco'?Math.min(cap||10,10):cap
+}
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
 function profile(){
   backends.select(mode,mode==='custom'?customSpec?.hash:null)
@@ -232,6 +256,7 @@ function profile(){
 }
 function settings() {
   profile()
+  auto.refresh()
   refresh()
   showPreset()
   for(const button of controls) button.setAttribute('aria-pressed',mode===button.dataset.mode)
@@ -483,7 +508,7 @@ function waitFrame(s) {
 function submitLatest(s) {
   try {
     s.fresh=false
-    const cap=comparison()?0:night.rate
+    const cap=rate()
     if(cap&&s.frameAt!=null&&s.sourceAt-s.frameAt<1000/cap-1){s.skippedRate++;return}
     s.frameAt=s.sourceAt
     submit(s)
@@ -592,7 +617,7 @@ function sendFrame(s) {
     night.histogram(rgba,s.frameAt)
     s.night=comparison()?null:night.options()
   }
-  s.nightRate=comparison()?0:night.rate
+  s.nightRate=rate()
   s.tuning=imageSettings()
   if(mode==='custom')s.tuning.ranges=customOptions()
   s.model={kind:mode}
@@ -774,6 +799,7 @@ async function testDrawing(s,worker) {
   } catch {if(s===session&&worker===s.worker)stop('Testovací kresbu se nepodařilo načíst.',true)}
 }
 function start(test=false,benchmark=false) {
+  auto.stop()
   if((mode==='mir'||mode==='custom')&&!files[mode]) {$('#file').click();return}
   if(!isSecureContext || (!test&&!navigator.mediaDevices?.getUserMedia))
     return stop('Kamera vyžaduje HTTPS a samostatný prohlížeč. Otevři odkaz v Chrome nebo Safari.',true)
@@ -794,7 +820,9 @@ function start(test=false,benchmark=false) {
   selectBackend(s)
 }
 function selectBackend(s) {
-  s.requested=$('#accelerator').value
+  const config=liveConfig(),strategy=$('#accelerator').value
+  s.requested=auto.resolve(config,strategy)
+  s.invalidate=()=>auto.invalidate(config,strategy,s.requested)
   s.policy=policy()
   s.nnPage=nnStatus()
   s.retries=0
@@ -823,7 +851,7 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=size1',accelerator,mode)
+    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=auto1',accelerator,mode)
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
@@ -836,6 +864,7 @@ function boot(s,accelerator,reason) {
         s.retryReason=why
         return boot(s,accelerator,reason)
       }
+      if(accelerator===s.requested)s.invalidate()
       boot(s,nextBackend(accelerator,s.policy),transition(reason,accelerator,why))
     }
     s.timeout=setTimeout(fail,90000,'Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.',true)
@@ -884,7 +913,7 @@ function boot(s,accelerator,reason) {
       }
     }
     worker.onerror=worker.onmessageerror=()=>{fail('Výpočet se přerušil. Zkus jej spustit znovu s menším náhledem.')}
-    worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{side:s.edge,accelerator,target:s.policy.target,threads:s.policy.threads,live:!s.test,hash:customSpec?.hash}})
+    worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{side:s.edge,accelerator,power:s.policy.power,target:s.policy.target,threads:s.policy.threads,live:!s.test,hash:customSpec?.hash}})
   } catch {
     if(accelerator==='wasm')return stop('Prohlížeč nespustil výpočet. Zkus aktuální Chrome nebo Safari.',true)
     boot(s,nextBackend(accelerator,s.policy),transition(reason,accelerator,fallbackReason()))
@@ -991,6 +1020,7 @@ $('#retryBackend').onclick=()=>{
   if(session?.track&&session.reason)selectBackend(session)
 }
 $('#accelerator').onchange=()=>{
+  auto.refresh()
   if(session?.benchmark)stop('Výpočet se změnil. Spusť zkoušku znovu.')
   else if(session)selectBackend(session)
   else if(frozen)stop('Výpočet se změnil. Spusť zkoušku znovu.')
@@ -1087,4 +1117,5 @@ stop(mode==='custom'?'Kresba bez úprav. Vyber vlastní TFLite nebo soubor z nab
 
 if(new URLSearchParams(location.search).get('profile')==='lowlight')quick()
 
-mountHardware(()=>{},()=>!!session)
+mountHardware(()=>auto.refresh(),()=>!!session||auto.busy)
+$('#settings').addEventListener('change',()=>auto.refresh())
