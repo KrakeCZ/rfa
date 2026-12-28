@@ -69,3 +69,7 @@ WGSL připravuje tenzor na GPU a vykresluje modelový výstup do dvojitého plá
 Po první úpravě otevři Stabilitu živé kamery a zvol délku až 12 hodin. Volitelně požádej o ponechání displeje zapnutého a zapni místní minutové souhrny. Zkontroluj stav displeje, ponech stránku viditelnou a neměň nastavení. Změna cesty měření ukončí, aby se nesmíchaly různé režimy. Systém může požadavek na displej odmítnout nebo uvolnit.
 
 Po skončení ulož úplný JSON ještě před zavřením stránky. Obsahuje počty snímků za interval a P95, P99 a maximum latence z posledních až 60 úprav. Po přerušení lze v témže prohlížeči stáhnout poslední uložený minutový souhrn, pokud bylo ukládání zapnuté a dostupné. Hodnota partial označuje chybějící závěrečný zápis. Každý nový test se zálohou přepíše minulý souhrn při prvním zápisu. Teplotu a spotřebu zaznamenej externě.
+
+## Změna velikosti vstupu při běhu
+
+Volitelná změna tenzoru platí pro MIRNet a rodiny se seznamem podporovaných velikostí. Vybraný rozměr je horní mez. Po pěti zahřívacích snímcích vyžaduje snížení 12 pomalých výpočtů za sebou nad 130 % rozpočtu. Návrat vyžaduje 90 rychlých vzorků s rezervou i pro větší počet pixelů. Mezi změnami uplyne nejméně 20 sekund. Během jedné konfigurace proběhne nejvýše šest změn. Při chybě přípravy grafu se obnoví předchozí vstup. Změny jsou pozastavené při měření stability a skládání. Automatickou změnu lze vypnout a vrátit se k ruční velikosti.

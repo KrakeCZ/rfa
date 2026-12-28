@@ -94,3 +94,107 @@ def trained(browser,url):
         finally:
             p.close()
     assert not failures,failures
+
+
+def precision_pair(browser,url):
+    """Compare two pinned exports. Weight storage does not prove native half arithmetic."""
+    root='https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/'
+    files=[]
+    for suffix,digest in [('', '5df29ea762d9a287c80d83365d55f32b6435738f04de1fef2e17510990ae63d1'),
+                          ('_fp16','b440524026213a6e8c522232099ebb04ebb5b29c59ae90911df708e3208dbe0f')]:
+        name='zerodce_512'+suffix+'.tflite'
+        try:
+            with urlopen(root+name+'?download=true',timeout=30) as f:
+                data=f.read(400000)
+        except (URLError,TimeoutError) as e:
+            print('FP16 pair download unavailable',str(e),flush=True)
+            return
+        assert hashlib.sha256(data).hexdigest()==digest
+        files.append(dict(name=name,mimeType='application/octet-stream',buffer=data))
+    p=browser.new_page()
+    try:
+        p.goto(url+'kamera/')
+        p.evaluate("""()=>{const f=document.createElement('input');f.type='file'
+          f.multiple=true;f.id='pair';document.body.append(f)}""")
+        p.set_input_files('#pair',files)
+        result=p.evaluate("""async()=>{
+          const a=new Uint8ClampedArray(512*512*4)
+          let seed=5
+          for(let i=0;i<a.length;i+=4){
+            seed=(Math.imul(seed,1664525)+1013904223)>>>0
+            const x=i/4%512,y=i>>11
+            const v=y<200?x/8:y<400?x/8+(seed>>>28):x/2
+            a.set([v,.8*v,1.2*v,255],i)
+          }
+          async function run(file){
+            const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer()))]
+              .map(v=>v.toString(16).padStart(2,'0')).join('')
+            const w=new Worker('../assets/rt/camera-worker.js')
+            try{
+              return await new Promise((resolve,reject)=>{
+                const timer=setTimeout(()=>reject(Error('Pair timeout')),90000)
+                w.onerror=()=>reject(Error('Worker'))
+                w.onmessage=({data})=>{
+                  if(data.type==='ready')w.postMessage({type:'frame',rgba:a,w:512,h:512,
+                    tuning:{color:'rgb',ranges:{order:'rgb',inRange:'unit',outRange:'unit'}}})
+                  if(data.type==='error')reject(Error(data.error))
+                  if(data.type==='frame'){clearTimeout(timer);resolve(data)}
+                }
+                w.postMessage({type:'init',kind:'custom',file,options:{hash,accelerator:'wasm'}})
+              })
+            }finally{w.terminate()}
+          }
+          const [fp32,fp16]=document.querySelector('#pair').files
+          const x=await run(fp32),y=await run(fp16)
+          let max=0,sum=0,clip=0
+          const bias=[0,0,0]
+          for(let i=0;i<a.length;i++)if(i%4!==3){
+            const d=y.pixels[i]-x.pixels[i]
+            bias[i%4]+=d/262144
+            if(y.pixels[i]===255&&x.pixels[i]!==255)clip++
+            sum+=Math.abs(d);max=Math.max(max,Math.abs(d))
+          }
+          return {max,mae:sum/786432,bias,clip,ms32:x.ms,ms16:y.ms}
+        }""")
+        print('FP16 vs FP32 Zero-DCE LiteRT WASM',result,flush=True)
+    finally:
+        p.close()
+
+
+def portrait_sr(browser,url):
+    from tempfile import TemporaryDirectory
+    from pathlib import Path
+    from playwright.sync_api import expect
+    import subprocess
+    link='https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/488e5dda07333179f229a6205d92135eea4c25e9/realesr-general-x4v3.onnx?download=true'
+    try:
+        with urlopen(link,timeout=30) as f:
+            model=f.read(6000000)
+    except (URLError,TimeoutError) as e:
+        print('SR download unavailable',str(e),flush=True)
+        return
+    assert hashlib.sha256(model).hexdigest()=='09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4'
+    p=browser.new_page()
+    try:
+        p.goto(url)
+        p.wait_for_selector('#before[data-ready]')
+        p.click('#fast')
+        p.set_input_files('#srFile',dict(name='x4v3.onnx',mimeType='application/octet-stream',buffer=model))
+        p.click('#movie summary')
+        p.select_option('#videoSize','sr')
+        with TemporaryDirectory() as d:
+            for src,duration,dst in [('72x128',11,'288,512'),('288x512',1,'1152,2048')]:
+                clip=Path(d)/(src+'.webm')
+                subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size='+src+':rate=1',
+                    '-f','lavfi','-i','sine=frequency=440','-t',str(duration),'-c:v','libvpx','-c:a','libopus',str(clip)],check=True)
+                p.set_input_files('#clip',str(clip))
+                p.click('#convert')
+                expect(p.locator('#labStatus')).to_contain_text('se zvukem',timeout=160000)
+                with p.expect_download() as save:
+                    p.click('#labDownload')
+                result=subprocess.check_output(['ffprobe','-v','error','-count_frames','-select_streams','v:0',
+                    '-show_entries','stream=width,height,nb_read_frames','-of','csv=p=0',str(save.value.path())])
+                print('Portrait SR',src,result,p.inner_text('#labStatus'),flush=True)
+                assert result.decode().strip()==dst+','+str(duration)
+    finally:
+        p.close()

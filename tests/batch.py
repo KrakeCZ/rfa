@@ -64,6 +64,34 @@ def batch_test(browser,url,graph):
         assert z.testzip() is None
         assert z.namelist()==['001-vzorek.png','003-vzorek.png','004-vzorek.png']
         assert [struct.unpack('>II',z.read(n)[16:24]) for n in z.namelist()]==[(128,96),(96,64),(96,64)]
+    p.click('#sky summary')
+    p.check('#photoFits')
+    p.click('#linearRaw')
+    expect(p.locator('#labStatus')).to_contain_text('RGB16',timeout=20000)
+    with p.expect_download() as save:
+        p.click('#labDownload')
+    tif=file('linear.tiff',save.value.path().read_bytes())
+    def bitmap(kind):
+        import base64
+        uri=p.evaluate("""kind=>{
+          const c=document.createElement('canvas'),g=c.getContext('2d')
+          g.fillStyle='#8090ff';g.fillRect(0,0,c.width,c.height)
+          return c.toDataURL('image/'+kind)
+        }""",kind)
+        return file('test.'+kind,base64.b64decode(uri.split(',')[1]))
+    for image in [raw,tif,hdr,bitmap('png'),bitmap('jpeg')]:
+        p.set_input_files('#fits',[image,image])
+        p.click('#stack')
+        if image['name'].endswith('jpeg'):
+            expect(p.locator('#labStatus')).to_contain_text('JPEG')
+            p.check('#jpegFits')
+            p.click('#stack')
+        expect(p.locator('#labStatus')).to_contain_text('počet expozic 2 / 2',timeout=30000)
+        with p.expect_download() as save:
+            p.click('#labDownload')
+        fits=save.value.path().read_bytes()
+        assert fits.startswith(b'SIMPLE') and b'SRCFMT' in fits[:2880]
+        print('Astro stack',image['name'],len(fits),flush=True)
     p.click('#offline summary')
     with p.expect_download() as save:
         p.click('#portable')

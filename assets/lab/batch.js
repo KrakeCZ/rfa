@@ -1,10 +1,10 @@
 import {canvas,ctx,tiled,checkSize} from './tiles.js?v=5'
 
-export function develop(file,ev,signal,roll=false,linear=false){
+export function develop(file,ev,signal,roll=false,linear=false,extended=false){
   signal.throwIfAborted()
-  if(!file?.size||file.size>128*1024*1024)throw Error('Vyber neprázdný soubor do 128 MiB.')
+  if(!file?.size||file.size>(extended?256:128)*1048576)throw Error('Vyber neprázdný soubor do '+(extended?256:128)+' MiB.')
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/develop.js?v=200',{type:'module'})
+    const worker=new Worker('./assets/lab/develop.js?v=astro',{type:'module'})
     const stop=()=>finish(signal.reason)
     const timer=setTimeout(()=>finish(Error('Vypršel čas pro vyvolání snímku.')),90000)
     function finish(error,img){
@@ -25,7 +25,7 @@ export function develop(file,ev,signal,roll=false,linear=false){
         finish(null,img)
       }catch(e){finish(e)}
     }
-    worker.postMessage({file,ev,roll,linear})
+    worker.postMessage({file,ev,roll,linear,extended})
   })
 }
 
@@ -57,7 +57,7 @@ function zip(){
   let offset=0,length=0,n=0
   return {
     async add(name,blob,signal){
-      if(offset+blob.size>256*1024*1024)throw Error('Limit dávky 256 MiB. Rozděl ji na menší části.')
+      if(offset+blob.size+length+98+2*new TextEncoder().encode(name).length>512*1048576)throw Error('Limit dávky 512 MiB. Rozděl ji na menší části.')
       const id=new TextEncoder().encode(name)
       const crc=await checksum(blob,signal)
       const a=header(0x04034b50,30),b=header(0x02014b50,46)

@@ -151,3 +151,27 @@ export function previewBudget(ceiling,floor,fps){
     }
   }
 }
+
+// Recompilation is expensive. Ignore startup, require sustained pressure,
+// and allow recovery only with enough headroom for the larger input.
+export function tensorBudget(levels,ceiling){
+  const sizes=levels.filter(n=>n<=ceiling)
+  if(sizes.length<2||sizes.at(-1)!==ceiling)return null
+  let warm=5,slow=0,fast=0,after=0,changes=0
+  return (edge,ms,fps,now)=>{
+    const i=sizes.indexOf(edge)
+    if(i<0||now<after||changes>=6)return
+    if(warm>0){warm--;return}
+    const ratio=ms*Math.min(30,Math.max(1,fps))/1000
+    slow=ratio>1.3?slow+1:0
+    fast=ratio*(sizes[i+1]/edge)**2<.7?fast+1:0
+    const next=slow>=12?sizes[i-1]:fast>=90?sizes[i+1]:null
+    if(next){
+      slow=fast=0
+      warm=5
+      after=now+20000
+      changes++
+      return next
+    }
+  }
+}

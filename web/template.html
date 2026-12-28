@@ -127,6 +127,7 @@
    <small id="astroHint" hidden>Experiment pro fotografie. Vyber jeden ze <a href="#modely">šesti modelů Cosmic Clarity</a>. Vstup i výstup mají 256 × 256 px. Výpočet na CPU může chvíli trvat.</small>
    <small id="photoLimit" hidden>Model může detaily přidat i potlačit. RTG a PET/CT patří k posouzení odborníkovi s původními daty.</small>
    <details class="library" id="library"></details>
+   <a href="#researchModels">Šest výzkumných rodin · odkazy autorů</a>
    <details id="studio"><summary>Obraz a model · barvy, jas, expozice, kontrast a gama <svg><use href="#plus"/></svg></summary>
      <label for="color">Zpracování barev</label>
      <select id="color">
@@ -230,17 +231,19 @@
      </details>
      <details id="movie"><summary>Video se zvukem <svg><use href="#plus"/></svg></summary>
        <p><a href="#foto">Model a rozlišení</a> · <a href="#studio">Nastavení obrazu</a></p>
-       <label>Výstup videa<select id="videoSize"><option value="512">Podle modelu · nejvýše 512 px</option><option value="480">480 px</option><option value="360">360 px</option><option value="256">256 px</option><option value="128">128 px</option><option value="native">Původní rozlišení do 4K</option><option value="1080">Do Full HD · 1920 × 1080</option><option value="2160">Do 4K · 3840 × 2160</option><option value="custom">Vlastní rozlišení</option><option value="sr">Real-ESRGAN ×4 · experiment</option></select></label>
+       <label>Výstup videa<select id="videoSize"><option value="512">Podle modelu · nejvýše 512 px</option><option value="480">480 px</option><option value="360">360 px</option><option value="256">256 px</option><option value="128">128 px</option><option value="native">Původní rozlišení do 4K</option><option value="1080">Do Full HD · bez zvětšení</option><option value="2160">Do 4K · bez zvětšení</option><option value="fill1080">Přizpůsobit Full HD · i zvětšit</option><option value="fill2160">Přizpůsobit 4K · i zvětšit</option><option value="custom">Vlastní rozlišení</option><option value="sr">Real-ESRGAN ×4 · experiment</option></select></label>
        <div id="videoCustom" hidden><label>Šířka <input type="number" id="videoWidth" min="2" max="3840" step="2" value="1920"></label>
        <label class="check"><input type="checkbox" id="videoLock" checked> Zachovat poměr stran</label>
        <label>Výška <input type="number" id="videoHeight" min="2" max="3840" step="2" value="1080"></label></div>
        <label>Zpracování pohybu<select id="videoMotion"><option value="off">Vypnuto</option><option value="noise">Časové odšumování</option><option value="steady">Stabilizace</option><option value="both">Stabilizace a odšumování</option></select></label>
        <small>Stabilizace mírně ořízne okraje. Při střihu nebo velkém pohybu se staré snímky nepřimíchají.</small>
-       <p><span id="videoBackend"></span> Zvětšení umožňuje vlastní rozměr a Real-ESRGAN. Dlaždice mohou výrazně prodloužit výpočet. Ve 4K počítej asi se 127 MiB na čtyři obrazové plochy plus model, kodeky a výstup. Zachová se hlavní zvuková stopa, podle kodeku se může převést. Limit 5 minut a 256 MiB. Začni krátkým klipem a nech stránku otevřenou.</p>
+       <p><span id="videoBackend"></span> Přizpůsobit zachová poměr stran a zvětší obraz interpolací. Real-ESRGAN zvětšuje modelem 4×. Dlaždice mohou výrazně prodloužit výpočet. Ve 4K počítej asi se 127 MiB na čtyři obrazové plochy plus model, kodeky a výstup. Zachová se hlavní zvuková stopa, podle kodeku se může převést. Běžný vstup do 15 minut a 512 MiB. Odhad výstupu do 512 MiB může délku dále omezit. Začni krátkým klipem a nech stránku otevřenou.</p>
        <div class="labbuttons"><label class="pick">Vybrat video<input id="clip" type="file" accept="video/*,.webm,.mov,.mp4"></label><button id="convert" disabled>Zpracovat video</button></div><small id="clipName"></small>
      </details>
      <details id="develop"><summary>RAW, DNG a HDR · experiment <svg><use href="#plus"/></svg></summary>
-       <p>Vyvolej jeden snímek a nahoře zvol model. LibRaw zpracuje podporované RAW a DNG v 16 bitech. U Radiance HDR (.hdr) se zmenší rozsah jasů. Model dostane 8bitový RGB obraz. Do 26 Mpx a 128 MiB.</p>
+       <p>Vyvolej jeden snímek a nahoře zvol model. LibRaw zpracuje podporované RAW a DNG v 16 bitech. U Radiance HDR (.hdr) se zmenší rozsah jasů. Model dostane 8bitový RGB obraz. Běžně do 26 Mpx a 128 MiB.</p>
+       <label class="check"><input type="checkbox" id="largeRaw"> Rozšířený RAW/HDR · až 52 Mpx a 256 MiB</label>
+       <small>Jen pro jeden soubor. Při nedostatku paměti může prohlížeč zavřít kartu. Nejdříve ulož rozpracované výsledky.</small>
        <label>Expozice RAW a HDR i pro dávku (EV)<select id="rawEV"><option>-2</option><option>-1</option><option selected>0</option><option>1</option><option>2</option></select></label>
        <label class="check"><input type="checkbox" id="rawRoll"> Zjemnit přechod do světel u RAW a DNG</label>
        <small>Platí i pro dávku. Při kladné expozici omezí přepaly při převodu do 8 bitů. Už přepálená data snímače neobnoví.</small>
@@ -250,7 +253,7 @@
        <small id="rawName"></small>
      </details>
      <details id="batch"><summary>Dávkové zpracování fotografií <svg><use href="#plus"/></svg></summary>
-       <p>Vyber nahoře model a nastavení pro celou fotku. Zpracuje se postupně až 50 souborů. Každý výsledek bude PNG v původní velikosti do 64 Mpx. Výsledný ZIP má limit 256 MiB. BigTIFF a zvětšení jsou dostupné samostatně.</p>
+       <p>Vyber nahoře model a nastavení pro celou fotku. Zpracuje se postupně až 50 souborů. Každý výsledek bude PNG v původní velikosti do 64 Mpx. Výsledný ZIP má limit 512 MiB. BigTIFF a zvětšení jsou dostupné samostatně.</p>
        <div class="labbuttons"><label class="pick">Vybrat fotky<input type="file" multiple id="photos" accept=".jpg,.jpeg,.png,.webp,.avif,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef,.hdr"></label><label class="pick" id="batchFolder" hidden>Vybrat složku<input type="file" id="folderInput" webkitdirectory multiple></label><button id="openQueue" disabled>Prohlédnout výběr</button><button id="runBatch" disabled>Zpracovat dávku</button></div>
        <label class="check"><input type="checkbox" id="saveQueue" autocomplete="off"> Uložit dávku pro pokračování po zavření stránky</label>
        <small>V tomto prohlížeči zůstanou kopie vybraných fotografií včetně metadat, nastavení úprav a hotové PNG až do smazání nebo vyčištění úložiště. Model se neukládá. Obnova znovu zpracuje nedokončené snímky. Používej na soukromém zařízení.</small>
@@ -277,6 +280,10 @@
      </details>
      <details id="sky"><summary>Astro Studio · FITS <svg><use href="#plus"/></svg></summary>
        <p>Vyber 1 až 64 2D expozic stejné velikosti do 8 Mpx. Pro další modely se použije 8bitový náhled se zvýrazněnými stíny. Lineární výsledek lze uložit jako nový FITS bez původních metadat.</p>
+       <label class="check"><input type="checkbox" id="photoFits"> Import fotografií do jasového FITS</label>
+       <small>Jedna série stejného formátu a rozměrů. RAW/DNG po vyvolání, lineární TIFF RGB16 z tohoto studia, Radiance HDR nebo PNG. Do 52 Mpx, větší obrazy se průměrují po blocích do 8 Mpx. Výstup je černobílý. Kalibrace a expoziční HDR vyžadují původní FITS.</small>
+       <label class="check"><input type="checkbox" id="jpegFits" disabled> Povolit i JPEG/JPG · experiment</label>
+       <small>JPEG je ztrátový. JPEG a PNG používají 8bitový převod sRGB. Nevhodné pro fotometrii.</small>
        <label class="check"><input type="checkbox" id="alignFits"> Zarovnat hvězdy · posun a rotace</label>
        <label class="check"><input type="checkbox" id="rejectFits"> Vynechat rozmazané expozice</label>
        <label class="check"><input type="checkbox" id="sigmaFits"> Sigma-clipping · 3 σ podle mediánu a MAD</label>
@@ -290,7 +297,7 @@
        <label class="check"><input type="checkbox" id="trimFits"> Vynechat nejnižší a nejvyšší hodnotu každého pixelu</label>
        <small>Od tří expozic. Potlačí jednotlivé výkyvy, může odstranit i krátký skutečný jev. Rychlý náhled ukazuje průběžný průměr před vyřazením.</small>
        <label class="check"><input type="checkbox" id="quickFits" checked> Rychlý náhled při skládání · do 384 px</label>
-       <div class="labbuttons"><label class="pick">Vybrat FITS<input type="file" multiple id="fits" accept=".fits,.fit,.fts,application/fits"></label><button id="stack" disabled>Načíst a zprůměrovat</button></div><small id="fitsName"></small>
+       <div class="labbuttons"><label class="pick"><span id="fitsPick">Vybrat FITS</span><input type="file" multiple id="fits" accept=".fits,.fit,.fts,application/fits"></label><button id="stack" disabled>Načíst a zprůměrovat</button></div><small id="fitsName"></small>
        <div id="astroLog"></div><canvas id="coverage" hidden aria-label="Mapa pokrytí"></canvas>
        <small>Mapa pokrytí · světlejší místa mají více platných expozic. Zkontroluj shodu hvězd a případné stopy pohybu.</small>
      </details>
@@ -306,6 +313,17 @@
  </div>
 </section>
 <div class="wrap"><aside class="note"><b>Co znamená světlejší místo?</b><p>Zesvětlení může zvýraznit odraz, šum i barvu povrchu. Samo o sobě neprokazuje, že předmět svítí. Z obrázku nelze určit radioaktivitu ani dávku. Na zkoušku stačí obyčejné oranžové víčko pod bílým a modrým světlem.</p></aside></div>
+<details class="wrap catalog" id="researchModels">
+ <summary>Výzkumné modely · zdroje a stažení</summary>
+ <p>Odkazy vedou k autorům. Dostupnost vah a podmínky použití ověř na stránce projektu. Tyto rodiny zatím nemají ověřené adaptéry ve studiu.</p>
+ <ul><li><a href="https://github.com/weichen582/RetinexNet" target="_blank" rel="noopener noreferrer">RetinexNet ↗</a> · rozklad osvětlení</li>
+<li><a href="https://github.com/cchen156/Learning-to-See-in-the-Dark" target="_blank" rel="noopener noreferrer">Learning to See in the Dark ↗</a> · RAW snímače</li>
+<li><a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">FastLLVE ↗</a> · video</li>
+<li><a href="https://github.com/zhanggengchen/BRVE" target="_blank" rel="noopener noreferrer">BRVE ↗</a> · RAW video</li>
+<li><a href="https://github.com/IVRL/2-Shots-in-the-Dark" target="_blank" rel="noopener noreferrer">2-Shots in the Dark ↗</a> · odšumování</li>
+<li><a href="https://arm-research.github.io/AAIR-GLOW-FM/" target="_blank" rel="noopener noreferrer">GLOW-FM ↗</a> · generativní experiment</li>
+</ul>
+</details>
 <details class="wrap catalog" id="modely">
  <summary>Modely ke stažení přímo od autorů a převodníků <svg><use href="#plus"/></svg></summary>
  <p>Stáhni soubor, vrať se k <a href="#foto">fotce</a> a zvol uvedený režim. Soubory zůstávají u tebe. Kamera podporuje také profily z nabídky Vlastní model. Video používá stejný výběr jako fotka.</p>

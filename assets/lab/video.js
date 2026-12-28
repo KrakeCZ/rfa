@@ -1,9 +1,9 @@
 import {nightFilter} from '../live/night.js?v=1'
-import {videoSize} from './video-size.js?v=200'
+import {videoSize} from './video-size.js?v=scale'
 import {canvas,ctx,tiled} from './tiles.js?v=5'
 
 export async function video(file,config,process,signal,status) {
-  if(!file||file.size>256*1024*1024)throw Error('Vyber video do 256 MiB.')
+  if(!file||file.size>512*1024*1024)throw Error('Vyber video do 512 MiB.')
   if(!globalThis.VideoDecoder||!globalThis.VideoEncoder)throw Error('Chybí dekodér nebo enkodér WebCodecs. Zkus aktuální Chrome nebo Edge.')
   const m=await import('../media/mediabunny.min.mjs')
   const input=new m.Input({formats:m.ALL_FORMATS,source:new m.BlobSource(file)})
@@ -13,7 +13,7 @@ export async function video(file,config,process,signal,status) {
     const track=await input.getPrimaryVideoTrack(),audio=await input.getPrimaryAudioTrack()
     if(!track||!await track.canDecode())throw Error('Tento videokodek nelze v prohlížeči přečíst.')
     const duration=await input.computeDuration()
-    if(!Number.isFinite(duration)||duration<=0||duration>300)throw Error('Vyber klip do 5 minut se známou délkou.')
+    if(!Number.isFinite(duration)||duration<=0||duration>900)throw Error('Vyber klip do 15 minut se známou délkou.')
     const iw=await track.getDisplayWidth(),ih=await track.getDisplayHeight()
     const {w:width,h:height,tiles,bitrate}=videoSize(iw,ih,config,duration)
     const w=width/config.scale,h=height/config.scale
@@ -71,6 +71,7 @@ export async function video(file,config,process,signal,status) {
     await job.execute()
     signal.throwIfAborted()
     if(!frames||!target.buffer?.byteLength)throw Error('Chybí obraz ve výstupu.')
+    if(target.buffer.byteLength>512*1048576)throw Error('Výstup překročil 512 MiB.')
     const check=new m.Input({formats:m.ALL_FORMATS,source:new m.BufferSource(target.buffer)})
     try {
       const sound=await check.getPrimaryAudioTrack()

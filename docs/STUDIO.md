@@ -15,9 +15,9 @@ Vyber soubory nebo složku a v okně výběru označ nejvýše 50 položek. Výp
 
 Kopie obsahují původní metadata fotografií. Úložiště sdílejí skripty stejného webového původu. Modelové váhy se do fronty neukládají.
 
-U videa zachovává rychlá volba rozměry omezené modelem. Pro větší obraz vyber původní rozlišení, Full HD, 4K nebo vlastní sudé rozměry. Full HD a 4K zachovají poměr stran a menší záběr nezvětší. Při povoleném místním úložišti se ukládá i vlastní šířka, výška a zámek poměru stran. U vlastních rozměrů zámek odvodí výšku ze šířky. Překryvy zmírňují viditelnost hran dlaždic. Ověř krátký úsek včetně střihu a pohybu. Výstup závisí na enkodéru. Platí limit 5 minut a 256 MiB na vstupu a odhad výstupu do 256 MiB. Výstup je v paměti. Délka hlavních stop se kontroluje s tolerancí 250 ms, přesnou synchronizaci ověř poslechem.
+U videa zachovává rychlá volba rozměry omezené modelem. Pro větší obraz vyber původní rozlišení, Full HD, 4K nebo vlastní sudé rozměry. Volby Do Full HD a Do 4K zachovají poměr stran a menší záběr nezvětší. Volby Přizpůsobit zvětšují interpolací do obdélníku Full HD nebo 4K, také na výšku. Při povoleném místním úložišti se ukládá i vlastní šířka, výška a zámek poměru stran. U vlastních rozměrů zámek odvodí výšku ze šířky. Překryvy zmírňují viditelnost hran dlaždic. Ověř krátký úsek včetně střihu a pohybu. Výstup závisí na enkodéru. Platí limit 15 minut a 512 MiB na vstupu a odhad výstupu do 512 MiB. Výstup je v paměti. Délka hlavních stop se kontroluje s tolerancí 250 ms, přesnou synchronizaci ověř poslechem.
 
-Pro experimentální zvětšení vyber podporovaný ONNX v Real-ESRGAN a v sekci Video zvol ×4. Použije se pevné čtyřnásobné zvětšení po snímcích do 10 s ze zdroje nejvýše 960 × 540 včetně otočení. Detaily se mohou mezi snímky měnit.
+Pro experimentální zvětšení vyber podporovaný ONNX v Real-ESRGAN a v sekci Video zvol ×4. Použije se pevné čtyřnásobné zvětšení po snímcích do 60 s ze zdroje nejvýše 960 × 540 včetně otočení. Detaily se mohou mezi snímky měnit.
 
 ## Astro Studio a RAW
 
@@ -47,3 +47,11 @@ Limit 128 MiB na ONNX, 16 KiB na JSON a součet 64 MiB pro vstupní a výstupní
 ## Živá kamera
 
 [Diagnostika snímků a VideoFrame](REALTIME.md). Adaptivní režim upravuje frekvenci odesílání podle klouzavé latence přibližně po deseti úpravách. Ruční limit má přednost. Samostatnou automatiku rozlišení Zero-DCE lze vypnout pevným vstupem. Změna nastavení, přepnutí výpočtu nebo ukončení kamery přeruší měření stability. JSON obsahuje sekundové vzorky výkonu bez obrazových dat. Pro test spotřeby zaznamenej mimo aplikaci stav baterie, jas, délku, teplotu a ostatní běžící aplikace. Změna FPS sama nedokazuje přehřátí.
+
+## Z fotografií do FITS
+
+V [Astro Studiu](https://krakecz.github.io/rfa/#sky) zapni Import fotografií a vyber jednu sérii stejného formátu a rozměrů. Jediný soubor funguje jako místní převodník. RAW a DNG se vyvolají lineárně, lze také znovu načíst vlastní lineární TIFF RGB16 ze studia. Radiance HDR se převádí před tónováním. U PNG a volitelného JPEG se použije inverzní křivka sRGB po převodu na 8 bitů. Výsledek těchto dvou formátů nehodnoť jako měření toku světla.
+
+Výstup je jasový FITS. Vstupy do 52 Mpx se při překročení limitu 8 Mpx nebo 8192 px na straně zprůměrují po čtvercových blocích. Neúplné bloky vpravo a dole se vynechají. Zkontroluj rozměry a BINNING. Maximum je 64 expozic, 256 MiB na fotografii a 320 MiB na TIFF. Ořezaný průměr zůstává do 4 Mpx, sigma-clipping do součtu 16 Mpx.
+
+Bias, Dark, Flat a expoziční HDR používej s původními FITS. Shoda formátu sama o sobě nedokládá shodu snímače, ISO ani teploty. Dark a hlavní snímky musí mít shodný kladný EXPTIME. Pro různé expoziční časy je nutný režim HDR bez společného darku. Vyvolaný RAW už není původní Bayerova mozaika.
