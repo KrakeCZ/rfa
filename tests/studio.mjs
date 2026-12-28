@@ -70,3 +70,45 @@ const fixed=previewBudget(360,512,15)
 for(let i=0;i<60;i++)fixed.record(120)
 assert.equal(fixed.limit,360)
 console.log('Preview latency thresholds, shape floor and manual ceiling passed')
+
+// Simulate eight hours without holding a camera or a real wake lock.
+{
+  const {stability}=await import('../assets/live/sustained.js')
+  const nodes={},node=id=>nodes[id]??={}
+  let tick,now=0,data,stored
+  Object.assign(node('stabilityGraph'),{width:600,height:128,getContext:()=>({clearRect(){},fillRect(){}})})
+  node('stabilityDuration').value='28800'
+  node('backupTrace').checked=true
+  const mocks={
+    document:{getElementById:node},performance:{now:()=>now},
+    localStorage:{getItem:()=>stored,setItem:(key,v)=>stored=JSON.parse(v),removeItem:()=>stored=null},
+    setInterval:fn=>tick=fn,clearInterval:()=>tick=null
+  }
+  const old=Object.getOwnPropertyDescriptors(globalThis)
+  try{
+    for(const [name,value] of Object.entries(mocks))Object.defineProperty(globalThis,name,{value,configurable:true})
+    const t=stability(blob=>data=blob)
+    const s={count:0,discarded:0,skippedBusy:0,skippedRate:0,gaps:0,lastResult:{path:'videoFrame'},
+      pipeline:{report:()=>({totalMs:{p95:22,p99:34,max:35}})}}
+    t.start(s)
+    for(let i=0;i<28800;i++){
+      now+=1000
+      s.count+=i<14400?20:10
+      tick()
+      if(i===60)assert.equal(stored.partial,true)
+    }
+    assert.equal(t.active,false)
+    assert.equal(stored.partial,false)
+    assert.equal(stored.minutes.length,480)
+    assert.equal(stored.info.changePercent,-50)
+    node('saveStability').onclick()
+    const result=JSON.parse(await data.text())
+    assert.equal(result.rows.length,28800)
+    assert.equal(result.rows.at(-1).p99,34)
+    node('clearTrace').onclick()
+    assert.equal(stored,null)
+    console.log('8h simulated stability, checkpoint, slowdown and export passed')
+  }finally{
+    for(const name in mocks)if(old[name])Object.defineProperty(globalThis,name,old[name]);else delete globalThis[name]
+  }
+}

@@ -1,4 +1,4 @@
-import {pace,stability,previewBudget} from './sustained.js?v=adaptive-preview'
+import {pace,stability,previewBudget} from './sustained.js?v=long'
 import {pipeline,describe} from './pipeline.js?v=percentiles'
 import {restoreInput,changeInput,showInput} from './input-size.js?v=size1'
 import {computeWorker} from './nn-window.js?v=auto1'
@@ -65,7 +65,7 @@ function measure(s) {
     settings:s.tuning,night:s.night,tracking:s.tracking,requestedBackend:s.requested,fallbackReason:s.reason,
     camera:dimensions?{...dimensions,facing:dimensions.facingMode}:null,
     preview:s.preview,frames:s.count,
-    ...(s.test?{}:{adaptivePreview:s.previewBudget,adaptiveIntervalMs:s.adaptiveIntervalMs,framePath:s.path,pipeline:s.pipeline.report(),requestedCameraFps:s.requestedCameraFps,browserFrameMs:round(s.frameMs),inputLevels:s.levels,
+    ...(s.test?{}:{adaptivePreview:s.previewBudget,adaptiveIntervalMs:s.adaptiveIntervalMs,framePath:s.path,videoFallback:s.videoError,pipeline:s.pipeline.report(),requestedCameraFps:s.requestedCameraFps,browserFrameMs:round(s.frameMs),inputLevels:s.levels,
       sourceCallbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,
       discardedResults:s.discarded,
       previewState:session?.phase||'frozen',sourceGaps:s.gaps,slowFrames:s.slowFrames}),
@@ -281,7 +281,7 @@ function settings() {
     (customSpec.profile?.name||'Pevný vstup')+' · '+customSpec.input.w+' × '+customSpec.input.h+' px. Velikost náhledu lze měnit.':
     'Vyber vlastní TFLite nebo přesný soubor z nabídky modelů.'):mode==='fast'?'Fast Retinex počítá přímo v rozlišení náhledu.':''
   const lite=custom||mode==='mir'
-  $('#videoGpuBox').hidden=mode!=='fast'
+  $('#videoGpuBox').hidden=mode==='zero'
   $('#normalization').hidden=mode==='fast'
   $('#manualBox').hidden=!lite
   $('#locked').hidden=lite
@@ -627,11 +627,14 @@ function submit(s) {
   const factor=Math.min(1,limit/Math.max(vw,vh))
   const width=Math.max(1,Math.round(vw*factor)),height=Math.max(1,Math.round(vh*factor))
   sizeCanvas(buffer,width,height)
-  if(mode==='fast'&&$('#videoGpu').checked){
+  if(mode!=='zero'&&$('#videoGpu').checked){
     const t=imageSettings(),tone=t.tone
     const reason=s.videoError||(
       $('#accelerator').value!=='webgpu'?'Vyber ručně WebGPU.':
-      s.backend!=='WebGPU'?'WebGPU není aktivní.':
+      !s.backend.includes('WebGPU')?'WebGPU není aktivní.':
+      !s.support?.directVideo?'Model nemá kompatibilní přímou cestu.':
+      t.manual||mode==='custom'&&($('#inRange').value!=='unit'||$('#outRange').value!=='unit'||$('#order').value!=='rgb')?
+        'Přímá cesta vyžaduje RGB, rozsah 0 až 1 a výchozí normalizaci.':
       typeof VideoFrame!=='function'?'VideoFrame není dostupný.':
       night.options()||t.color!=='rgb'||t.contrast||t.strength!==100||tone.brightness||tone.ev||tone.gain!==100||tone.gamma!==1?
         'Aktivní úpravy vyžadují běžnou cestu.':'')
@@ -659,7 +662,7 @@ function videoStatus(text){
 function sendFrame(s,videoFrame) {
   const {width,height}=buffer
   let input=buffer
-  if(mode==='mir'||mode==='custom') {
+  if(!videoFrame&&(mode==='mir'||mode==='custom')) {
     const k=mode==='mir'?s.edge/Math.max(width,height):Math.min(customSpec.input.w/width,customSpec.input.h/height)
     if(k!==1){
       sizeCanvas(small,Math.max(1,Math.round(width*k)),Math.max(1,Math.round(height*k)))
@@ -680,7 +683,7 @@ function sendFrame(s,videoFrame) {
   if(mode==='custom')s.tuning.ranges=customOptions()
   s.model={kind:mode}
   if(mode==='zero')s.model.look=comparison()||'saved'
-  if(mode==='custom')Object.assign(s.model,s.tuning.ranges)
+  if(mode==='custom')Object.assign(s.model,s.tuning.ranges,{shape:customSpec.input.shape,profile:customSpec.profile?.name})
   if(mode==='mir'||mode==='zero'){
     s.model.hash=mode==='mir'?MIR:files.zero.size===336156?LOCAL_FP32:ZERO
     s.model.edge=s.edge
@@ -749,7 +752,7 @@ function draw(s,data) {
       s.scopeAt=s.frameAt
     }
     $('#left').textContent='Originál'
-    videoStatus('Aktivní · VideoFrame → WebGPU')
+    videoStatus('Aktivní · VideoFrame → '+s.backend+' → plátno')
   }else{
     render(context(src),buffer)
     $('#left').textContent=crop?'Výřez':'Originál'
@@ -791,7 +794,7 @@ function draw(s,data) {
   else s.durations.push(data.ms)
   if(s.durations.length>30)s.durations.shift()
   const fps=(s.times.length-1)*1000/(now-s.times[0])
-  s.lastResult={previewBudget:s.previewBudget,adaptiveIntervalMs:$('#adaptiveRate').checked?s.pace?.interval:undefined,path:s.path,pipeline:s.pipeline,requestedCameraFps:s.requestedCameraFps,mirTimings:data.mirTimings,night:{...s.night,rate:s.nightRate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
+  s.lastResult={videoError:s.videoError,previewBudget:s.previewBudget,adaptiveIntervalMs:$('#adaptiveRate').checked?s.pace?.interval:undefined,path:s.path,pipeline:s.pipeline,requestedCameraFps:s.requestedCameraFps,mirTimings:data.mirTimings,night:{...s.night,rate:s.nightRate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
     callbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,discarded:s.discarded,
     policy:s.policy,nnPage:s.nnPage,retries:s.retries,retryReason:s.retryReason,support:s.support,
     frameMs:now-s.frameAt,levels:s.levels,gaps:s.gaps,slowFrames:s.slowFrames,
@@ -931,7 +934,7 @@ function selectBackend(s) {
 // Replace only the compute worker. Keep the stream, camera constraints and
 // single capture loop alive. Never publish frames from a retired worker.
 function boot(s,accelerator,reason) {
-  trace.stop('Změna výpočtu')
+  trace.stop(s.videoError||reason||'Změna výpočtu')
   s.budgetKey=null
   s.pace=pace()
   clearTimeout(s.timeout)
@@ -952,7 +955,7 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=video1',accelerator,mode)
+    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=tensor',accelerator,mode)
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return

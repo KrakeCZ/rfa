@@ -1,0 +1,156 @@
+// One frame in flight, one GPUDevice shared with the model. The only mapped
+// data are a four-byte invalid-value flag. The page receives a paired bitmap.
+const common=`
+struct Geometry {
+  view: vec2f, transform: vec2f,
+  size: vec2u, inner: vec2u,
+  pad: vec2u, planar: u32, unused: u32
+}
+@group(0) @binding(0) var source: texture_external;
+@group(0) @binding(1) var linearSampler: sampler;
+@group(0) @binding(2) var<uniform> g: Geometry;
+fn camera(uv:vec2f)->vec3f {
+  return textureSampleBaseClampToEdge(source,linearSampler,(uv-0.5)*g.transform+0.5).rgb;
+}
+fn offsets(pos:vec2u)->vec3u {
+  let i=pos.y*g.size.x+pos.x;
+  let plane=g.size.x*g.size.y;
+  return select(vec3u(i*3u)+vec3u(0,1,2),vec3u(i)+vec3u(0u,plane,plane*2u),g.planar!=0u);
+}
+`
+const pack=common+`
+@group(0) @binding(3) var<storage,read_write> rgb:array<f32>;
+@compute @workgroup_size(8,8)
+fn main(@builtin(global_invocation_id) id:vec3u){
+  let p=id.xy;
+  if(any(p>=g.size)){return;}
+  var value=vec3f(0);
+  if(all(p>=g.pad)&&all(p<g.pad+g.inner)){
+    value=camera((vec2f(p-g.pad)+0.5)/vec2f(g.inner));
+  }
+  let i=offsets(p);
+  rgb[i.x]=value.r; rgb[i.y]=value.g; rgb[i.z]=value.b;
+}`
+const display=common+`
+@group(0) @binding(3) var<storage,read> result:array<f32>;
+@group(0) @binding(4) var<storage,read_write> invalid:atomic<u32>;
+fn pixel(p:vec2i)->vec3f{
+  let i=offsets(vec2u(clamp(p,vec2i(0),vec2i(g.inner)-1))+g.pad);
+  let v=vec3f(result[i.x],result[i.y],result[i.z]);
+  if(any((bitcast<vec3u>(v)&vec3u(0x7f800000u))==vec3u(0x7f800000u))){atomicStore(&invalid,1u);}
+  return clamp(v,vec3f(0),vec3f(1));
+}
+@vertex fn vertex(@builtin(vertex_index) n:u32)->@builtin(position) vec4f {
+  let xy=array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3));
+  return vec4f(xy[n],0,1);
+}
+@fragment fn fragment(@builtin(position) p:vec4f)->@location(0) vec4f{
+  let uv=fract(p.xy/g.view);
+  if(p.x<g.view.x){return vec4f(camera(uv),1);}
+  let t=uv*vec2f(g.inner)-0.5;
+  let a=vec2i(floor(t)); let f=fract(t);
+  let top=mix(pixel(a),pixel(a+vec2i(1,0)),f.x);
+  let bottom=mix(pixel(a+vec2i(0,1)),pixel(a+vec2i(1,1)),f.x);
+  return vec4f(mix(top,bottom,f.y),1);
+}`
+export function geometry(W,H,w,h){
+  const k=Math.min(W/w,H/h)
+  const x=Math.max(1,Math.round(w*k)),y=Math.max(1,Math.round(h*k))
+  return [W,H,x,y,(W-x)>>1,(H-y)>>1]
+}
+export async function videoModel(device,spec,bind){
+  const {w:W,h:H,layout}=spec
+  const size=Math.ceil(W*H*12/16)*16
+  const buffer=(size,usage)=>device.createBuffer({size,usage})
+  const U=GPUBufferUsage
+  const src=buffer(size,U.STORAGE|U.COPY_SRC|U.COPY_DST)
+  const infer=bind(src)
+  const flag=buffer(4,U.STORAGE|U.COPY_DST|U.COPY_SRC)
+  const check=buffer(4,U.COPY_DST|U.MAP_READ)
+  const uniform=buffer(48,U.UNIFORM|U.COPY_DST)
+  const sampler=device.createSampler({minFilter:'linear',magFilter:'linear'})
+  const canvas=new OffscreenCanvas(1,1),ctx=canvas.getContext('webgpu')
+  const format=navigator.gpu.getPreferredCanvasFormat()
+  ctx.configure({device,format,alphaMode:'opaque'})
+  const prep=await device.createComputePipelineAsync({layout:'auto',
+    compute:{module:device.createShaderModule({code:pack}),entryPoint:'main'}})
+  const module=device.createShaderModule({code:display})
+  const render=await device.createRenderPipelineAsync({layout:'auto',
+    vertex:{module,entryPoint:'vertex'},fragment:{module,entryPoint:'fragment',targets:[{format}]}})
+  function group(pipeline,frame,...buffers){
+    return device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
+      {binding:0,resource:device.importExternalTexture({source:frame})},
+      {binding:1,resource:sampler},...[uniform,...buffers].map((buffer,i)=>({binding:i+2,resource:{buffer}}))
+    ]})
+  }
+  return async(frame,w,h,mirror,crop)=>{
+    if(canvas.width!==2*w)canvas.width=2*w
+    if(canvas.height!==h)canvas.height=h
+    const params=new ArrayBuffer(48)
+    new Float32Array(params).set([w,h,(mirror?-1:1)/crop,1/crop])
+    new Uint32Array(params,16).set([...geometry(W,H,w,h),Number(layout==='NCHW')])
+    device.pushErrorScope('validation')
+    let error
+    try{
+      device.queue.writeBuffer(uniform,0,params)
+      const cmd=device.createCommandEncoder()
+      cmd.clearBuffer(flag)
+      const compute=cmd.beginComputePass()
+      compute.setPipeline(prep)
+      compute.setBindGroup(0,group(prep,frame,src))
+      compute.dispatchWorkgroups(Math.ceil(W/8),Math.ceil(H/8))
+      compute.end()
+      device.queue.submit([cmd.finish()])
+      await infer(async output=>{
+        const draw=device.createCommandEncoder()
+        const pass=draw.beginRenderPass({colorAttachments:[{view:ctx.getCurrentTexture().createView(),
+          loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}]})
+        pass.setPipeline(render)
+        pass.setBindGroup(0,group(render,frame,output,flag))
+        pass.draw(3)
+        pass.end()
+        draw.copyBufferToBuffer(flag,0,check,0,4)
+        device.queue.submit([draw.finish()])
+        await check.mapAsync(GPUMapMode.READ)
+        const failed=new Uint32Array(check.getMappedRange())[0]
+        check.unmap()
+        if(failed)throw Error('Non-finite RGB')
+      })
+    }finally{error=await device.popErrorScope()}
+    if(error)throw Error(error.message)
+    return canvas.transferToImageBitmap()
+  }
+}
+export function attachVideo(run,device,spec,bind){
+  let render
+  run.video=async(...args)=>{
+    render??=await videoModel(device,spec,bind)
+    return render(...args)
+  }
+  return run
+}
+export function liteVideo(run,rt,model,spec){
+  return attachVideo(run,rt.getWebGpuDevice(),spec,src=>{
+    const input=new rt.Tensor(src,spec.shape,'float32')
+    return async consume=>{
+      const outputs=await model.run(input)
+      try{
+        if(outputs.length!==1)throw Error('Output count')
+        await consume(await outputs[0].toGpuBuffer())
+      }finally{outputs.forEach(output=>output.delete())}
+    }
+  })
+}
+export function ortVideo(run,ort,session,spec){
+  const device=ort.env.webgpu.device
+  return attachVideo(run,device,spec,src=>{
+    const dst=device.createBuffer({size:src.size,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST})
+    const tensor=b=>ort.Tensor.fromGpuBuffer(b,{dims:spec.shape,dataType:'float32'})
+    const input=tensor(src),output=tensor(dst)
+    return async consume=>{
+      const result=await session.run({input},{output})
+      if(result.output.location!=='gpu-buffer'||result.output.gpuBuffer!==dst)throw Error('GPU binding')
+      await consume(dst)
+    }
+  })
+}

@@ -57,3 +57,15 @@ Při nesouladu JSON uvede první chybný průchod (pass), největší chybu (max
 V živých úpravách lze nezávisle na tempu zapnout přizpůsobování náhledu. Výchozí stav je vypnuto. Strop určí zvolený náhled a zdroj. Cíl je nejvýše 30 úprav za sekundu, případně méně podle požadavku na kameru a limitu úprav. Po šesti po sobě jdoucích výpočtech nad 115 % časového rozpočtu klesne velikost o jeden stupeň. Po třiceti pod 55 % vzroste. Během skládání a měření stability se automatická změna pozastaví.
 
 JSON obsahuje adaptivePreview s aktuálním limitem, stropem a cílem. Velikost plátna ukazuje preview. U Fast Retinex se mění i počet zpracovaných pixelů. U MIRNetu a vlastních modelů zůstává velikost tenzoru beze změny. Pokud už je strop pod velikostí jejich vstupu, náhled se dál nezmenší. Při změně rozměrů začíná nové měřicí okno.
+
+## VideoFrame pro modely
+
+V kameře zvol ručně WebGPU, RGB, vstup i výstup 0 až 1, výchozí normalizaci, sílu 100 % a neutrální korekce. Zapni VideoFrame a zkontroluj stav Aktivní. Experiment zahrnuje MIRNet, plně akcelerované RGB TFLite se shodným vstupem a výstupem FP32 a známé profily MobileIE-6Ch a Multinex včetně Nano. Při chybě se znovu připraví běžná cesta. Graph Capture se při snímání nepoužívá.
+
+WGSL připravuje tenzor na GPU a vykresluje modelový výstup do dvojitého plátna. JavaScript čte čtyřbajtový příznak neplatných hodnot ve vykreslených pixelech. Histogram dál používá zmenšeninu originálu. Přenos ImageBitmap ani interní chování runtime nezaručují nulové kopírování. Testy porovnávají obraz s referencí, nikoli spotřebu. Pro kontrolu s původními vahami spusť po sestavení TEST_TRAINED_VIDEO=1 python tests/video_gpu.py. Test vyžaduje internet, ověřuje otisky a neukládá váhy do webu. Přeskočené stažení nebo nepodporovaný backend neposkytuje výsledek.
+
+## Dlouhé měření na telefonu
+
+Po první úpravě otevři Stabilitu živé kamery a zvol délku až 12 hodin. Volitelně požádej o ponechání displeje zapnutého a zapni místní minutové souhrny. Zkontroluj stav displeje, ponech stránku viditelnou a neměň nastavení. Změna cesty měření ukončí, aby se nesmíchaly různé režimy. Systém může požadavek na displej odmítnout nebo uvolnit.
+
+Po skončení ulož úplný JSON ještě před zavřením stránky. Obsahuje počty snímků za interval a P95, P99 a maximum latence z posledních až 60 úprav. Po přerušení lze v témže prohlížeči stáhnout poslední uložený minutový souhrn, pokud bylo ukládání zapnuté a dostupné. Hodnota partial označuje chybějící závěrečný zápis. Každý nový test se zálohou přepíše minulý souhrn při prvním zápisu. Teplotu a spotřebu zaznamenej externě.

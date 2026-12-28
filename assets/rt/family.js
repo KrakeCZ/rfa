@@ -66,5 +66,12 @@ export async function familyEngine(bytes,spec,accelerator,api,threads,target){
       return {pixels,w,h}
     } finally {output?.dispose();input.dispose()}
   }
+  if(gpu&&!spec.profile.hvi&&/^MobileIE|^Multinex/.test(spec.profile.name)){
+    run.video=async(...args)=>{
+      const {ortVideo}=await import('./model-video.js?v=1')
+      ortVideo(run,ort,session,spec.input)
+      return run.video(...args)
+    }
+  }
   return {run,confirmed:!nn,backend}
 }

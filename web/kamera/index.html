@@ -184,8 +184,8 @@
        <option value="eco">Úsporný · nejvýše 10 úprav/s</option>
        <optgroup label="Ruční výběr"><option selected value="wasm">CPU · výchozí</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option><option value="webnn">WebNN · experiment</option></optgroup></select></label>
      <div id="videoGpuBox" hidden>
-      <label><input id="videoGpu" type="checkbox"> VideoFrame přes WebGPU · experiment</label>
-      <small>Zvol ručně WebGPU, RGB a výchozí úpravy. Histogram se počítá z malého náhledu. Porovnání na kresbě dál měří běžnou cestu.</small>
+      <label class="nightCheck"><input id="videoGpu" type="checkbox"> VideoFrame přes WebGPU · experiment</label>
+      <small>Zvol ručně WebGPU, RGB a výchozí úpravy. Pro Fast Retinex, MIRNet, kompatibilní TFLite RGB FP32, MobileIE-6Ch a Multinex. U vlastních modelů nastav oba rozsahy 0 až 1. Histogram se počítá z malého náhledu. Porovnání na kresbě dál měří běžnou cestu.</small>
       <p id="videoGpuStatus" role="status"></p>
      </div>
      <button id="compareLive" type="button">Porovnat a vybrat pro kameru</button>
@@ -298,11 +298,18 @@
     </details>
    </div>
       <details id="stability"><summary>Stabilita živé kamery</summary>
-       <label>Délka měření<select id="stabilityDuration"><option value="10">10 sekund</option><option value="30">30 sekund</option><option value="60">1 minuta</option><option value="300">5 minut</option><option value="1800">30 minut</option><option value="3600">1 hodina</option></select></label>
+       <label>Délka měření<select id="stabilityDuration"><option value="10">10 sekund</option><option value="30">30 sekund</option><option value="60">1 minuta</option><option value="300">5 minut</option><option value="1800">30 minut</option><option value="3600">1 hodina</option><option value="14400">4 hodiny</option><option value="28800">8 hodin</option><option value="43200">12 hodin</option></select></label>
+       <label class="nightCheck"><input id="awakeTrace" type="checkbox"> Ponechat displej zapnutý během měření</label>
+       <small id="awakeStatus"></small>
+       <label class="nightCheck"><input id="backupTrace" type="checkbox"> Ukládat minutový souhrn v prohlížeči</label>
+       <small>První uložený interval přepíše minulý souhrn. Bez snímků. Při zavření stránky se kamera zastaví.</small>
+       <button id="recoverTrace" hidden>Stáhnout místní souhrn JSON</button>
+       <button id="clearTrace" hidden>Smazat souhrn</button>
+       <small id="traceWarning" role="status"></small>
        <button id="startStability">Spustit měření</button>
        <p id="stabilityText" role="status"></p>
        <canvas id="stabilityGraph" width="600" height="128" hidden aria-label="Průběh měření"></canvas>
-       <small>Zelená · úpravy/s, oranžová · P95 do plátna, modrá · vynecháno při výpočtu. Každá řada má vlastní měřítko. P95 používá posledních až 60 úprav. Pro srovnání zvol pevné rozlišení a ponech kartu viditelnou.</small>
+       <small>Zelená · úpravy/s, oranžová · P95 do plátna, modrá · vynecháno při výpočtu. Graf ukazuje maxima v časových úsecích. Každá řada má vlastní měřítko. P95 používá posledních až 60 úprav. Pro srovnání zvol pevné rozlišení a ponech kartu viditelnou.</small>
        <button id="saveStability" disabled>Uložit průběh JSON</button>
       </details>
       <div id="metrics" hidden>
