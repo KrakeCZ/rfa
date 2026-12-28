@@ -29,7 +29,8 @@ jobs:
             browser: chrome
           - os: ubuntu-latest
             browser: webkit
-          - os: macos-latest
+          # Keep Apple Silicon on manual runs while the hosted ARM pool is saturated.
+          - os: ${{ github.event_name == 'workflow_dispatch' && 'macos-latest' || 'macos-26-intel' }}
             browser: webkit
     runs-on: ${{ matrix.os }}
     steps:
