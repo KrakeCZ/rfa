@@ -73,3 +73,56 @@ def batch_test(browser,url,graph):
         assert not any(n.endswith(('.tflite','.onnx','.pth','.zip','.dng')) for n in z.namelist())
     p.close()
     print('DNG, HDR, TFLite, mixed batch and portable ZIP passed',flush=True)
+
+
+def queue_recovery(browser, url):
+    context = browser.new_context(viewport={'width': 390, 'height': 820})
+    def open_batch():
+        p = context.new_page()
+        p.goto(url)
+        p.wait_for_selector('#before[data-ready]')
+        p.click('#fast')
+        p.click('#batch summary')
+        return p
+    try:
+        p = open_batch()
+        files = [dict(name='same.dng', mimeType='application/octet-stream', buffer=dng()) for _ in range(3)]
+        p.set_input_files('#photos', files)
+        p.check('#saveQueue')
+        # Pause on the first committed checkpoint, then destroy the tab.
+        p.evaluate("""() => {
+            const note=document.querySelector('#savedQueue')
+            const observer=new MutationObserver(()=>{
+                if(!note.textContent.includes('1 / 3'))return
+                observer.disconnect()
+                document.querySelector('#pauseBatch').click()
+            })
+            observer.observe(note,{childList:true})
+        }""")
+        p.click('#runBatch')
+        expect(p.locator('#pauseBatch')).to_have_text('Pokračovat', timeout=30000)
+        p.close()
+        p = open_batch()
+        expect(p.locator('#savedQueue')).to_contain_text('1 / 3')
+        p.click('#zero')
+        p.click('#resumeQueue')
+        expect(p.locator('#labStatus')).to_contain_text('původní model')
+        p.click('#fast')
+        p.click('#resumeQueue')
+        expect(p.locator('#labStatus')).to_contain_text('Hotovo · 3 / 3', timeout=30000)
+        expect(p.locator('#batchList li').first).to_contain_text('obnoveno')
+        with p.expect_download() as save:
+            p.click('#labDownload')
+        with zipfile.ZipFile(save.value.path()) as z:
+            assert z.testzip() is None
+            assert z.namelist() == ['001-same.png','002-same.png','003-same.png']
+            assert len({z.read(name) for name in z.namelist()}) == 1
+        p.once('dialog', lambda d:d.accept())
+        p.click('#forgetQueue')
+        expect(p.locator('#resumeQueue')).to_be_hidden()
+        p.reload()
+        p.wait_for_selector('#before[data-ready]')
+        expect(p.locator('#savedQueue')).to_have_text('')
+        print('Saved batch, closed tab, model mismatch, restored ZIP and deletion passed', flush=True)
+    finally:
+        context.close()

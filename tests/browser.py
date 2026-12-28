@@ -636,8 +636,9 @@ def main():
                 recovery(browser, url, VIDEO)
                 from night import night
                 night(browser,url,VIDEO)
-                from batch import batch_test
+                from batch import batch_test, queue_recovery
                 batch_test(browser, url, sqrt_graph())
+                queue_recovery(browser, url)
             vision(browser, url, name == 'chromium')
             exercise(browser, {}, url, 'desktop', os.environ.get('LOCAL_ZERO'))
             mobile = {'chromium':'Pixel 7','webkit':'iPhone 15'}.get(name)

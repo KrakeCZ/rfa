@@ -100,6 +100,16 @@ export async function batch(files,ev,c,engine,signal,status,list,roll=false,cont
     row.textContent=file.name+' · zpracovávám…'
     list.append(row)
     const prefix=(i+1)+' / '+files.length+' · '+file.name
+    const saved=await control.checkpoint?.load(i)
+    signal.throwIfAborted()
+    if(saved){
+      await archive.add(saved.name,saved.png,signal)
+      ok++
+      row.textContent=saved.name+' · obnoveno'
+      status(prefix+' · obnoveno',(i+1)/files.length)
+      continue
+    }
+    let entry
     try{
       status(prefix+' · načítám…',i/files.length)
       if(!file.size||file.size>128*1024*1024)throw Error('Soubor je prázdný nebo přesahuje 128 MiB.')
@@ -114,6 +124,7 @@ export async function batch(files,ev,c,engine,signal,status,list,roll=false,cont
       const base=file.name.replace(/\.[^.]*$/,'').replace(/[^\p{L}\p{N} _-]/gu,'_').slice(0,80)
       const name=String(i+1).padStart(3,'0')+'-'+(base||'foto')+'.png'
       await archive.add(name,png,signal)
+      entry={name,png}
       ok++
       row.textContent=name+' · '+out.width+' × '+out.height+' · '+engine.backend
     }catch(e){
@@ -128,6 +139,8 @@ export async function batch(files,ev,c,engine,signal,status,list,roll=false,cont
       else if(img)img.width=0
       if(out)out.width=0
     }
+    // A storage failure must stop the run, not mark a valid image as bad.
+    if(entry)await control.checkpoint?.save(i,entry)
   }
   if(!ok)throw Error('Dávka nemá žádný platný výsledek. Zkontroluj seznam.')
   return {blob:archive.finish(),ok}

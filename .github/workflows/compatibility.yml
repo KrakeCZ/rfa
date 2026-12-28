@@ -52,3 +52,6 @@ jobs:
         run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
       - name: Vyzkoušet TFLite, kameru a ovládání
         run: python tests/browser.py ${{ matrix.browser }}
+      - name: Ověřit VideoFrame, WGSL a návrat po chybě shaderu
+        if: matrix.browser == 'chromium'
+        run: python tests/video_gpu.py
