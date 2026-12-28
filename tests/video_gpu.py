@@ -87,6 +87,17 @@ def check(browser, url):
     report(page,'rgba')
     assert page.evaluate('window.calls===2')
     page.click('#stopCam')
+    page.goto(url+'#hwManager')
+    page.click('#bufferTest')
+    expect(page.locator('#bufferDownload')).to_be_visible(timeout=145000)
+    with page.expect_download() as save:
+        page.click('#bufferDownload')
+    results=json.loads(save.value.path().read_text())['results']
+    print('GPU buffer results', results, flush=True)
+    assert results['onnx']['ok'], results
+    for result in results.values():
+        if result['ok']:
+            assert len(result['times'])==3 and result['maxError']<0.002
     assert not errors, errors
     page.close()
 

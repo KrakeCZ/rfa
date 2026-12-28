@@ -27,6 +27,25 @@ function probe(signal){
     worker.postMessage({})
   })
 }
+function bufferProbe(mode,signal){
+  return new Promise((resolve,reject)=>{
+    signal.throwIfAborted()
+    const worker=new Worker(new URL('../rt/buffer-probe.js?v=1',import.meta.url))
+    const stop=()=>finish({ok:false,reason:'cancelled'})
+    const timer=setTimeout(()=>finish({ok:false,reason:'timeout'}),45000)
+    function finish(result){
+      clearTimeout(timer)
+      worker.terminate()
+      signal.removeEventListener('abort',stop)
+      if(signal.aborted)reject(signal.reason)
+      else resolve(result)
+    }
+    signal.addEventListener('abort',stop,{once:true})
+    worker.onmessage=e=>finish(e.data)
+    worker.onerror=worker.onmessageerror=()=>finish({ok:false,reason:'worker'})
+    worker.postMessage(mode)
+  })
+}
 function add(id,name,value){
   const k=document.createElement('dt'),v=document.createElement('dd')
   k.textContent=name
@@ -89,6 +108,33 @@ export function mountHardware(change,busy){
     try{note.textContent=await (await import('./precision.js?v=1')).precision()}
     catch{note.textContent='Porovnání selhalo nebo výsledek neprošel kontrolou.'}
     finally{test.disabled=false}
+  }
+  const buffers=el('bufferTest'),progress=el('bufferNote'),download=el('bufferDownload')
+  buffers.onclick=async()=>{
+    if(current)return cancelHardware()
+    if(busy()||test.disabled){progress.textContent='Nejdřív ukonči probíhající výpočet.';return}
+    if(download.href)URL.revokeObjectURL(download.href)
+    download.hidden=true
+    if(!navigator.gpu){progress.textContent='WebGPU není dostupné.';return}
+    current=new AbortController()
+    const {signal}=current,original=buffers.textContent
+    buffers.textContent='Zastavit test GPU'
+    button.disabled=true
+    const results={},lines=[]
+    try{
+      for(const [key,name] of [['onnx','ONNX I/O'],['capture','ONNX s požadavkem Graph Capture'],['lite','LiteRT']]){
+        progress.textContent=[...lines,name+' · měřím…'].join(' / ')
+        const result=await bufferProbe(key,signal)
+        signal.throwIfAborted()
+        results[key]=result
+        lines.push(name+' · '+(result.ok?'ověřeno':result.reason==='timeout'?'čas vypršel':'neověřeno'))
+      }
+      progress.textContent=lines.join(' / ')
+      const data={test:'SQRT',shape:[1,64,96,3],readback:true,results}
+      download.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+      download.hidden=false
+    }catch{progress.textContent=signal.aborted?'Test GPU zastaven.':'Test GPU se nepodařilo spustit.'}
+    finally{current=null;buffers.textContent=original;button.disabled=false}
   }
   manager(()=>!!current||busy())
   isolation(()=>!!current||busy())
