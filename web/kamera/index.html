@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b111b">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob:; media-src 'self' blob:; worker-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/">
-  <title>Živá kamera · Vision Studio 2.0</title>
+  <title>Živá kamera · Vision Studio V1.0 · vývoj</title>
   <meta name="description" content="Vyzkoušej vlastní model TFLite, Zero-DCE nebo MIRNet na živé kameře. Model i snímky zpracuje prohlížeč na tvém zařízení.">
   <link rel="manifest" href="../assets/vision.webmanifest">
   <link rel="icon" href="../assets/mark.svg">
@@ -29,7 +29,7 @@
   <symbol id="shield" viewBox="0 0 24 24"><path d="M4 5 12 2l8 3v6q0 7-8 11-8-4-8-11ZM8 12l3 3 5-6"/></symbol>
 </svg>
 <header><div class="wrap">
- <a class="brand" href="../"><img src="../assets/mark.svg" width="34" height="34" alt=""> Vision <span>/</span><small>Studio 2.0</small></a>
+ <a class="brand" href="../"><img src="../assets/mark.svg" width="34" height="34" alt=""> Vision <span>/</span><small>Studio V1.0 · vývoj</small></a>
  <div class="tools"><a class="back" href="../"><svg><use href="#back"/></svg> Fotografie</a>
    <button id="theme" type="button" aria-label="Přepnout vzhled" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g><path class="moon" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
@@ -122,7 +122,7 @@
     <div class="nightRange"><label for="flicker">Tlumení blikání</label><output for="flicker"></output><input id="flicker" type="range" min="0" max="100" step="5" value="0"></div>
     <label class="nightCheck"><input type="checkbox" id="autoLight"> Automatický digitální zisk</label>
     <label for="captureRate">Požadovaná frekvence kamery</label>
-    <select id="captureRate"><option value="24">24 snímků/s</option><option value="30">30 snímků/s</option><option value="60">60 snímků/s</option></select>
+    <select id="captureRate"><option value="0">Auto · podle zařízení</option><option value="5">5 snímků/s</option><option value="10">10 snímků/s</option><option value="15">15 snímků/s</option><option value="24" selected>24 snímků/s</option><option value="30">30 snímků/s</option><option value="60">60 snímků/s</option></select>
     <small>Vyber před spuštěním. Kamera může dodat méně snímků, zejména ve tmě. Limit úprav nastavíš zvlášť.</small>
     <label><input id="adaptiveRate" type="checkbox"> Adaptivní tempo úprav</label>
     <small>Podle latence upraví odstup mezi výpočty. Zachová ruční limit i rozlišení modelu. Cíl je do 30 úprav/s.</small>

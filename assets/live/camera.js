@@ -1,14 +1,14 @@
 import {pace,stability} from './sustained.js?v=200'
-import {pipeline,describe} from './pipeline.js?v=1'
+import {pipeline,describe} from './pipeline.js?v=percentiles'
 import {restoreInput,changeInput,showInput} from './input-size.js?v=size1'
 import {computeWorker} from './nn-window.js?v=auto1'
 import {nnReasons,nnStatus} from './nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from '../lab/policy.js?v=auto1'
-import {mountHardware,cancelHardware} from '../lab/hardware.js?v=200'
+import {mountHardware,cancelHardware} from '../lab/hardware.js?v=preferences'
 import {catalog} from './catalog.js?v=size1'
 catalog(document.querySelector('#families'))
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
-import {connect,cameras} from './devices.js?v=rate1'
+import {connect,cameras} from './devices.js?v=rate-options'
 import {attachCamera,setupTuning,tuning} from './controls.js?v=auto1'
 import {prepareWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=prep1'
 
@@ -116,6 +116,7 @@ const config={
 const choices={zero:0,mir:mirResolution,fast:640}
 const backends=modelBackends('camera',$('#accelerator'))
 const savePreview=preference($('#previewSize'),'camera:preview')
+for(const id of ['captureRate','adaptiveRate','stabilityDuration'])preference($('#'+id),'camera:'+id)
 const zeroKey='rfa:choice:1:camera:zero'
 try{
   const side=Number(localStorage.getItem(zeroKey))

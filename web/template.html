@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b111b">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/">
-  <title>Vision Studio 2.0 · Noční režim, fotografie a video</title>
+  <title>Vision Studio V1.0 · vývoj · Noční režim, fotografie a video</title>
   <meta name="description" content="Porovnej tmavý snímek před úpravou a po ní. Vyzkoušej Zero-DCE 512 přímo v telefonu a prozkoumej 19 zdrojových souborů z AiChatu.">
   <link rel="manifest" href="assets/vision.webmanifest">
   <link rel="icon" href="assets/mark.svg">
@@ -28,7 +28,7 @@
 </svg>
 <a class="skip" href="#ukazka">Přeskočit na ukázku</a>
 <header><div class="wrap bar">
-  <a class="wordmark" href="#nahoru"><img src="assets/mark.svg" width="35" height="35" alt=""> Vision <span>/</span> <small>Studio 2.0</small></a>
+  <a class="wordmark" href="#nahoru"><img src="assets/mark.svg" width="35" height="35" alt=""> Vision <span>/</span> <small>Studio V1.0 · vývoj</small></a>
   <nav aria-label="Sekce"><a href="#ukazka">Ukázka</a><a href="#android">Návod</a><a href="#kod">Kód</a><a href="#integrace">Integrace</a><a href="#prompty">Prompty</a></nav>
   <div class="tools"><a class="git" href="https://github.com/KrakeCZ/rfa"><svg><use href="#github"/></svg> GitHub <svg><use href="#arrow"/></svg></a>
    <button id="theme" type="button" aria-label="Přepnout vzhled" hidden>
@@ -167,7 +167,7 @@
    <small id="zeroInfo">Bez uložené kopie se po spuštění stáhne <a href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth">Epoch99.pth · 320 kB</a> přímo z GitHubu autorů. <a href="https://github.com/Li-Chongyi/Zero-DCE#license">Autoři Zero-DCE uvádějí nekomerční akademické využití.</a> <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md">Jak to funguje</a><br><a class="hfLink" href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true" target="_blank" rel="noopener noreferrer">Stáhnout zerodce_512.tflite · 336 kB ↗</a> <br>Převod od <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert" target="_blank" rel="noopener noreferrer">mlboydaisuke na Hugging Face</a>. Ulož soubor a zvol <b>Vybrat model</b>.</small>
   </div>
   <section id="labTools" aria-label="Zpracování souborů">
-    <div class="labbar"><b>Vision Studio 2.0</b><span id="sourceSize"></span></div>
+    <div class="labbar"><b>Vision Studio V1.0 · vývoj</b><span id="sourceSize"></span></div>
     <div id="labActions">
      <!-- HARDWARE -->
      <details id="ports"><summary>Adaptéry ONNX · více vstupů a výstupů <svg><use href="#plus"/></svg></summary>
@@ -262,7 +262,7 @@
        </dialog>
        <small id="batchName"></small><small id="queueBudget"></small><ol id="batchList"></ol>
      </details>
-     <details id="offline"><summary>Offline balíček · 2.0 <svg><use href="#plus"/></svg></summary>
+     <details id="offline"><summary>Offline balíček · V1.0 · vývoj <svg><use href="#plus"/></svg></summary>
        <p>Pro uložení souboru do telefonu zvol ZIP. Pro spuštění bez sítě na tomto zařízení ulož web do prohlížeče. Modely, fotky a videa zůstávají mimo balíček.</p>
        <div class="labbuttons"><a class="btn" id="portable" download="AiChat-Vision-Lab-V1.zip">Stáhnout ZIP · asi 30 MB</a></div>
        <small>Na počítači rozbal ZIP a ve složce spusť <code>python spustit.py</code> (Python 3.9+). Otevři http://127.0.0.1:8080/. Pokud stažení nezačne, otevři stránku přímo v prohlížeči.</small>
@@ -389,7 +389,7 @@
  </div>
 </section>
 </main>
-<footer><div class="wrap"><a class="wordmark" href="#nahoru"><img src="assets/mark.svg" width="30" height="30" alt="">Vision <span>/</span> <small>Studio 2.0</small></a>
+<footer><div class="wrap"><a class="wordmark" href="#nahoru"><img src="assets/mark.svg" width="30" height="30" alt="">Vision <span>/</span> <small>Studio V1.0 · vývoj</small></a>
  <div><a href="https://github.com/KrakeCZ/rfa/blob/main/docs/WEB.md">Ověření výpočtu</a><a href="https://github.com/KrakeCZ/rfa/blob/main/repo/LICENSE">Licence zdrojů</a><a href="https://github.com/KrakeCZ/rfa/actions">GitHub Actions ↗</a></div>
 <a href="#offline">Web <!-- UI --> · aktualizace offline</a>
 </div></footer>

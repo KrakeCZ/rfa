@@ -1,12 +1,12 @@
-# Vision Studio 2.0
+# Vision Studio V1.0 · vývoj
 
-Samostatné studio pro fotografie, živou kameru, video a astronomická data v prohlížeči. [Průvodce verzí 2.0](docs/STUDIO.md) · [Měření živého obrazu](docs/REALTIME.md) · [Astro Studio](https://krakecz.github.io/rfa/#sky) · [Fronta fotografií](https://krakecz.github.io/rfa/#batch) · [Video](https://krakecz.github.io/rfa/#movie)
+Samostatné studio pro fotografie, živou kameru, video a astronomická data v prohlížeči. [Průvodce studiem](docs/STUDIO.md) · [Měření živého obrazu](docs/REALTIME.md) · [Astro Studio](https://krakecz.github.io/rfa/#sky) · [Fronta fotografií](https://krakecz.github.io/rfa/#batch) · [Video](https://krakecz.github.io/rfa/#movie)
 
-Ve verzi 2.0 přibylo pozastavení dávky a opakování chyby, dlaždicové video do 4K, krátké zvětšení ×4, lineární TIFF RGB16, kalibrace a zarovnání FITS, vlastní vícetenzorové adaptéry ONNX a časované měření kamery. VideoFrame je volitelný experiment ve Fast Retinexu. Podpora kodeků a akcelerace závisí na zařízení. Starší dokumenty V1 popisují výchozí stav. Pro kompatibilitu zůstává původní jméno souboru ZIP.
+Studio nabízí pozastavení dávky a opakování chyby, dlaždicové video do 4K, krátké zvětšení ×4, lineární TIFF RGB16, kalibrace a zarovnání FITS, vlastní vícetenzorové adaptéry ONNX a časované měření kamery. VideoFrame je volitelný experiment ve Fast Retinexu. Podpora kodeků a akcelerace závisí na zařízení. Označení V1.0 je cíl vývoje. Sestavení rozlišujeme pomocí otisku webu a commitu. Starší číslované tagy zůstávají v historii. Pro kompatibilitu zůstává původní jméno souboru ZIP.
 
-**[Spustit aplikaci](https://krakecz.github.io/rfa/)** · [Uložit do telefonu pro práci bez sítě](https://krakecz.github.io/rfa/#offline) · [Vydání](https://github.com/KrakeCZ/rfa/releases) · **[Stáhnout offline ZIP z posledního vydání](https://github.com/KrakeCZ/rfa/releases/latest/download/AiChat-Vision-Lab-V1.zip)**
+**[Spustit aplikaci](https://krakecz.github.io/rfa/)** · [Uložit do telefonu pro práci bez sítě](https://krakecz.github.io/rfa/#offline) · [Vydání](https://github.com/KrakeCZ/rfa/releases) · **[Stáhnout aktuální offline ZIP](https://krakecz.github.io/rfa/AiChat-Vision-Lab-V1.zip)**
 
-V sekci **Vydání → Assets** vyber `AiChat-Vision-Lab-V1.zip`. Obsahuje sestavenou aplikaci pro místní webový server. Archivy **Source code** a **Code → Download ZIP** slouží vývojářům. [Návod ke spuštění](docs/VISION-V1.md#offline-balíček-v1) · [ZIP aktuálního webu](https://krakecz.github.io/rfa/AiChat-Vision-Lab-V1.zip)
+Pro aktuální sestavení stáhni ZIP z odkazu výše. GitHub Releases obsahují starší vydání. Archivy **Source code** a **Code → Download ZIP** slouží vývojářům. [Návod ke spuštění](docs/VISION-V1.md#offline-balíček-v1) · [ZIP aktuálního webu](https://krakecz.github.io/rfa/AiChat-Vision-Lab-V1.zip)
 
 [Dávky, RAW a HDR](docs/VISION-V1.md#dávka-fotografií-a-vyvolání-raw) · [Měření výkonu, diagnostika a další etapy](docs/VISION-V1.md) · [Audit nasazení a omezení](docs/PRODUKCE.md)
 
@@ -20,7 +20,7 @@ Prohlédni si, jak se na stejné kresbě liší **Zero-DCE 512**, **MIRNet** a b
 
 Testovací [kresba víčka](assets/target.svg) ukazuje změnu barev a kontrastu. Jasnější skvrna sama nepotvrzuje vlastní svit předmětu. Z obrazu nelze určit radioaktivitu ani dávku. K pokusu stačí obyčejné oranžové víčko, bílý papír a dvě různá osvětlení.
 
-## Výkon a obnova BigTIFF ve v1.4.1
+## Výkon a obnova BigTIFF
 
 Kamera při čekání na první výsledek zobrazí přímý obraz. Při pomalém výpočtu ponechá poslední dvojici s označením stáří. [Měření MIRNetu a postup pro telefon](docs/MIRNET.md).
 
@@ -58,7 +58,7 @@ V režimu vybraného modelu otevři **Místní knihovna modelů** a ulož si kop
 
 Porovnej stejnou fotku v Zero-DCE, MIRNetu, Fast Retinexu a vlastním TFLite. Pro DPRNet 512 a Zero-DCE FP16 zvol Vlastní model. V režimu Astro ONNX můžeš vyzkoušet šest ověřených obrazových sítí Cosmic Clarity. Vlastní fotografie začíná v režimu **Originální kvalita** s rozměry vstupu. **Rychlý náhled** má delší stranu do 512 px. V části **Kde zpracovat obraz** zvol výpočet zvlášť pro rychlý náhled a pro celou fotku s videem. Zvětšení má vlastní volbu u Real-ESRGAN. Pro měření a lékařské hodnocení zachovej původní data.
 
-**[Vision Studio 2.0](https://krakecz.github.io/rfa/#labTools)** umí celou fotku do 210 Mpx s překryvem dlaždic (PNG do 64 Mpx, větší výstup přímo do BigTIFF), řetězení modelů, Real-ESRGAN ×4 s volbou výstupu 2× až 8×, 16×, 24×, 32× nebo podle Mpx, video s hlavní zvukovou stopou a průměrování zarovnaných FITS. V nastavení fotky a kamery můžeš kromě WebGPU zkusit experimentální WebNN. [Návod a limity](docs/WEB.md#celá-fotka-a-další-model)
+**[Vision Studio V1.0 · vývoj](https://krakecz.github.io/rfa/#labTools)** umí celou fotku do 210 Mpx s překryvem dlaždic (PNG do 64 Mpx, větší výstup přímo do BigTIFF), řetězení modelů, Real-ESRGAN ×4 s volbou výstupu 2× až 8×, 16×, 24×, 32× nebo podle Mpx, video s hlavní zvukovou stopou a průměrování zarovnaných FITS. V nastavení fotky a kamery můžeš kromě WebGPU zkusit experimentální WebNN. [Návod a limity](docs/WEB.md#celá-fotka-a-další-model)
 
 ## Vyzkoušej svůj model bez instalace
 

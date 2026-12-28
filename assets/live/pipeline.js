@@ -5,7 +5,8 @@ function stats(values){
   values.sort((a,b)=>a-b)
   const n=values.length
   if(!n)return null
-  return {median:round((values[(n-1)>>1]+values[n>>1])/2),p95:round(values[Math.ceil(.95*n)-1])}
+  return {median:round((values[(n-1)>>1]+values[n>>1])/2),p95:round(values[Math.ceil(.95*n)-1]),
+    p99:round(values[Math.ceil(.99*n)-1]),max:round(values[n-1])}
 }
 export function pipeline(){
   const rows=[]
@@ -38,5 +39,5 @@ export function describe(report){
   const ms=key=>fmt(report[key]?.median)
   return 'Kamera '+fmt(report.callbackFps)+' sn./s · hotovo '+fmt(report.completedFps)+' úprav/s · vzorků '+report.samples+
     '. Mediány v ms — čekání '+ms('waitMs')+', příprava '+ms('prepareMs')+', vlákno '+ms('workerMs')+
-    ', režie '+ms('overheadMs')+', plátno '+ms('canvasMs')+'. Celkem '+ms('totalMs')+' ms · P95 '+fmt(report.totalMs.p95)+' ms.'
+    ', režie '+ms('overheadMs')+', plátno '+ms('canvasMs')+'. Celkem '+ms('totalMs')+' ms · P95 '+fmt(report.totalMs.p95)+' ms · P99 '+fmt(report.totalMs.p99)+' ms.'
 }

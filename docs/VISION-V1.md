@@ -22,7 +22,7 @@ V [laboratoři](https://krakecz.github.io/rfa/#labTools) zvol **Offline balíče
 
 [Sestavení](../scripts/build.py) připraví seznam cest a otisků. [Instalátor](../assets/lab/offline.js) přepne na novou verzi po kontrole všech souborů. [Service worker](../web/offline-worker.js) zkusí nejdřív síť a při výpadku použije lokální kopii. Po vydání nové verze aktualizuj balíček ručně. Součástí jsou statické ukázky, web i výpočetní knihovny. Fotky, videa ani váhy se do něj nepřidávají. Offline služba neobnovuje rozpracovaný výpočet.
 
-Pro přenos na jiný počítač otevři [Vydání](https://github.com/KrakeCZ/rfa/releases) a v části **Assets** stáhni **AiChat-Vision-Lab-V1.zip**. Obsahuje sestavenou aplikaci včetně výpočetních knihoven. Automatické archivy **Source code** obsahují zdrojové soubory. [ZIP z Pages](https://krakecz.github.io/rfa/AiChat-Vision-Lab-V1.zip) sleduje každé úspěšné nasazení a může být novější než poslední vydání.
+Pro přenos na jiný počítač stáhni [aktuální ZIP z Pages](https://krakecz.github.io/rfa/AiChat-Vision-Lab-V1.zip). Obsahuje sestavenou aplikaci včetně výpočetních knihoven. Vydání na GitHubu mohou být starší. Automatické archivy **Source code** obsahují zdrojové soubory.
 
 Pro soubor v telefonu zvol **Stáhnout ZIP**. Přímé stažení vyžaduje síť a je nezávislé na místním uložení webu. Volba **Po uložení do prohlížeče stáhnout také ZIP** spustí stažení po ověření instalace. Pokud ho prohlížeč zablokuje, použij přímý odkaz. Umístění a dialog pro uložení řídí prohlížeč.
 
@@ -70,17 +70,17 @@ python tests/browser.py chromium
 
 [Pages](../.github/workflows/pages.yml) spouští přes `tests/camera.mjs` také `lab.mjs` a `controls.mjs`. Kontrolují limity Mpx, BigTIFF, FITS a tónové korekce. `performance.mjs` ověřuje volbu backendu, návrat na CPU, přerušení a ochranu displeje. [Matice prohlížečů](../.github/workflows/compatibility.yml) přes `tests/browser.py` spouští [knihovnu a profily](../tests/storage.py), dlaždice, [laboratoř](../tests/vision.py), vlastní TFLite a simulovanou kameru. V Chromiu na Linuxu navíc ověřuje offline start, chybnou aktualizaci, odstranění balíčku, zápis BigTIFF a video se zvukem. Publikace Pages čeká na sestavení a všech šest testů prohlížečů.
 
-Pro nové vydání použij v hlavní větvi `main` přesný předmět commitu ve tvaru `Release v1.2.3` s novým číslem verze. Po nasazení ověří GitHub Actions otisk ZIPu z Pages a připojí soubor k vydání pro daný commit. Běžné commity nové vydání nevytvářejí.
+Během vývoje V1.0 používej popisné zprávy commitů bez předpony `Release`. Sestavení rozlišuj podle SHA a otisku webu.
 
 Chromium vyžaduje FFmpeg i ffprobe v PATH. [Testy](../tests/vision.py) používají generované expozice, tón, malý klip a náhradu dialogu pro ukládání. Testují také skutečný export bajtů BigTIFF. Automatické testy bez vah nepokrývají přesnost trénovaných sítí. Skripty litert.py, mirnet.py, lowlight.py a webgpu.py vyžadují externí uživatelské soubory. Před vydáním pro konkrétní hardware ještě proveď test se skutečnými modely a fyzickou kamerou. WebKit na Linuxu ani emulace telefonu nenahrazují Safari na iOS.
 
 ## 2. Fotografie a video · návrh k ověření
 
-[Plán V1.3 až V1.6](PLAN-V1.md) rozlišuje současné možnosti a další práci. Po zavření karty zatím nelze pokračovat v exportu.
+[Plán V1.0](PLAN-V1.md) rozlišuje současné možnosti a další práci. Po zavření karty lze pokračovat pouze u podporovaného exportu BigTIFF na CPU.
 
 | Pořadí | Návrh | Podmínka přijetí |
 |---|---|---|
-| 1 | [Obnova BigTIFF na CPU](WEB.md#obnova-bigtiff) od v1.4.0 ukládá ověřitelné bloky v OPFS. | Ověřit přerušení při finalizaci na fyzickém disku a kapacitu pro velké úlohy. |
+| 1 | [Obnova BigTIFF na CPU](WEB.md#obnova-bigtiff) ukládá ověřitelné bloky v OPFS. | Ověřit přerušení při finalizaci na fyzickém disku a kapacitu pro velké úlohy. |
 | 2 | Dávky. Vícenásobný výběr je dostupný. Složku lze vybrat při podpoře webkitdirectory. V okně Prohlédnout výběr lze změnit předvolených prvních 50 souborů. Dávka vyžaduje 1 až 50 zaškrtnutých fotografií. Jedna aktivní úloha, oddělené chyby a výstupní názvy. | Směs platných a vadných souborů, dvě shodná jména, zrušení a návrat paměti po každé fotce. Bez přepsání originálů. |
 | 3 | Video 1080p a poté 4K. Dlaždice s překryvem, omezená fronta [VideoEncoder](https://developer.mozilla.org/en-US/docs/Web/API/VideoEncoder), průběžný zápis kontejneru. Zachovat časová razítka i proměnnou snímkovou frekvenci. | Porovnat počet snímků, rozměry, orientaci, zvuk na začátku i konci a rozdíl synchronizace do délky jednoho snímku. Ověřit paměť po 5 minutách. |
 | 4 | Rozšíření stabilizace a časového odšumování na složitější pohyb včetně střihů. Základ již běží i pro uložené video. [Optický tok](https://docs.opencv.org/4.13.0/db/d7f/tutorial_js_lucas_kanade.html) a odhad globálního pohybu, nízká důvěra vypíná prolínání. | Pohyb osob, střih a rychlé otočení bez přenosu starého obrazu. Uvést ořez a zpoždění. |
