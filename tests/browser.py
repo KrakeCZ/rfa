@@ -582,6 +582,32 @@ def isolated_camera(browser, url):
     print('Isolation, live recommendation, settings, history and batch window OK',flush=True)
 
 
+def restored_settings(browser, url):
+    p = browser.new_page(viewport={'width': 390, 'height': 844})
+    try:
+        for path, values in [
+            ('kamera/', dict(captureRate='60', adaptiveRate=True, stabilityDuration='300')),
+            ('', dict(videoSize='custom', videoWidth='1280', videoLock=False, videoHeight='720'))
+        ]:
+            p.goto(url + path)
+            p.evaluate("""values => {
+                for (const [id, value] of Object.entries(values)) {
+                    const el = document.getElementById(id)
+                    el[typeof value === 'boolean' ? 'checked' : 'value'] = value
+                    el.dispatchEvent(new Event('change', {bubbles:true}))
+                }
+            }""", values)
+            p.reload()
+            for key, value in values.items():
+                field = p.locator('#' + key)
+                if isinstance(value, bool):
+                    expect(field).to_be_checked(checked=value)
+                else:
+                    expect(field).to_have_value(value)
+    finally:
+        p.close()
+
+
 def main():
     name = sys.argv[1]
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT/'_site')) as server:
@@ -598,6 +624,7 @@ def main():
             print(name, browser.version, sys.platform, flush=True)
             if name == 'chromium':
                 isolated_camera(browser, url)
+            restored_settings(browser, url)
             hardware(browser,url)
             from photo_import import photo_import
             photo_import(browser, url)

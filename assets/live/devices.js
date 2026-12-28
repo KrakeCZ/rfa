@@ -11,11 +11,11 @@ export async function cameras(devices) {
 }
 export async function connect(devices,wanted,id,current,show,rate=24) {
   const close=stream=>stream?.getTracks().forEach(t=>t.stop())
-  const frameRate={ideal:[24,30,60].includes(rate)?rate:24}
-  const byId=value=>({deviceId:{exact:value},frameRate})
+  const hint=rate===0?{}:{frameRate:{ideal:[5,10,15,24,30,60].includes(rate)?rate:24}}
+  const byId=value=>({deviceId:{exact:value},...hint})
   const attempts=id?[byId(id)]:[
-    {facingMode:{exact:wanted},width:{ideal:1280},height:{ideal:720},frameRate},
-    {facingMode:{ideal:wanted},frameRate},true
+    {facingMode:{exact:wanted},width:{ideal:1280},height:{ideal:720},...hint},
+    {facingMode:{ideal:wanted},...hint},true
   ]
   let last,switched=false
   for(let i=0;i<attempts.length;i++) {

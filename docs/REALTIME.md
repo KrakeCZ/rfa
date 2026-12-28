@@ -4,7 +4,7 @@ Web má vlastní vývojový plán. Pro spuštění kamery, načtení lokálního
 
 ## První krok · měření
 
-V Nočním studiu otevři Živé úpravy. Před startem zvol 24, 30 nebo 60 snímků/s. Prohlížeč dostane měkký požadavek při výběru kamery. Poslední pokus o otevření libovolné kamery může proběhnout bez omezení. Pro test nastav limit zpracování na Podle výkonu. Po spuštění otevři Čas od snímku po plátno v části s výsledky měření.
+V Nočním studiu otevři Živé úpravy. Před startem zvol Auto (bez požadavku na frekvenci, v JSON hodnota 0), 5, 10, 15, 24 (výchozí), 30 nebo 60 snímků/s. Výběr, adaptivní tempo a délku měření si prohlížeč pamatuje, pokud povoluje místní úložiště. Experiment VideoFrame zapni pro každou relaci ručně. Prohlížeč dostane měkký požadavek při výběru kamery. Poslední pokus o otevření libovolné kamery může proběhnout bez omezení. Pro test nastav limit zpracování na Podle výkonu. Po spuštění otevři Čas od snímku po plátno v části s výsledky měření.
 
 JSON uvádí requestedCameraFps, případně camera.frameRate hlášené ovladačem a samostatný objekt pipeline. Vždy porovnávej shodný model, vstup, rozlišení náhledu, backend, efekty a scénu. Zaznamenej si také verzi prohlížeče a zařízení. Nepřenášej výsledky Fast Retinex na MIRNet.
 
@@ -19,7 +19,7 @@ JSON uvádí requestedCameraFps, případně camera.frameRate hlášené ovlada�
 | canvasMs | Zpracování odpovědi a odeslání kresby na obě plátna |
 | totalMs | Od oznámení vstupu do zadání kresby. Nezahrnuje expozici, dekódování před oznámením, fyzické zobrazení ani navazující skládání |
 
-Okno obsahuje nejvýše 60 dokončených úprav. Po výpadku, změně parametrů zpracování nebo výměně výpočetního vlákna se plní znovu. Jediný vzorek nestačí na FPS. Medián a P95 vycházejí z jednotlivých časů, součet mediánů se může lišit od mediánu celku. Při zastavení zdroje ber v úvahu také previewState a sourceGaps. Starší browserFrameMs končí při přijetí odpovědi. Měření na kresbě dál používá vlastní protokol.
+Okno obsahuje nejvýše 60 dokončených úprav. Po výpadku, změně parametrů zpracování nebo výměně výpočetního vlákna se plní znovu. Jediný vzorek nestačí na FPS. P99 je při nejvýše 60 vzorcích stejný jako maximum. Nejde o dlouhodobý percentil. Medián a P95 vycházejí z jednotlivých časů, součet mediánů se může lišit od mediánu celku. Při zastavení zdroje ber v úvahu také previewState a sourceGaps. Starší browserFrameMs končí při přijetí odpovědi. Měření na kresbě dál používá vlastní protokol.
 
 ## Další kroky a podmínky přijetí
 

@@ -79,7 +79,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('awake').checked=device.wake
   el('awake').disabled=!device.wake
   const saveSR=preference(el('srBackend'),'lab:srBackend')
-  for(const id of ['awake','videoSize','videoMotion','rawRoll','trimFits','srScale','srMP'])preference(el(id),'lab:'+id)
+  for(const id of ['awake','videoSize','videoWidth','videoLock','videoHeight','videoMotion','rawRoll','trimFits','srScale','srMP'])preference(el(id),'lab:'+id)
   let benchUrl
   function results(c,record){
     el('benchTitle').textContent=c.title+' · '+c.w+' × '+c.h+' px'
@@ -97,7 +97,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         tr.insertCell().textContent=(1000/row.ms).toFixed(1)
       }
     }
-    const data={version:'V1',release:'2.0.0',date:new Date().toISOString(),model:c.kind,hash:c.hash,
+    const data={version:'V1',release:'V1.0',date:new Date().toISOString(),model:c.kind,hash:c.hash,
       width:c.w,height:c.h,scale:c.kind==='sr'?4:c.scale,tuning:c.frameTuning,hardwarePolicy:c.policy,device,...record}
     if(benchUrl)URL.revokeObjectURL(benchUrl)
     benchUrl=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
@@ -125,6 +125,13 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('upscale').onclick=()=>run('sr')
   el('srTone').addEventListener('adjust',()=>describe())
   el('labBackend').onchange=describe
+  function syncVideoFields(){
+    const size=el('videoSize').value
+    el('videoCustom').hidden=size!=='custom'
+    el('videoHeight').disabled=el('videoLock').checked
+    return size
+  }
+  syncVideoFields()
   el('videoLock').onchange=describe
   el('videoSize').onchange=el('srBackend').onchange=describe
   function videoBounds(c){
@@ -175,6 +182,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('fitPng').onclick=()=>{el('srScale').value='fit';el('srScale').dispatchEvent(new Event('change'))}
   el('toDisk').onchange=describe
   function describe(){
+    const size=syncVideoFields()
     if(!input)return
     if(!el('delivery').hidden&&el('fileInfo').hidden){
       el('fileInfo').hidden=false
@@ -191,9 +199,6 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       (best?'Podle měření · '+labels[preview.accelerator]:'Bez měření · CPU'):labels[preview.accelerator]
     el('method').textContent=full?estimate(config):'PNG · rychlý náhled do 512 px'
     const video=videoBounds(config)
-    const size=el('videoSize').value
-    el('videoCustom').hidden=size!=='custom'
-    el('videoHeight').disabled=el('videoLock').checked
     el('videoBackend').textContent=size==='sr'?'Vyber ONNX v Real-ESRGAN. Vstup do 960 × 540 px, nejvýše 10 sekund.':
       config.title+' · '+target+(Number(size)<=512?' · nejvýše ':' · dlaždice ')+video.w+' × '+video.h+' px.'
     const sr=settings(true)

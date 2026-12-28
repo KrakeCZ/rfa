@@ -1,4 +1,4 @@
-# Vision Studio 2.0
+# Vision Studio V1.0 · vývoj
 
 Samostatná webová aplikace pro lokální práci s obrazem. [Fotografie](https://krakecz.github.io/rfa/) · [Kamera](https://krakecz.github.io/rfa/kamera/) · [Offline](https://krakecz.github.io/rfa/#offline). Historický název ZIPu AiChat-Vision-Lab-V1.zip zachovává dostupnost starších odkazů. Po nasazení aktualizuj offline kopii na obou stránkách ze stejného původu. Modely zůstávají mimo balíček.
 
@@ -6,7 +6,7 @@ Samostatná webová aplikace pro lokální práci s obrazem. [Fotografie](https:
 
 Vyber soubory nebo složku a v okně výběru označ nejvýše 50 položek. Výpočet postupuje po jedné fotografii. Pauza se uplatní mezi dlaždicemi nebo soubory. Zastavení dávku zruší. Před opakováním jednotlivé chyby ulož předchozí ZIP, nový výsledek jej v rozhraní nahradí. Každý PNG má pořadové číslo. Přerušení po zavření karty lze obnovit jen u podporovaného CPU exportu BigTIFF.
 
-U videa zachovává rychlá volba rozměry omezené modelem. Pro větší obraz vyber původní rozlišení, Full HD, 4K nebo vlastní sudé rozměry. Full HD a 4K zachovají poměr stran a menší záběr nezvětší. U vlastních rozměrů zámek odvodí výšku ze šířky. Překryvy zmírňují viditelnost hran dlaždic. Ověř krátký úsek včetně střihu a pohybu. Výstup závisí na enkodéru. Platí limit 5 minut a 256 MiB na vstupu a odhad výstupu do 256 MiB. Výstup je v paměti. Délka hlavních stop se kontroluje s tolerancí 250 ms, přesnou synchronizaci ověř poslechem.
+U videa zachovává rychlá volba rozměry omezené modelem. Pro větší obraz vyber původní rozlišení, Full HD, 4K nebo vlastní sudé rozměry. Full HD a 4K zachovají poměr stran a menší záběr nezvětší. Při povoleném místním úložišti se ukládá i vlastní šířka, výška a zámek poměru stran. U vlastních rozměrů zámek odvodí výšku ze šířky. Překryvy zmírňují viditelnost hran dlaždic. Ověř krátký úsek včetně střihu a pohybu. Výstup závisí na enkodéru. Platí limit 5 minut a 256 MiB na vstupu a odhad výstupu do 256 MiB. Výstup je v paměti. Délka hlavních stop se kontroluje s tolerancí 250 ms, přesnou synchronizaci ověř poslechem.
 
 Pro experimentální zvětšení vyber podporovaný ONNX v Real-ESRGAN a v sekci Video zvol ×4. Použije se pevné čtyřnásobné zvětšení po snímcích do 10 s ze zdroje nejvýše 960 × 540 včetně otočení. Detaily se mohou mezi snímky měnit.
 

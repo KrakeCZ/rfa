@@ -49,7 +49,7 @@ def serve(root=ROOT, port=8080):
 
 if __name__ == '__main__':
     with serve() as site:
-        print('Vision Studio 2.0 · http://127.0.0.1:8080/ · Ctrl+C pro ukončení', flush=True)
+        print('Vision Studio V1.0 · vývoj · http://127.0.0.1:8080/ · Ctrl+C pro ukončení', flush=True)
         try:
             site.serve_forever()
         except KeyboardInterrupt:

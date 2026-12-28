@@ -2,7 +2,18 @@
 
 **Verdikt pro veřejnou laboratoř** – po úspěšných testech konkrétního commitu lze zveřejnit experimentální verzi. Pro garantovanou akceleraci na telefonu a dlouhé úlohy chybí měření na skutečných zařízeních. WebNN zůstává experimentální.
 
-## Vision Studio 2.0 · lokální kontrola
+## Kontrola historie před opravou nastavení
+
+| Commit | Běh | Výsledek |
+| --- | --- | --- |
+| 237ff17 | [42](https://github.com/KrakeCZ/rfa/actions/runs/52287810382) | Úspěch |
+| bc47d53 | [43](https://github.com/KrakeCZ/rfa/actions/runs/52294125673) | Úspěch |
+| 7e7f644 | [44](https://github.com/KrakeCZ/rfa/actions/runs/52330864010) | macOS WebKit zrušen, publikace přeskočena |
+| b804d4c | [45](https://github.com/KrakeCZ/rfa/actions/runs/52356344046) | Úspěch včetně Pages a vydání, změna runneru |
+
+[Změny studia](https://github.com/KrakeCZ/rfa/compare/bc47d53...7e7f644) zahrnují měření v `assets/live/pipeline.js`, experiment Fast Retinex v `assets/live/video-gpu.js`, frontu, video, Astro a adaptéry. [Následná oprava](https://github.com/KrakeCZ/rfa/compare/7e7f644...b804d4c) upravila pouze workflow. Dřívější lokální identifikátory 1d1c59b a d111248 GitHub nerozpoznal. Shodu každého řádku těchto lokálních změn nelze doložit.
+
+## Vision Studio V1.0 · dříve zaznamenaná lokální kontrola
 
 - Krátké syntetické video přes Fast Retinex a dlaždice prošlo ve 1920 × 1080 i 3840 × 2160. Ve tří­snímkovém klipu 128 × 72 byla ověřena konverze Real-ESRGAN ×4 na 512 × 288. VP9 a Opus ověřeny přes ffprobe. Dlouhé 4K záznamy a proměnlivá frekvence vyžadují další kontrolu.
 - Samostatný test `tests/studio.py` vyžaduje Python onnx. Kontroluje TIFF RGB16 ze syntetického DNG, dvě operace na dvojici vstupů ONNX, stažení obou výstupů, pozastavení a pokračování dávky a desetisekundový průběh kamery. `tests/studio.mjs` ověřuje matematiku na umělých datech.
