@@ -124,9 +124,9 @@
     <label for="captureRate">Požadovaná frekvence kamery</label>
     <select id="captureRate"><option value="0">Auto · podle zařízení</option><option value="5">5 snímků/s</option><option value="10">10 snímků/s</option><option value="15">15 snímků/s</option><option value="24" selected>24 snímků/s</option><option value="30">30 snímků/s</option><option value="60">60 snímků/s</option></select>
     <small>Vyber před spuštěním. Kamera může dodat méně snímků, zejména ve tmě. Limit úprav nastavíš zvlášť.</small>
-    <label><input id="adaptiveRate" type="checkbox"> Adaptivní tempo úprav</label>
+    <label class="nightCheck"><input id="adaptiveRate" type="checkbox"> Adaptivní tempo úprav</label>
     <small>Podle latence upraví odstup mezi výpočty. Zachová ruční limit i rozlišení modelu. Cíl je do 30 úprav/s.</small>
-    <label><input id="adaptivePreview" type="checkbox"> Přizpůsobovat rozlišení náhledu</label>
+    <label class="nightCheck"><input id="adaptivePreview" type="checkbox"> Přizpůsobovat rozlišení náhledu</label>
     <small>Podle latence mění velikost náhledu až po zvolený strop. Pevný vstup modelu zůstává stejný. Během série a měření stability se velikost nemění.</small>
     <small id="previewBudget"></small>
     <label for="nightRate">Limit zpracování</label>

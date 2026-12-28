@@ -69,9 +69,10 @@ def recovery(browser, url, video):
     expect(state).to_have_text('Živě')
     assert p.evaluate('attempts') == ['webgpu']
     p.evaluate('window.delayFrame=110')
-    p.check('#adaptivePreview',force=True)
+    p.click('#nightTools summary')
+    p.check('#adaptivePreview')
     p.wait_for_function("document.querySelector('#processed').width < 640 && document.querySelector('#processed').width >= 240",timeout=12000)
-    p.uncheck('#adaptivePreview',force=True)
+    p.uncheck('#adaptivePreview')
     p.evaluate('window.delayFrame=0')
     p.wait_for_function("document.querySelector('#processed').width === 640")
     assert p.evaluate('attempts') == ['webgpu']
