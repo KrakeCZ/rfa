@@ -2,13 +2,13 @@ import {restoreInput,changeInput,showInput} from './input-size.js?v=size1'
 import {computeWorker} from './nn-window.js?v=auto1'
 import {nnReasons,nnStatus} from './nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from '../lab/policy.js?v=auto1'
-import {mountHardware,cancelHardware} from '../lab/hardware.js?v=auto1'
+import {mountHardware,cancelHardware} from '../lab/hardware.js?v=prep1'
 import {catalog} from './catalog.js?v=size1'
 catalog(document.querySelector('#families'))
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
 import {connect,cameras} from './devices.js?v=rear2'
 import {attachCamera,setupTuning,tuning} from './controls.js?v=auto1'
-import {readWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=mir2'
+import {prepareWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=prep1'
 
 const $=q=>document.querySelector(q)
 const video=$('#video'), view=$('#view'), src=$('#original'), dst=$('#processed')
@@ -84,7 +84,7 @@ $('#report').onclick=()=>{
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
   download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
 }
-import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=auto1'
+import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=prep1'
 import {preference,modelBackends} from './preferences.js?v=1'
 import {resolution,mirSizes} from './resolution.js?v=2'
 const mirResolution=resolution(select,'camera',64,()=>mode==='mir')
@@ -224,7 +224,7 @@ $('#imagePanel').addEventListener('adjust',useSaved)
 $('#nightTools').addEventListener('input',useSaved)
 $('#nightTools').addEventListener('change',useSaved)
 $('#resetNight').addEventListener('click',useSaved)
-import {controller} from './automatic.js?v=1'
+import {controller} from './automatic.js?v=prep1'
 function liveConfig(){
   if(mode==='custom'&&!customSpec||(mode==='mir'||mode==='custom')&&!files[mode])return null
   const tuning=imageSettings(),preview=Number($('#previewSize').value)||
@@ -851,7 +851,7 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=auto1',accelerator,mode)
+    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=prep1',accelerator,mode)
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
@@ -978,9 +978,11 @@ async function openModel(file){
       stop('Rozměry načteny. Vyzkoušej kresbu nebo spusť kameru.')
       return
     }
-    const {name}=await readWeights(file)
+    const {name,file:prepared}=await prepareWeights(file,text=>{
+      if(ticket===verification)$('#modelState').textContent=text
+    })
     if(ticket!==verification)return
-    files[name]=file
+    files[name]=prepared
     mode=name
     stop('Model ověřen. Klepni na Spustit kameru.')
   } catch(err) {

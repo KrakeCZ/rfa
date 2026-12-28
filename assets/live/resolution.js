@@ -1,4 +1,4 @@
-import {MIR_SIDES} from './models.js?v=mir2'
+import {MIR_SIDES} from './models.js?v=prep1'
 
 export const mirSizes=MIR_SIDES.map(n=>[n,n+' × '+n+' px'+(n===400?' · původní graf':n>=256?' · náročné':'')])
 

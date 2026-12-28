@@ -33,6 +33,7 @@ async function compile(bytes,options) {
   const jspi=options.accelerator!=='wasm'&&await rt.supportsFeature('jspi')&&await rt.supportsFeature('relaxedSimd')
   if(options.accelerator==='webnn'&&!jspi)
     throw Error('WebNN v LiteRT vyžaduje JSPI a relaxed SIMD.')
+  note('Načítám runtime LiteRT…')
   await rt.loadLiteRt(new URL('./',self.location.href).href,{jspi})
   const gpu=options.accelerator==='webgpu'&&rt.getWebGpuDevice()
   const nn=options.accelerator==='webnn',target=options.target==='gpu'?'gpu':'npu'
@@ -43,6 +44,7 @@ async function compile(bytes,options) {
   }
   let model
   try{
+    note('Kompiluji model v LiteRT…')
     model=await rt.loadAndCompile(new Uint8Array(bytes),nn?
       {accelerator:'webnn',webNNOptions:{devicePreference:target}}:{accelerator:gpu?'webgpu':'wasm'})
   }finally{if(nn)delete self.visionGraphReady}
@@ -194,7 +196,7 @@ async function init({kind,file,edge,options={}}) {
   } else if(kind==='custom') {
     runner=await customEngine(file,options)
   } else {
-    const api=await import('../live/models.js?v=mir2')
+    const api=await import('../live/models.js?v=prep1')
     if(!file && kind==='zero') {
       note('Načítám Zero-DCE z knihovny nebo od autorů…')
       try {
@@ -202,11 +204,11 @@ async function init({kind,file,edge,options={}}) {
       } catch {throw Error('Model se nepodařilo stáhnout. Vyber soubor z telefonu nebo zkus Fast Retinex.')}
     }
     if(!file) throw Error('Nejdřív vyber soubor s modelem.')
-    note('Ověřuji SHA-256 modelu…')
-    const {name,bytes}=await api.readWeights(file)
+    const {name,bytes}=await api.readWeights(file,note)
     if(name!==kind) throw Error('Soubor neodpovídá zvolenému modelu.')
     // Keep the verified model in parent memory while switching modes.
     postMessage({type:'verified',kind,file})
+    if(kind==='zero')note(options.accelerator==='webnn'?'Sestavuji graf Zero-DCE ve WebNN…':'Připravuji Zero-DCE…')
     if(kind==='zero'&&options.accelerator==='webgpu')await gpu(bytes)
     else if(kind==='zero'&&options.accelerator==='webnn')await nn(bytes,options)
     else runner=kind==='zero'?await zeroEngine(bytes):await mirEngine(bytes,edge,api,options)

@@ -1,5 +1,6 @@
 <details id="hwManager">
   <summary>Hardware a zálohy výpočtu</summary>
+  <small>Vision Lab · 1.3.1</small>
   <div class="hwSettings">
     <label>Požadavek ve WebNN
       <select id="nnTarget" aria-describedby="nnHint">
@@ -27,11 +28,11 @@
       </select>
     </label>
   </div>
-  <p id="nnHint">U Zero-DCE a Fast Retinexu automatika zkusí po NPU také GPU, pokud prohlížeč požadavek odmítne nebo ohlásí jen CPU. U LiteRT a ONNX automatika žádá NPU. WebGPU je samostatná záloha.</p>
   <small id="threadInfo"></small>
-  <p>Preferenci spotřeby předáváme přímo WebNN pro Zero-DCE a Fast Retinex. Prohlížeč ji může ignorovat. LiteRT a ONNX řídí vlastní runtime.</p>
   <button type="button" id="isolate" hidden></button>
-  <small id="isolateNote"></small>
+  <small id="isolateNote" role="status"></small>
+  <p id="nnHint">U Zero-DCE a Fast Retinexu automatika zkusí po NPU také GPU, pokud prohlížeč požadavek odmítne nebo ohlásí jen CPU. U LiteRT a ONNX automatika žádá NPU. WebGPU je samostatná záloha.</p>
+  <p>Preferenci spotřeby předáváme přímo WebNN pro Zero-DCE a Fast Retinex. Prohlížeč ji může ignorovat. LiteRT a ONNX řídí vlastní runtime.</p>
   <details><summary>Konfigurace a poslední měření</summary>
     <p>JSON obsahuje volby WebNN, zálohy a počet vláken. Měření zůstávají na tomto zařízení.</p>
     <button id="exportHw" type="button">Uložit konfiguraci</button>

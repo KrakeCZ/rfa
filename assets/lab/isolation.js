@@ -4,7 +4,13 @@ export function isolation(busy){
   const root=new URL('../../',import.meta.url).href
   const script=new URL('offline-worker.js',root).href
   const flag=new URL('.isolate',root).href
-  if(!navigator.serviceWorker||!window.caches)return
+  if(globalThis.crossOriginIsolated)note.textContent='Izolace stránky je aktivní.'
+  try{
+    if(!navigator.serviceWorker||!window.caches)throw Error()
+  }catch{
+    if(!globalThis.crossOriginIsolated)note.textContent='Prohlížeč nezpřístupnil service worker nebo úložiště. Otevři odkaz přímo v prohlížeči přes HTTPS.'
+    return
+  }
   const cache=()=>caches.open('rfa-v1:'+root)
   async function setup(){
     const enabled=!!(await (await cache()).match(flag))
@@ -12,7 +18,7 @@ export function isolation(busy){
     button.hidden=false
     button.textContent=enabled?'Vypnout izolaci a obnovit':'Zapnout izolaci a obnovit'
     note.textContent=enabled&&!globalThis.crossOriginIsolated?'Prohlížeč izolaci nepotvrdil. Vypni ji nebo zkus místní ZIP.':
-      'Volba platí pro kameru i laboratoř. Obnovením přijdeš o neuloženou práci v této kartě.'
+      (enabled?'Izolace stránky je aktivní. ':'')+'Volba platí pro kameru i laboratoř. Obnovením přijdeš o neuloženou práci v této kartě.'
     button.onclick=async()=>{
       if(busy()||document.getElementById('prepareOffline')?.disabled&&document.getElementById('removeOffline')?.disabled){
         note.textContent='Nejdřív ukonči probíhající práci.'
@@ -20,6 +26,7 @@ export function isolation(busy){
       }
       if(!confirm('Obnovit stránku? Neuloženou práci bude třeba otevřít znovu.'))return
       button.disabled=true
+      note.textContent='Připravuji změnu izolace…'
       try{
         const db=await cache()
         if(enabled)await db.delete(flag)

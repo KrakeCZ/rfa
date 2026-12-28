@@ -50,20 +50,33 @@ function packEpoch99(bytes) {
   }
   return dst.buffer
 }
-export async function readWeights(file) {
+// Keep the verified DR member instead of reopening the full ZIP for each worker.
+// Never trust names or cached metadata. Each worker verifies its own input.
+export async function prepareWeights(file,notify) {
+  const {name,bytes}=await readWeights(file,notify)
+  return {name,file:file.size===138883205?new File([bytes],'mirnet_dr.tflite'):file}
+}
+export async function readWeights(file,notify=()=>{}) {
   const name=modelType(file.size)
   let bytes
   if (file.size===138883205) {
     // Only the pinned compressed member in the exact upstream archive.
     // No directory walking, file system writes or arbitrary ZIP extraction.
-    const member=file.slice(100,35782911)
-    if(await hash(await member.arrayBuffer())!==PACKED)
+    notify('Čtu MIRNet z archivu…')
+    const compressed=await file.slice(100,35782911).arrayBuffer()
+    notify('Ověřuji SHA-256 komprimovaných dat…')
+    if(await hash(compressed)!==PACKED)
       throw Error('Tento archiv neobsahuje očekávanou položku. Vyber přímo mirnet_dr.tflite.')
     try {
-      const stream=member.stream().pipeThrough(new DecompressionStream('deflate-raw'))
+      notify('Rozbaluji MIRNet DR…')
+      const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
       bytes=await new Response(stream).arrayBuffer()
     } catch {throw Error('Rozbal stažený archiv v telefonu a vyber mirnet_dr.tflite.')}
-  } else bytes=await file.arrayBuffer()
+  } else {
+    notify('Čtu data modelu…')
+    bytes=await file.arrayBuffer()
+  }
+  notify('Ověřuji SHA-256 modelu…')
   const official=file.size===320017
   const expected=name==='mir'?MIR:official?ZERO:LOCAL_FP32
   if (await hash(bytes)!==expected)

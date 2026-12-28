@@ -516,6 +516,9 @@ def hardware(browser, url):
     data = json.loads(save.value.path().read_text(encoding='utf-8'))
     assert data['settings'] == {'gpu':False,'threads':1,'target':'gpu'}
     assert data['features']['isolated'] is False
+    assert data['features']['pageIsolated'] is False
+    assert data['features']['threadLimit'] == 1
+    assert data['release'] in p.inner_text('#hwManager')
     assert data['features']['nnWindow'] in ('available','absent','partial','denied')
     assert data['features']['nnWorker']['status'] in ('available','absent','partial','denied','failed','timeout')
     assert len(data['rows'][0]['samples']) == 5 and data['rows'][0]['mae'] == 0

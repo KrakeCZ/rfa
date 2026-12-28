@@ -2,17 +2,17 @@ import {restoreInput,changeInput,showInput} from './live/input-size.js?v=size1'
 import {computeWorker} from './live/nn-window.js?v=auto1'
 import {nnReasons} from './live/nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from './lab/policy.js?v=auto1'
-import {mountHardware,cancelHardware} from './lab/hardware.js?v=auto1'
+import {mountHardware,cancelHardware} from './lab/hardware.js?v=prep1'
 import {catalog} from './live/catalog.js?v=size1'
 catalog(document.querySelector('#families'))
 import './lab/offline.js?v=2'
-import {backendLabel,fallbackReason,matches,labels} from './lab/session.js?v=auto1'
+import {backendLabel,fallbackReason,matches,labels} from './lab/session.js?v=prep1'
 import {setupTuning,tuning,tone} from './live/controls.js?v=auto1'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
 import {readCustom} from './live/custom.js?v=size1'
 import {modelBackends} from './live/preferences.js?v=1'
 import {resolution} from './live/resolution.js?v=2'
-import {readWeights,MIR} from './live/models.js?v=mir2'
+import {prepareWeights,MIR} from './live/models.js?v=prep1'
 const $=q=>document.querySelector(q)
 const $$=q=>[...document.querySelectorAll(q)]
 const normal=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
@@ -39,7 +39,7 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=auto1'
+import {tools} from './lab/tools.js?v=prep1'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -355,12 +355,12 @@ function run(chain) {
   const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+
     backendLabel(requested,backend,reason)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=computeWorker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=auto1':'./assets/rt/camera-worker.js?v=auto1',accelerator,mode)
+    pending=computeWorker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=auto1':'./assets/rt/camera-worker.js?v=prep1',accelerator,mode)
     pending.onmessageerror=pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return
       try {
-        if(data.type==='verified'){rememberZero(data.file);return}
+        if(data.type==='verified'){if(mode==='zero')rememberZero(data.file);return}
         if(data.error)return fail(data.error,data.retry!==false)
         if(data.progress) {
           $('#progress').value=data.progress
@@ -434,7 +434,11 @@ async function openModel(file){
       if(file.size>20*1024*1024)throw Error('Vyber model z tabulky do 20 MiB.')
       const digest=await crypto.subtle.digest("SHA-256",await file.arrayBuffer())
       astroHashes.set(file,Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join(""))
-    } else if((await readWeights(file)).name!==mode)throw Error('Soubor patří do jiné předvolby. Zkontroluj tabulku modelů.')
+    } else {
+      const prepared=await prepareWeights(file,text=>{if(ticket===token)statusLine.textContent=text})
+      if(prepared.name!==mode)throw Error('Soubor patří do jiné předvolby. Zkontroluj tabulku modelů.')
+      file=prepared.file
+    }
     if(ticket!==token)return
     if(details) {
       spec=restoreInput('photo',details)

@@ -1,10 +1,10 @@
 import {manager} from './manager.js?v=1'
-import {isolation} from './isolation.js?v=1'
+import {isolation} from './isolation.js?v=prep1'
 import {nnReasons,nnStatus,inspectNN} from '../live/nn-support.js?v=auto1'
 import {preference} from '../live/preferences.js?v=1'
 import {policy,threadLimit} from './policy.js?v=auto1'
-import {benchmark} from './performance.js?v=auto1'
-import {labels,fallbackReason} from './session.js?v=auto1'
+import {benchmark} from './performance.js?v=prep1'
+import {labels,fallbackReason} from './session.js?v=prep1'
 
 const el=id=>document.getElementById(id)
 let current
@@ -40,8 +40,11 @@ function capabilities(f){
   flag('WASM SIMD · Zero-DCE',f.simd)
   flag('Relaxed SIMD',f.relaxed)
   flag('JSPI',f.jspi)
-  flag('Izolace stránky',f.isolated)
-  flag('Sdílená paměť',f.shared)
+  flag('Izolace stránky',f.pageIsolated)
+  flag('Sdílená paměť stránky',f.pageShared)
+  flag('Izolace ve vlákně',f.isolated)
+  flag('Sdílená paměť ve vlákně',f.shared)
+  add('hwFeatures','Limit vláken ONNX na stránce',f.threadLimit)
   flag('WebGPU ve vlákně',f.webgpu)
   add('hwFeatures','Adaptér WebGPU',f.software?'záložní':yes(f.adapter))
   flag('GPU · shader-f16',f.fp16)
@@ -74,7 +77,9 @@ export function mountHardware(change,busy){
   for(const o of threads.options)o.disabled=Number(o.value)>limit
   threads.disabled=limit<2
   el('threadInfo').textContent=threads.disabled?
-    'Více vláken vyžaduje izolovanou stránku se sdílenou pamětí a alespoň dva logické procesory.':
+    !globalThis.crossOriginIsolated?'Vlákna jsou zamčená. Pro více vláken ONNX na CPU zapni izolaci stránky.':
+    (navigator.hardwareConcurrency||1)<2?'Prohlížeč hlásí méně než dva logické procesory.':
+    'Izolace je aktivní, ale sdílená paměť WebAssembly není dostupná.':
     'Vyšší počet vláken nemusí být rychlejší. Zkus měření se stejným modelem.'
   const test=document.getElementById('precisionTest'),note=document.getElementById('precisionNote')
   test.onclick=async()=>{
@@ -117,6 +122,9 @@ export function mountHardware(change,busy){
       const features=await probe(signal)
       signal.throwIfAborted()
       if(features){
+        Object.assign(features,{pageIsolated:!!globalThis.crossOriginIsolated,
+          pageShared:typeof SharedArrayBuffer==='function',threadLimit:limit,
+          controlled:!!navigator.serviceWorker?.controller})
         if(features.nnWindow==='available'&&(['absent','partial'].includes(features.nnWorker?.status)||features.nnWorker?.reason===nnReasons.context)){
           const controller=new AbortController()
           const abort=()=>controller.abort()
@@ -147,7 +155,7 @@ export function mountHardware(change,busy){
         advice.textContent='WebNN funguje, ale graf pro Fast Retinex hlásí pouze CPU. Pro konkrétní model spusť vlastní měření.'
       }else advice.textContent=''
       advice.hidden=!advice.textContent
-      const result={version:1,test:'Fast Retinex 256x192',settings,features,rows}
+      const result={version:1,release:'1.3.1',test:'Fast Retinex 256x192',settings,features,rows}
       save.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}))
       save.hidden=false
       status.textContent=(features?'':'Přehled funkcí se nepodařilo načíst. ')+

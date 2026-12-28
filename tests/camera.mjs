@@ -6,13 +6,17 @@ import './custom.mjs'
 import {readFileSync} from 'node:fs'
 import {strict as assert} from 'node:assert'
 import {createHash} from 'node:crypto'
-import {MIR_SIDES,readWeights,resizeMirnet,modelType,ZERO_URL,MIR_URL} from '../assets/live/models.js'
+import {MIR_SIDES,prepareWeights,readWeights,resizeMirnet,modelType,ZERO_URL,MIR_URL} from '../assets/live/models.js'
 
 const [, ,zeroFile,mirFile]=process.argv
 const read=path=>readFileSync(path)
 const rt=(await WebAssembly.instantiate(read('assets/live/preview.wasm'))).instance.exports
 assert.throws(()=>modelType(42))
 assert.equal(modelType(138883205),'mir')
+const stages=[]
+await assert.rejects(prepareWeights(new Blob([new Uint8Array(320017)]),label=>stages.push(label)),/SHA-256/)
+assert.equal(stages.length,2)
+assert.match(stages[1],/SHA-256/)
 assert.equal(modelType(37236000),'mir')
 assert.equal(modelType(336156),'zero')
 assert.equal(modelType(320017),'zero')
@@ -66,7 +70,13 @@ if(zeroFile) {
   console.log('Full-size Zero-DCE matches photo engine, no stale pixels across orientation changes')
 }
 if(mirFile) {
-  const {name,bytes}=await readWeights(new Blob([read(mirFile)]))
+  const input=new Blob([read(mirFile)])
+  const prepared=await prepareWeights(input)
+  assert.equal(prepared.file.size,37236000)
+  const {name,bytes}=await readWeights(prepared.file)
+  const corrupt=new Uint8Array(bytes.slice(0))
+  corrupt[0]^=1
+  await assert.rejects(readWeights(new Blob([corrupt])),/SHA-256/)
   assert.equal(name,'mir')
   for(const n of MIR_SIDES)resizeMirnet(bytes.slice(0),n)
   console.log('All MIRNet tensor sizes verified')

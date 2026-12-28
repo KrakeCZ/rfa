@@ -16,7 +16,9 @@ Prohlédni si, jak se na stejné kresbě liší **Zero-DCE 512**, **MIRNet** a b
 
 Testovací [kresba víčka](assets/target.svg) ukazuje změnu barev a kontrastu. Jasnější skvrna sama nepotvrzuje vlastní svit předmětu. Z obrazu nelze určit radioaktivitu ani dávku. K pokusu stačí obyčejné oranžové víčko, bílý papír a dvě různá osvětlení.
 
-## Výkon v1.3.0
+## Výkon v1.3.1
+
+Při otevření archivu MIRNet ověříme SHA-256 komprimované položky i rozbaleného modelu. Po úspěchu zůstane pro další výpočty a případné uložení do knihovny jen ověřený soubor `mirnet_dr.tflite` (37,2 MB). Každý nový výpočetní worker ověří jeho obsah před použitím. Původní ZIP na disku se nemění.
 
 V [nastavení hardwaru](https://krakecz.github.io/rfa/kamera/#hwManager) můžeš zapnout izolaci stránky. Ulož rozdělanou práci, stránka se obnoví. Zkontroluj sdílenou paměť a zkus u stejného ONNX modelu 1, 2 a podle podpory 4 vlákna. Počet vláken je limit pro ONNX na CPU. V [kameře](https://krakecz.github.io/rfa/kamera/) použij **Porovnat a vybrat pro kameru** po volbě modelu a velikosti. Rychlý test hardwaru měří jen Fast Retinex.
 
