@@ -134,3 +134,21 @@ assert.equal(govern(96,100,30,16),64)
 for(let i=0;i<100;i++)assert.equal(govern(64,5,30,200),undefined)
 for(let i=0;i<94;i++)assert.equal(govern(64,5,30,21000+i),undefined)
 assert.equal(govern(64,5,30,21100),96)
+
+import {splitZip} from '../assets/lab/batch.js'
+const split=splitZip(128),signal=new AbortController().signal
+for(const name of ['a','b','c'])await split.add(name,new Blob([new Uint8Array(28)]),signal)
+const archives=split.finish()
+assert.equal(archives.length,3)
+for(const archive of archives){
+  assert.equal(archive.size,128)
+  const view=new DataView(await archive.arrayBuffer())
+  assert.equal(view.getUint32(106,true),0x06054b50)
+  assert.equal(view.getUint16(116,true),1)
+}
+await assert.rejects(split.add('z',new Blob([new Uint8Array(29)]),signal),/Jediný/)
+const rgbTest=fromRGB(Uint16Array.of(65535,0,0,0,65535,0),1,2,4000000,true)
+assert.deepEqual(rgbTest.channels.map(x=>[...x]),[[0,1],[1,0],[0,0]])
+assert.throws(()=>videoSize(3840,2160,{size:'native'},200),/512 MiB/)
+assert.ok(videoSize(3840,2160,{size:'native',disk:true},200).estimate>512*1048576)
+console.log('RGB planes, ZIP boundary and video budgets passed')

@@ -92,6 +92,38 @@ def batch_test(browser,url,graph):
         fits=save.value.path().read_bytes()
         assert fits.startswith(b'SIMPLE') and b'SRCFMT' in fits[:2880]
         print('Astro stack',image['name'],len(fits),flush=True)
+    p.check('#rgbFits')
+    for photo in [raw,tif,hdr,bitmap('png'),bitmap('jpeg')]:
+        p.set_input_files('#fits',[photo,photo])
+        p.click('#stack')
+        expect(p.locator('#labStatus')).to_contain_text('počet expozic 2 / 2',timeout=30000)
+        with p.expect_download() as save:
+            p.click('#labDownload')
+        fits=save.value.path().read_bytes()
+        header={fits[k:k+8].strip():fits[k+10:k+30].strip() for k in range(0,2880,80)}
+        assert header[b'NAXIS']==header[b'NAXIS3']==b'3'
+        assert header[b'BITPIX']==b'-64' and header[b'NCOMBINE']==b'2'
+        plane=int(header[b'NAXIS1'])*int(header[b'NAXIS2'])*8
+        channels=[struct.unpack_from('>d',fits,2880+i*plane)[0] for i in range(3)]
+        if photo['name'].endswith('png'):
+            assert abs(channels[0]-.21586)<.0001 and .27<channels[1]<.29 and channels[2]==1
+        if photo==raw:
+            dng_rgb=fits[2880:]
+        if photo==tif:
+            assert dng_rgb==fits[2880:]
+        print('RGB FITS',photo['name'],channels,flush=True)
+    import base64,io
+    archives=p.evaluate("""async()=>{
+      const {splitZip}=await import('./assets/lab/batch.js')
+      const zip=splitZip(160)
+      for(let i=0;i<5;i++)await zip.add('snímek'+i+'.png',new Blob(['abc']),new AbortController().signal)
+      return Promise.all(zip.finish().map(async part=>btoa(String.fromCharCode(...new Uint8Array(await part.arrayBuffer())))))
+    }""")
+    assert len(archives)==5
+    for i,archive in enumerate(archives):
+        with zipfile.ZipFile(io.BytesIO(base64.b64decode(archive))) as z:
+            assert z.testzip() is None and z.read(f'snímek{i}.png')==b'abc'
+    print('Split ZIPs verified',flush=True)
     p.click('#offline summary')
     with p.expect_download() as save:
         p.click('#portable')

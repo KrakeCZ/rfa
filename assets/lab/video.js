@@ -1,21 +1,23 @@
 import {nightFilter} from '../live/night.js?v=1'
-import {videoSize} from './video-size.js?v=scale'
+import {videoSize} from './video-size.js?v=disk'
 import {canvas,ctx,tiled} from './tiles.js?v=5'
 
 export async function video(file,config,process,signal,status) {
-  if(!file||file.size>512*1024*1024)throw Error('Vyber video do 512 MiB.')
+  const disk=config.disk
+  if(!file||file.size>(disk?2**31:512*1048576))throw Error('Vyber video do '+(disk?'2 GiB':'512 MiB')+'.')
   if(!globalThis.VideoDecoder||!globalThis.VideoEncoder)throw Error('Chybí dekodér nebo enkodér WebCodecs. Zkus aktuální Chrome nebo Edge.')
   const m=await import('../media/mediabunny.min.mjs')
   const input=new m.Input({formats:m.ALL_FORMATS,source:new m.BlobSource(file)})
-  let job,frames=0
+  let job,frames=0,temp,retained=false
   const stop=()=>job?.cancel().catch(()=>{})
   try {
     const track=await input.getPrimaryVideoTrack(),audio=await input.getPrimaryAudioTrack()
     if(!track||!await track.canDecode())throw Error('Tento videokodek nelze v prohlížeči přečíst.')
     const duration=await input.computeDuration()
-    if(!Number.isFinite(duration)||duration<=0||duration>900)throw Error('Vyber klip do 15 minut se známou délkou.')
+    if(!Number.isFinite(duration)||duration<=0||duration>(disk?1800:900))throw Error('Vyber klip do '+(disk?30:15)+' minut se známou délkou.')
     const iw=await track.getDisplayWidth(),ih=await track.getDisplayHeight()
-    const {w:width,h:height,tiles,bitrate}=videoSize(iw,ih,config,duration)
+    const {w:width,h:height,tiles,bitrate,estimate}=videoSize(iw,ih,config,duration)
+    if(disk)temp=await (await import('./video-store.js')).temporaryVideo(estimate)
     const w=width/config.scale,h=height/config.scale
     const original=ctx(canvas(w,h)),out=ctx(canvas(w,h))
     const noise=['noise','both'].includes(config.motion)?65:0
@@ -30,8 +32,8 @@ export async function video(file,config,process,signal,status) {
       signal.throwIfAborted()
       if(!await m.canEncodeVideo(codec,{width,height,bitrate}))continue
       ext=codec==='avc'?'mp4':'webm'
-      const format=codec==='avc'?new m.Mp4OutputFormat():new m.WebMOutputFormat()
-      target=new m.BufferTarget()
+      const format=codec==='avc'?new m.Mp4OutputFormat(disk?{fastStart:false}:{}):new m.WebMOutputFormat()
+      target=disk?new m.StreamTarget(temp.writable,{chunked:true,chunkSize:2**20}):new m.BufferTarget()
       const output=new m.Output({format,target})
       job=await m.Conversion.init({input,output,tracks:'primary',tags:{},showWarnings:false,
         video:{width,height,fit:'fill',allowTransformationMetadata:false,codec,bitrate,
@@ -67,12 +69,15 @@ export async function video(file,config,process,signal,status) {
     }
     if(!job)throw Error('Není dostupný export se všemi hlavními stopami. Zkus jiný prohlížeč nebo kodek.')
     signal.throwIfAborted()
+    if(temp)await temp.start(ext)
+    signal.throwIfAborted()
     signal.addEventListener('abort',stop,{once:true})
     await job.execute()
     signal.throwIfAborted()
-    if(!frames||!target.buffer?.byteLength)throw Error('Chybí obraz ve výstupu.')
-    if(target.buffer.byteLength>512*1048576)throw Error('Výstup překročil 512 MiB.')
-    const check=new m.Input({formats:m.ALL_FORMATS,source:new m.BufferSource(target.buffer)})
+    const fileOut=temp?await temp.file():null
+    if(!frames||!(fileOut?.size||target.buffer?.byteLength))throw Error('Chybí obraz ve výstupu.')
+    if(!temp&&target.buffer.byteLength>512*1048576)throw Error('Výstup překročil 512 MiB.')
+    const check=new m.Input({formats:m.ALL_FORMATS,source:temp?new m.BlobSource(fileOut):new m.BufferSource(target.buffer)})
     try {
       const sound=await check.getPrimaryAudioTrack()
       const picture=await check.getPrimaryVideoTrack()
@@ -88,10 +93,13 @@ export async function video(file,config,process,signal,status) {
         Math.abs(await sound.computeDuration()-await audio.computeDuration())>.25))
         throw Error('Kontrola stop po exportu selhala. Zkus jiný formát.')
     } finally {check.dispose()}
-    return {blob:new Blob([target.buffer],{type:'video/'+ext}),ext,
+    signal.throwIfAborted()
+    retained=true
+    return {dispose:temp?.dispose,blob:fileOut||new Blob([target.buffer],{type:'video/'+ext}),ext,
       info:frames+' snímků · '+width+' × '+height+' · '+(audio?'se zvukem · změna odstupu stop '+Math.round(skew*1000)+' ms':'zdroj bez zvuku')}
   } finally {
     signal.removeEventListener('abort',stop)
+    if(temp&&!retained)await temp.dispose()
     input.dispose()
   }
 }

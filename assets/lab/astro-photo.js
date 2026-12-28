@@ -1,18 +1,26 @@
 // Display formats use inverse sRGB. RAW enters here after LibRaw, before EV or tone mapping.
-export function plane(width,height,limit=8000000){
+export function plane(width,height,limit=8000000,color=false){
   if(![width,height].every(x=>Number.isSafeInteger(x)&&x>0&&x<=16384)||width*height>52000000)
     throw Error('Fotografie pro Astro musí mít nejvýše 52 Mpx a 16 384 px na straně.')
   const bin=Math.max(Math.ceil(Math.sqrt(width*height/limit)),Math.ceil(Math.max(width,height)/8192))
   const w=Math.floor(width/bin),h=Math.floor(height/bin)
   if(!w||!h)throw Error('Nevhodný poměr stran.')
   const values=new Float32Array(w*h)
-  return {image:{values,w,h,width,height,bin},pixel(i,r,g,b){
+  const channels=color?Array.from({length:3},()=>new Float32Array(w*h)):null
+  return {image:{values,channels,w,h,width,height,bin},pixel(i,r,g,b){
     const p=i/4,x=Math.floor(p%width/bin),y=Math.floor(p/width/bin)
-    if(x<w&&y<h)values[(h-1-y)*w+x]+=(.2126*r+.7152*g+.0722*b)/(bin*bin)
+    if(x>=w||y>=h)return
+    const j=(h-1-y)*w+x,n=bin*bin
+    values[j]+=(.2126*r+.7152*g+.0722*b)/n
+    if(channels){
+      channels[0][j]+=r/n
+      channels[1][j]+=g/n
+      channels[2][j]+=b/n
+    }
   }}
 }
-export function fromRGB(rgb,w,h,limit){
-  const dst=plane(w,h,limit)
+export function fromRGB(rgb,w,h,limit,color=false){
+  const dst=plane(w,h,limit,color)
   for(let i=0,j=0;i<rgb.length;i+=3,j+=4)dst.pixel(j,rgb[i]/65535,rgb[i+1]/65535,rgb[i+2]/65535)
   return dst.image
 }
@@ -31,11 +39,11 @@ export function studioTiff(bytes){
   for(let i=150;i<156;i+=2)if(d.getUint16(i,true)!==16)bad()
   return {rgb:new Uint16Array(bytes.buffer,bytes.byteOffset+160,w*h*3),w,h}
 }
-export async function raster(file){
+export async function raster(file,color=false){
   const bitmap=await createImageBitmap(file)
   try{
     const w=bitmap.width,h=bitmap.height
-    const dst=plane(w,h)
+    const dst=plane(w,h,color?4000000:8000000,color)
     const c=new OffscreenCanvas(w,Math.min(256,h)).getContext('2d',{willReadFrequently:true,colorSpace:'srgb'})
     const lut=Float32Array.from({length:256},(_,i)=>i/255<=.04045?i/3294.6:((i/255+.055)/1.055)**2.4)
     for(let y=0;y<h;y+=256){

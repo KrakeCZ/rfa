@@ -235,6 +235,9 @@
        <div id="videoCustom" hidden><label>Šířka <input type="number" id="videoWidth" min="2" max="3840" step="2" value="1920"></label>
        <label class="check"><input type="checkbox" id="videoLock" checked> Zachovat poměr stran</label>
        <label>Výška <input type="number" id="videoHeight" min="2" max="3840" step="2" value="1080"></label></div>
+       <label class="check"><input type="checkbox" id="videoDisk"> Průběžný zápis videa na disk · experiment</label>
+       <small>Do 30 minut a 2 GiB na vstupu i výstupu podle místa a datového toku. Real-ESRGAN zůstává do 60 sekund. Video se dočasně ukládá v tomto prohlížeči. Stáhni ho před zavřením výsledku. Po pádu mohou zůstat místní kopie.</small>
+       <button id="clearVideoTemp">Smazat nepoužívané dočasné soubory videa</button>
        <label>Zpracování pohybu<select id="videoMotion"><option value="off">Vypnuto</option><option value="noise">Časové odšumování</option><option value="steady">Stabilizace</option><option value="both">Stabilizace a odšumování</option></select></label>
        <small>Stabilizace mírně ořízne okraje. Při střihu nebo velkém pohybu se staré snímky nepřimíchají.</small>
        <p><span id="videoBackend"></span> Přizpůsobit zachová poměr stran a zvětší obraz interpolací. Real-ESRGAN zvětšuje modelem 4×. Dlaždice mohou výrazně prodloužit výpočet. Ve 4K počítej asi se 127 MiB na čtyři obrazové plochy plus model, kodeky a výstup. Zachová se hlavní zvuková stopa, podle kodeku se může převést. Běžný vstup do 15 minut a 512 MiB. Odhad výstupu do 512 MiB může délku dále omezit. Začni krátkým klipem a nech stránku otevřenou.</p>
@@ -253,7 +256,7 @@
        <small id="rawName"></small>
      </details>
      <details id="batch"><summary>Dávkové zpracování fotografií <svg><use href="#plus"/></svg></summary>
-       <p>Vyber nahoře model a nastavení pro celou fotku. Zpracuje se postupně až 50 souborů. Každý výsledek bude PNG v původní velikosti do 64 Mpx. Výsledný ZIP má limit 512 MiB. BigTIFF a zvětšení jsou dostupné samostatně.</p>
+       <p>Vyber nahoře model a nastavení pro celou fotku. Zpracuje se postupně až 50 souborů. Každý výsledek bude PNG v původní velikosti do 64 Mpx. Výsledky se automaticky rozdělí do samostatných ZIPů do 512 MiB. Stáhni všechny části před zavřením výsledku. BigTIFF a zvětšení jsou dostupné samostatně.</p>
        <div class="labbuttons"><label class="pick">Vybrat fotky<input type="file" multiple id="photos" accept=".jpg,.jpeg,.png,.webp,.avif,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef,.hdr"></label><label class="pick" id="batchFolder" hidden>Vybrat složku<input type="file" id="folderInput" webkitdirectory multiple></label><button id="openQueue" disabled>Prohlédnout výběr</button><button id="runBatch" disabled>Zpracovat dávku</button></div>
        <label class="check"><input type="checkbox" id="saveQueue" autocomplete="off"> Uložit dávku pro pokračování po zavření stránky</label>
        <small>V tomto prohlížeči zůstanou kopie vybraných fotografií včetně metadat, nastavení úprav a hotové PNG až do smazání nebo vyčištění úložiště. Model se neukládá. Obnova znovu zpracuje nedokončené snímky. Používej na soukromém zařízení.</small>
@@ -280,8 +283,10 @@
      </details>
      <details id="sky"><summary>Astro Studio · FITS <svg><use href="#plus"/></svg></summary>
        <p>Vyber 1 až 64 2D expozic stejné velikosti do 8 Mpx. Pro další modely se použije 8bitový náhled se zvýrazněnými stíny. Lineární výsledek lze uložit jako nový FITS bez původních metadat.</p>
-       <label class="check"><input type="checkbox" id="photoFits"> Import fotografií do jasového FITS</label>
-       <small>Jedna série stejného formátu a rozměrů. RAW/DNG po vyvolání, lineární TIFF RGB16 z tohoto studia, Radiance HDR nebo PNG. Do 52 Mpx, větší obrazy se průměrují po blocích do 8 Mpx. Výstup je černobílý. Kalibrace a expoziční HDR vyžadují původní FITS.</small>
+       <label class="check"><input type="checkbox" id="photoFits"> Import fotografií do FITS</label>
+       <small>Jedna série stejného formátu a rozměrů. RAW/DNG po vyvolání, lineární TIFF RGB16 z tohoto studia, Radiance HDR nebo PNG. Do 52 Mpx, větší obrazy se průměrují po blocích do 8 Mpx. Výchozí výstup je černobílý. Kalibrace a expoziční HDR vyžadují původní FITS.</small>
+       <label class="check"><input type="checkbox" id="rgbFits" disabled> Zachovat barvy · RGB FITS do 4 Mpx</label>
+       <small>Tři lineární roviny R, G, B. Zarovnání je společné podle jasu. Vypni sigma-clipping a ořezaný průměr. K otevření použij prohlížeč pro trojrozměrný FITS.</small>
        <label class="check"><input type="checkbox" id="jpegFits" disabled> Povolit i JPEG/JPG · experiment</label>
        <small>JPEG je ztrátový. JPEG a PNG používají 8bitový převod sRGB. Nevhodné pro fotometrii.</small>
        <label class="check"><input type="checkbox" id="alignFits"> Zarovnat hvězdy · posun a rotace</label>
@@ -307,7 +312,7 @@
     <small id="wakeState"></small>
     <p id="labStatus" role="status"></p>
     <small id="fileInfo" hidden></small>
-    <div class="labbuttons" id="delivery" hidden><a id="labDownload">Uložit</a><button id="continue" hidden>Použít výsledek jako vstup</button><button id="discard">Zavřít výsledek</button></div>
+    <div class="labbuttons" id="delivery" hidden><a id="labDownload">Uložit</a><span id="extraZips" class="labbuttons"></span><button id="continue" hidden>Použít výsledek jako vstup</button><button id="discard">Zavřít výsledek</button></div>
     <img id="processed" alt="Výsledek zpracování celé fotografie" hidden>
   </section>
  </div>

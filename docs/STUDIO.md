@@ -4,7 +4,7 @@ Samostatná webová aplikace pro lokální práci s obrazem. [Fotografie](https:
 
 ## Fotografie a video
 
-Vyber soubory nebo složku a v okně výběru označ nejvýše 50 položek. Výpočet postupuje po jedné fotografii. Pauza se uplatní mezi dlaždicemi nebo soubory. Zastavení dávku zruší. Před opakováním jednotlivé chyby ulož předchozí ZIP, nový výsledek jej v rozhraní nahradí. Každý PNG má pořadové číslo. Pro jednotlivé velké exporty zůstává k dispozici [obnova BigTIFF na CPU](WEB.md#obnova-bigtiff).
+Vyber soubory nebo složku a v okně výběru označ nejvýše 50 položek. Výpočet postupuje po jedné fotografii. Pauza se uplatní mezi dlaždicemi nebo soubory. Zastavení dávku zruší. Před opakováním jednotlivé chyby ulož předchozí ZIP, nový výsledek jej v rozhraní nahradí. Každý PNG má pořadové číslo. Po dosažení limitu 512 MiB se vytvoří další samostatný ZIP. Stáhni všechny očíslované části. Až do zavření výsledku potřebuje prohlížeč prostor na všechny části. Pro jednotlivé velké exporty zůstává k dispozici [obnova BigTIFF na CPU](WEB.md#obnova-bigtiff).
 
 ### Pokračování dávky po zavření stránky
 
@@ -52,6 +52,17 @@ Limit 128 MiB na ONNX, 16 KiB na JSON a součet 64 MiB pro vstupní a výstupní
 
 V [Astro Studiu](https://krakecz.github.io/rfa/#sky) zapni Import fotografií a vyber jednu sérii stejného formátu a rozměrů. Jediný soubor funguje jako místní převodník. RAW a DNG se vyvolají lineárně, lze také znovu načíst vlastní lineární TIFF RGB16 ze studia. Radiance HDR se převádí před tónováním. U PNG a volitelného JPEG se použije inverzní křivka sRGB po převodu na 8 bitů. Výsledek těchto dvou formátů nehodnoť jako měření toku světla.
 
-Výstup je jasový FITS. Vstupy do 52 Mpx se při překročení limitu 8 Mpx nebo 8192 px na straně zprůměrují po čtvercových blocích. Neúplné bloky vpravo a dole se vynechají. Zkontroluj rozměry a BINNING. Maximum je 64 expozic, 256 MiB na fotografii a 320 MiB na TIFF. Ořezaný průměr zůstává do 4 Mpx, sigma-clipping do součtu 16 Mpx.
+Výchozí výstup je jasový FITS. Vstupy do 52 Mpx se při překročení limitu 8 Mpx nebo 8192 px na straně zprůměrují po čtvercových blocích. Neúplné bloky vpravo a dole se vynechají. Zkontroluj rozměry a BINNING. Maximum je 64 expozic, 256 MiB na fotografii a 320 MiB na TIFF. Ořezaný průměr zůstává do 4 Mpx, sigma-clipping do součtu 16 Mpx.
 
 Bias, Dark, Flat a expoziční HDR používej s původními FITS. Shoda formátu sama o sobě nedokládá shodu snímače, ISO ani teploty. Dark a hlavní snímky musí mít shodný kladný EXPTIME. Pro různé expoziční časy je nutný režim HDR bez společného darku. Vyvolaný RAW už není původní Bayerova mozaika.
+
+
+### Barevné skládání fotografií
+
+V importu fotografií zvol Zachovat barvy. Studio použije stejnou transformaci odvozenou z jasu pro R, G i B. Počítá průměr s limitem 4 Mpx po sloučení bloků. Výsledný FITS obsahuje tři roviny float64 v pořadí RGB. Vyžaduje externí software pro 3D FITS. Rychlý náhled zůstává jasový. Barevný náhled po dokončení používá zvýraznění stínů. Sigma-clipping a ořezaný průměr vyžadují jasový režim.
+
+### Průběžný zápis videa
+
+V podporovaném prohlížeči zapni Průběžný zápis videa na disk. Dočasný výstup používá místní úložiště webu (OPFS). Vyžaduje odhadovanou velikost plus rezervu 10 % a 32 MiB. Strop 30 minut a 2 GiB může datový tok zkrátit. Limit Real-ESRGAN zůstává 60 sekund. Při nedostatku místa sniž rozměry nebo zkrať klip. Běžný režim v paměti zůstává k dispozici.
+
+Po kontrole stop ulož soubor a počkej na dokončení stažení. Zavření výsledku odstraní místní pracovní soubor. Po přerušení může zůstat dočasná kopie. Tlačítko pro smazání nepoužívaných souborů videa vynechá výsledky uzamčené v živých kartách. Rozpracovaný export se po pádu neobnoví.
