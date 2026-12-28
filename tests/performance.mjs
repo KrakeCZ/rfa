@@ -289,3 +289,21 @@ assert.equal(recommend(candidates.slice(2),'auto'),undefined)
 assert.equal(automatic('webgpu'),false)
 assert.equal(automatic('eco'),true)
 console.log('Live recommendations, CPU margin and uncertain backend rejection OK')
+
+{
+  let clock=0
+  const limits=[]
+  const factory=({policy:{threads},accelerator})=>{
+    assert.equal(accelerator,'wasm')
+    limits.push(threads)
+    return {backend:'ONNX · CPU · limit '+threads+' vlákna',close(){},async process(input,w,h){
+      clock+=8/threads
+      return {pixels:threads===4?new Uint8ClampedArray(input.length).fill(222):input,w,h}
+    }}
+  }
+  const test=await benchmark(config,new AbortController().signal,()=>{},factory,()=>clock,[1,2,4])
+  assert.deepEqual(limits,[1,2,4])
+  assert.equal(test.bestThreads,2)
+  assert.match(test.rows[2].error,/Odchylka/)
+  assert.equal(test.winner,undefined)
+}

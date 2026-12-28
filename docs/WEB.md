@@ -172,3 +172,10 @@ python tests/mirnet.py /tmp/fixed_shape.zip
 ```
 
 Skript zkontroluje SHA-256 archivu i vybraného modelu a porovná svůj výsledek se zveřejněným obrázkem. Vstupní obrázek si můžeš prohlédnout v [původním rozlišení](../assets/pred.png) a výstup v [rozlišení po ořezu](../assets/mirnet.png).
+
+## Obnova BigTIFF
+
+1. Vyber originální kvalitu a CPU pro export. Vypni automatický kontrast. U menší fotky zaškrtni přímý zápis BigTIFF. Otevři **Obnova BigTIFF · CPU** a povol uchování dlaždic. Vyber nový cílový soubor. Volba vyžaduje přímý zápis, OPFS, Web Locks a Web Crypto.
+2. Vedle místa na cílovém disku počítej přibližně s další velikostí výstupu v prohlížeči. Při zahájení nové úlohy aplikace kontroluje odhad kvóty. Prohlížeč může data později odstranit. Stejný web v témže profilu má přístup k uloženým pixelům. U citlivých snímků ponech obnovu vypnutou.
+3. Po zastavení nebo chybě otevři stejnou verzi na téže adrese ve stejném profilu prohlížeče, nastav shodný vstup, váhy, velikost, zpracování i hardware. Znovu povol obnovu. Vyber nový cíl. Aplikace zkontroluje otisk dekódovaných pixelů po blocích, otisk modelu, nastavení a geometrii. Cílový TIFF zapíše od začátku. Výpočet přeskočí pouze u ověřených RGB dlaždic. Poškozené dopočítá.
+4. Existuje jediná pracovní sada. Při neshodě zůstane zachovaná. Po úspěšném zavření souboru se automaticky smaže. Kdykoliv mimo výpočet lze použít **Smazat pracovní data BigTIFF**. Tím se nesmaže knihovna modelů ani hotové exporty.

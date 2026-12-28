@@ -2,7 +2,7 @@ import {restoreInput,changeInput,showInput} from './live/input-size.js?v=size1'
 import {computeWorker} from './live/nn-window.js?v=auto1'
 import {nnReasons} from './live/nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from './lab/policy.js?v=auto1'
-import {mountHardware,cancelHardware} from './lab/hardware.js?v=prep1'
+import {mountHardware,cancelHardware} from './lab/hardware.js?v=140'
 import {catalog} from './live/catalog.js?v=size1'
 catalog(document.querySelector('#families'))
 import './lab/offline.js?v=2'
@@ -39,7 +39,7 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=prep1'
+import {tools} from './lab/tools.js?v=140'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -48,7 +48,7 @@ const lab=tools({
     if(mode==='custom')settings.ranges={inRange:$('#inRange').value,outRange:$('#outRange').value,order:$('#order').value}
     const edge=mode==='mir'?Number($('#quality').value):mode==='astro'?256:512
     const size=mode==='custom'&&spec?spec.input:{w:edge,h:edge}
-    return {kind:mode,file:files[mode],hash:mode==="custom"?spec?.hash:astroHashes.get(files[mode]),w:size.w,h:size.h,edge,scale:1,
+    return {kind:mode,threadModel:mode==='astro'||(mode==='custom'&&!!spec?.profile?.edge),file:files[mode],hash:mode==="custom"?spec?.hash:astroHashes.get(files[mode]),w:size.w,h:size.h,edge,scale:1,
       tuning:settings,title:modeTitle()}
   },
   use(img,sample){seq++;photoState.textContent='';drawInput(img,sample,true)},

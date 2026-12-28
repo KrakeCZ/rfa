@@ -1,10 +1,11 @@
 import {nnStatus} from '../live/nn-support.js?v=auto1'
-import {cancelHardware} from './hardware.js?v=prep1'
-import {policy} from './policy.js?v=auto1'
+import {cancelHardware} from './hardware.js?v=140'
+import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
+import {threadLimit,policy} from './policy.js?v=auto1'
 import {library} from '../live/library.js?v=1'
 import {setupSR} from '../live/controls.js?v=auto1'
-import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=prep1'
-import {layout,render} from './large.js?v=3'
+import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=140'
+import {layout,render} from './large.js?v=140'
 import {canvas,ctx,tiled,tileCount} from './tiles.js?v=5'
 import {session,labels} from './session.js?v=prep1'
 
@@ -59,6 +60,13 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   const canWrite=typeof window.showSaveFilePicker==='function'
   el('toDisk').disabled=!canWrite
   el('diskHint').hidden=canWrite
+  el('resumeBox').hidden=!(canWrite&&navigator.storage?.getDirectory&&navigator.storage.estimate&&navigator.locks&&globalThis.crypto?.subtle)
+  el('discardDisk').onclick=async()=>{
+    try{
+      await exclusive(discard)
+      el('diskStatus').textContent='Pracovní data odstraněna.'
+    }catch(e){el('diskStatus').textContent=e.message}
+  }
   const device={webgpu:!!navigator.gpu,webnn:nnStatus()==='available',video:!!(window.VideoEncoder&&window.VideoDecoder),
     wake:!!navigator.wakeLock,disk:canWrite,threads:navigator.hardwareConcurrency}
   el('deviceInfo').textContent='Dostupná rozhraní · '+['WebGPU','WebNN','WebCodecs','Wake Lock','zápis na disk']
@@ -75,7 +83,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     body.replaceChildren()
     for(const row of record.rows){
       const tr=body.insertRow()
-      tr.insertCell().textContent=row.backend||labels[row.accelerator]
+      tr.insertCell().textContent=row.threads?'CPU × '+row.threads:row.backend||labels[row.accelerator]
       if(row.error){
         const td=tr.insertCell()
         td.colSpan=2
@@ -168,6 +176,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       report('')
     }
     const config=settings(false,true)
+    el('threadBench').disabled=!config.threadModel
     el('sourceSize').textContent=(step?'Krok '+step+' · ':'')+dims(input).join(' × ')+' px'
     const best=config.measured
     const preview=settings()
@@ -240,7 +249,8 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   async function run(task){
     if(controller||!input)return
     if(!el('cancel').hidden)el('cancel').click()
-    const measuring=task==='bench'||task==='srBench'
+    const compare=task==='threads'||task==='srThreads'
+    const measuring=compare||task==='bench'||task==='srBench'
     if(!measuring)clear()
     else {
       el('benchReport').hidden=true
@@ -292,13 +302,22 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         status('Hotovo · '+(data.trim?'ořezaný průměr · ':'')+'počet expozic '+files.length+'. Náhled je nahoře připravený pro další model.')
         return
       }
-      const c=settings(task==='sr'||task==='srBench',true)
+      const c=settings(task==='sr'||task==='srBench'||task==='srThreads',true)
       if(c.kind==='sr'&&c.file?.size>20*1024*1024)throw Error('Vyber ONNX do 20 MiB.')
       if(!['zero','fast'].includes(c.kind)&&!c.file)throw Error('Nejdřív vyber soubor pro '+c.title+'.')
       c.frameTuning={...c.tuning,contrast:task==='video'&&c.tuning.contrast}
       // A full photo uses one global contrast pass after blending tiles.
       if((task==='photo'||task==='batch')&&c.tuning.contrast)delete c.frameTuning.tone
       if(measuring){
+        if(compare){
+          const limit=threadLimit()
+          if(limit<2)throw Error('Zapni izolaci stránky v nastavení hardwaru. Potřebuješ sdílenou paměť a alespoň dvě jádra.')
+          const record=await benchmark(c,signal,status,session,()=>performance.now(),[1,2,4].filter(n=>n<=limit))
+          signal.throwIfAborted()
+          results(c,record)
+          status(record.bestThreads?'Nejrychlejší limit vláken v tomto testu · '+record.bestThreads+' · nastavení beze změny.':'Bez spolehlivého výsledku. Vyber model ONNX a zkus měření znovu.',1)
+          return
+        }
         const record=await benchmark(c,signal,status)
         signal.throwIfAborted()
         recordRun('Laboratoř',c,record)
@@ -350,12 +369,31 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
           if(c.tuning.contrast)throw Error('Pro BigTIFF vypni automatický kontrast v nastavení obrazu.')
           const handle=await window.showSaveFilePicker({suggestedName:'AiChat-'+Date.now()+'.tif'})
           signal.throwIfAborted()
-          stream=await handle.createWritable()
-          await render(input,c,engine.process,progress,signal,l,stream)
-          signal.throwIfAborted()
-          await stream.close()
-          stream=null
-          status('Hotovo · BigTIFF uložen · '+l.width+' × '+l.height+' px · '+c.title+' · '+engine.backend,1)
+          const exportFile=async cache=>{
+            signal.throwIfAborted()
+            stream=await handle.createWritable()
+            await render(input,c,engine.process,progress,signal,l,stream,cache)
+            signal.throwIfAborted()
+            await stream.close()
+            stream=null
+            let detail=engine.backend
+            if(cache){
+              detail+=' · obnoveno '+cache.hits+' / '+l.count
+              try{await discard()}catch{detail+=' · pracovní data smaž ručně'}
+            }
+            status('Hotovo · BigTIFF uložen · '+l.width+' × '+l.height+' px · '+c.title+' · '+detail,1)
+          }
+          if(!el('resumeBox').hidden&&el('resumeDisk').checked){
+            el('diskStatus').textContent=''
+            if(c.kind==='zero'&&!c.file){
+              const {downloadZero}=await import('../live/models.js?v=prep1')
+              c.file=await downloadZero()
+              signal.throwIfAborted()
+              engine.close()
+              engine=session({...c,transferFrames:true},signal,status)
+            }
+            await exclusive(async()=>exportFile(await checkpoint(input,c,l,signal,status)))
+          }else await exportFile()
           return
         }
         const img=c.kind==='sr'&&(c.scale!==4||l.custom)
@@ -372,7 +410,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
     }catch(e){
       if(!signal.aborted&&e.name==='AbortError')report('Ukládání zrušeno.')
-      else if(!signal.aborted)report(e.message||'Výpočet selhal.',undefined,true)
+      else if(!signal.aborted)report(e.name==='QuotaExceededError'?'Nedostatek místa. Uvolni místo a obnov výpočet.':e.message||'Výpočet selhal.',undefined,true)
     }finally{
       release()
       engine?.close()
@@ -384,6 +422,8 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
     }
   }
+  el('threadBench').onclick=()=>run('threads')
+  el('srThreads').onclick=()=>run('srThreads')
   el('findBest').onclick=()=>run('bench')
   el('srBest').onclick=()=>run('srBench')
   el('forgetBest').onclick=()=>forget(false)

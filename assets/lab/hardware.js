@@ -3,7 +3,7 @@ import {isolation} from './isolation.js?v=prep1'
 import {nnReasons,nnStatus,inspectNN} from '../live/nn-support.js?v=auto1'
 import {preference} from '../live/preferences.js?v=1'
 import {policy,threadLimit} from './policy.js?v=auto1'
-import {benchmark} from './performance.js?v=prep1'
+import {benchmark} from './performance.js?v=140'
 import {labels,fallbackReason} from './session.js?v=prep1'
 
 const el=id=>document.getElementById(id)
@@ -155,7 +155,7 @@ export function mountHardware(change,busy){
         advice.textContent='WebNN funguje, ale graf pro Fast Retinex hlásí pouze CPU. Pro konkrétní model spusť vlastní měření.'
       }else advice.textContent=''
       advice.hidden=!advice.textContent
-      const result={version:1,release:'1.3.1',test:'Fast Retinex 256x192',settings,features,rows}
+      const result={version:1,release:'1.4.0',test:'Fast Retinex 256x192',settings,features,rows}
       save.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}))
       save.hidden=false
       status.textContent=(features?'':'Přehled funkcí se nepodařilo načíst. ')+

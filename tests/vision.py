@@ -112,7 +112,10 @@ def vision(browser, url, video=False):
         return
     p = browser.new_page()
     p.add_init_script("""window.showSaveFilePicker=async()=>({createWritable:async()=>({
-      write:async bytes=>window.parts.push(bytes),
+      write:async bytes=>{
+        if(window.failWrite && window.parts.length===1)throw Error('Simulace přerušení')
+        window.parts.push(bytes)
+      },
       close:async()=>{window.saved=new Blob(window.parts)},
       abort:async()=>{window.parts=[]}
     })});window.parts=[]""")
@@ -126,6 +129,52 @@ def vision(browser, url, video=False):
     assert p.evaluate("""async()=>{const v=new DataView(await window.saved.arrayBuffer())
       return v.getUint16(2,true)===43 && v.getUint32(36,true)===512 &&
         v.getUint32(56,true)===384 && v.byteLength===288+2*384*384*3}""")
+    digest = """async()=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await saved.arrayBuffer())))"""
+    baseline = p.evaluate(digest)
+    p.evaluate("window.parts=[];window.failWrite=true;document.querySelector('#resumeBox').open=true")
+    p.check('#resumeDisk')
+    p.click('#whole')
+    expect(p.locator('#labStatus')).to_contain_text('Simulace přerušení')
+    p.reload()
+    p.wait_for_selector('#before[data-ready]')
+    p.click('#fast')
+    p.click('#nativeSize')
+    p.check('#toDisk')
+    p.evaluate("document.querySelector('#resumeBox').open=true")
+    p.check('#resumeDisk')
+    p.click('#whole')
+    expect(p.locator('#labStatus')).to_contain_text('obnoveno 1 / 2')
+    assert baseline == p.evaluate(digest)
+    assert p.evaluate("""async()=>!(await Array.fromAsync((await navigator.storage.getDirectory()).keys())).includes('rfa-bigtiff')""")
+    p.evaluate("""async()=>{
+      const {checkpoint,discard,exclusive}=await import('./assets/lab/checkpoint.js?v=140')
+      const img=document.createElement('canvas')
+      img.width=img.height=2
+      const config={kind:'fast',accelerator:'wasm',w:2,h:2}
+      const layout={width:2,height:2,scale:1,block:12,count:1,bytes:300}
+      const open=opts=>checkpoint(img,opts,layout,new AbortController().signal,()=>{})
+      const reject=async(task,message)=>{
+        try{await task()}catch(e){if(e.message.includes(message))return;throw e}
+        throw Error('Expected '+message)
+      }
+      await exclusive(async()=>{
+        await reject(()=>exclusive(discard),'jiná karta')
+        const cache=await open(config)
+        await cache.save(0,new Uint8Array(12))
+        await reject(()=>open({...config,kind:'mir'}),'jiný zdroj')
+        img.getContext('2d').fillRect(0,0,1,1)
+        await reject(()=>open(config),'jiný zdroj')
+        const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('rfa-bigtiff')
+        const writer=await (await dir.getFileHandle('0')).createWritable()
+        await writer.write(new Uint8Array(76))
+        await writer.close()
+        if(await cache.load(0))throw Error('Damaged block accepted')
+        await discard()
+        navigator.storage.estimate=async()=>({quota:50,usage:0})
+        try{await reject(()=>open(config),'Málo místa')}
+        finally{delete navigator.storage.estimate;await discard()}
+      })
+    }""")
     with TemporaryDirectory() as d:
         clip = Path(d)/'tone.webm'
         subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size=256x192:rate=10',

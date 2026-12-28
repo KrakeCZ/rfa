@@ -175,6 +175,8 @@
        <p>Automatická volba používá měření pro daný model, jinak CPU. Pořadí záloh nastavíš v části Hardware a zálohy výpočtu. WebNN nezaručuje použití NPU.</p>
        <p id="deviceInfo"></p>
        <p>Test vybraného modelu na umělém obrazci. Po zahřátí změříme pět průchodů včetně přenosu dat. U Zero-DCE se bez místního souboru stáhnou váhy od autora. Výběr se uloží na 30 dní v tomto prohlížeči.</p>
+       <button id="threadBench" disabled>Porovnat vlákna CPU · ONNX</button>
+       <small>Pro vybraný model ONNX s izolací stránky. Každý limit má vlastní zahřátí a pět měření. Volbu vláken test nezmění.</small>
        <div class="labbuttons"><button id="findBest">Najít nejlepší výkon</button><button id="forgetBest">Zapomenout volbu</button></div>
        <small id="bestInfo"></small>
        <div id="benchReport" hidden>
@@ -186,6 +188,14 @@
      </details>
      <label><input id="awake" type="checkbox" checked> Při výpočtu neuspávat displej</label><br>
      <label id="diskOption"><input type="checkbox" id="toDisk"> Ukládat fotky rovnou jako BigTIFF</label>
+     <details id="resumeBox" hidden>
+      <summary>Obnova BigTIFF · CPU</summary>
+      <label><input type="checkbox" id="resumeDisk"> Uchovat dlaždice pro případ přerušení</label>
+      <small>Jen pro výstup BigTIFF na CPU. V prohlížeči zůstane jedna rozpracovaná fotka. Počítej s místem navíc přibližně ve velikosti výstupu. Prohlížeč může data smazat.</small>
+      <small>Po přerušení vyber stejný obrázek, model a nastavení, znovu zaškrtni obnovu a spusť export do nového souboru. Po úspěchu se pracovní data odstraní.</small>
+      <button id="discardDisk" type="button">Smazat pracovní data BigTIFF</button>
+      <small role="status" id="diskStatus"></small>
+     </details>
      <small id="diskHint" hidden>Prohlížeč nenabízí přímý zápis souboru. Pro BigTIFF zkus Chrome nebo Edge na počítači.</small>
      <div class="labbuttons">
        <button id="chain" hidden>Použít náhled jako vstup</button>
@@ -207,7 +217,7 @@
        <details id="srStudio"><summary>Obraz pro Real-ESRGAN</summary><div id="srTone"></div><button id="resetSR">Obnovit nastavení zvětšení</button></details>
        <p id="srEstimate" aria-live="polite"></p>
        <div class="labbuttons"><label class="pick">Vybrat ONNX<input id="srFile" type="file" accept=".onnx,application/octet-stream"></label>
-       <button id="upscale" disabled>Zvětšit 4×</button><button id="srBest" disabled>Změřit výkon zvětšení</button><button id="forgetSR" hidden>Zapomenout volbu zvětšení</button></div><small id="srName"></small>
+       <button id="upscale" disabled>Zvětšit 4×</button><button id="srThreads">Porovnat vlákna CPU · Real-ESRGAN</button><button id="srBest" disabled>Změřit výkon zvětšení</button><button id="forgetSR" hidden>Zapomenout volbu zvětšení</button></div><small id="srName"></small>
        <details class="library" id="srLibrary"></details>
      </details>
      <details id="movie"><summary>Video se zvukem <svg><use href="#plus"/></svg></summary>

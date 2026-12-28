@@ -14,7 +14,9 @@ Pořadí vyjadřuje priority. Čísla verzí jsou cíle, termíny a přijetí je
 - Další ověření zahrnuje tři opakování v různém pořadí, nucenou ztrátu kontextu, návrat z pozadí a ruční volbu. Po chybě nesmí vzniknout druhý stream. Zvlášť sledovat opakované spouštění modelu v čase a změny dostupnosti WebNN.
 - Test FP16/FP32 rozšířit z aritmetiky na konkrétní podporované grafy. Předem určit limity chyb pro jednotlivé rodiny, měřit průměrnou a maximální chybu, přepaly i posun barev na tmavé rampě, světlech a scéně se šumem. Do té doby neměnit přesnost automaticky.
 
-## V1.4.0 · export, fronta a video
+## V1.4.x · export, fronta a video
+
+Ve v1.4.0 je dostupné [obnovení výpočtu BigTIFF na CPU](WEB.md#obnova-bigtiff) a porovnání limitů vláken na konkrétním modelu ONNX. Chromium ověřuje simulované přerušení zápisu, opětovné načtení, shodu bajtů a ochranu pracovní sady. Před rozšířením na další backendy zbývá zkouška velkých souborů na fyzickém disku, násilné ukončení prohlížeče a výpadek při dokončování souboru. Další krok je fronta dávek.
 
 - **Obnova BigTIFF.** Po souhlasu ověřit kvótu OPFS a odhad dočasného i cílového místa. Uložit otisk zdroje, model, verzi, nastavení, geometrii překryvů a kontrolní součty bloků. Potvrdit blok až po zápisu. Po obnovení ověřit poslední blok a navázat pouze na shodný vstup. Nabídnout odstranění pracovních dat. Simulovat pád před zápisem, po něm i při finalizaci, nedostatek místa a změnu modelu. Dekódované pixely deterministické CPU úlohy musí souhlasit s nepřerušeným exportem.
 - **Fronta.** Zachovat současný výběr až 50 souborů. Složka a rolovatelný výběr jsou dostupné od v1.3.0. Jedna aktivní paměťově náročná úloha, odhad paměti před startem, pozastavení, opakování jediné chyby, řešení kolizí názvů bez přepsání originálů. Ověřit poškozený soubor uprostřed dávky a odvolání práv.

@@ -57,7 +57,7 @@ export function header({width,height,dx,dy,count,block,start,scale}) {
   return view.buffer
 }
 
-export async function render(img,c,process,progress,signal,l,stream) {
+export async function render(img,c,process,progress,signal,l,stream,cache) {
   const {w,h,scale,tuning}=c
   const {width,height,dx,dy,count,block}=l
   const a=Math.floor((w-dx)/2),b=Math.floor((h-dy)/2)
@@ -72,6 +72,14 @@ export async function render(img,c,process,progress,signal,l,stream) {
   let n=0
   for(let y=0;y<ih;y+=dy)for(let x=0;x<iw;x+=dx){
     signal.throwIfAborted()
+    if(cache){
+      const saved=await cache.load(n)
+      if(saved){
+        await stream.write(saved)
+        progress(++n,count)
+        continue
+      }
+    }
     input.fillStyle='black'
     input.fillRect(0,0,w,h)
     input.drawImage(img,a-x,b-y)
@@ -112,6 +120,7 @@ export async function render(img,c,process,progress,signal,l,stream) {
       for(let i=0,j=0;i<rgba.length;i+=4){
         rgb[j++]=rgba[i];rgb[j++]=rgba[i+1];rgb[j++]=rgba[i+2]
       }
+      if(cache)await cache.save(n,rgb)
       await stream.write(rgb)
     }else output.drawImage(tile.canvas,x*scale,y*scale)
     progress(++n,count)

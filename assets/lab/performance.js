@@ -74,17 +74,21 @@ export function difference(a,b){
     for(let k=0;k<3;k++)sum+=Math.abs(a[i+k]-b[i+k])
   return sum/(a.length*.75)
 }
-export async function benchmark(config,signal,notify,create=session,now=()=>performance.now()){
+export async function benchmark(config,signal,notify,create=session,now=()=>performance.now(),limits=null){
   const {w,h}=config,input=pattern(w,h),rows=[]
   let reference
-  for(const accelerator of Object.keys(labels)){
+  for(const candidate of limits||Object.keys(labels)){
+    const accelerator=limits?'wasm':candidate
+    const label=limits?'CPU × '+candidate:labels[accelerator]
     signal.throwIfAborted()
     const c={...config,accelerator,strict:true}
+    if(limits)c.policy={...config.policy,threads:candidate}
     const engine=create(c,signal,notify)
     const row={accelerator}
+    if(limits)row.threads=candidate
     rows.push(row)
     try{
-      notify(labels[accelerator]+' · zahřívání…')
+      notify(label+' · zahřívání…')
       const run=async()=>{
         const result=await engine.process(input,w,h)
         const scale=c.kind==='sr'?4:1
@@ -99,14 +103,16 @@ export async function benchmark(config,signal,notify,create=session,now=()=>perf
       const warm=await run()
       row.backend=engine.backend
       const uncertain=row.backend.includes('požadováno')
-      if(accelerator==='wasm'){
+      if(limits&&(!row.backend.includes('ONNX')||(candidate>1&&!row.backend.includes('limit '+candidate+' '))))
+        throw Error('Limit vláken nepotvrzen')
+      if(accelerator==='wasm'&&!reference){
         reference=warm
         config.file=c.file
       }else if(!reference)throw Error('Chybí srovnání CPU')
       const times=[]
       let error=0
       for(let n=1;n<=5;n++){
-        notify(labels[accelerator]+' · měření '+n+' / 5')
+        notify(label+' · měření '+n+' / 5')
         const start=now(),pixels=await run()
         times.push(Math.max(.01,now()-start))
         error=Math.max(error,difference(reference,pixels))
@@ -123,6 +129,10 @@ export async function benchmark(config,signal,notify,create=session,now=()=>perf
       row.error=e.message||'Nedostupné'
       if(!reference)break
     }finally{engine.close()}
+  }
+  if(limits){
+    const best=rows.filter(r=>!r.error).sort((a,b)=>a.ms-b.ms)[0]
+    return {test:'onnx-cpu-threads',bestThreads:best?.threads,rows}
   }
   // WebNN on CPU is a valid execution path. Strict sessions reject silent fallback.
   const winner=rows.filter(r=>!r.error).sort((a,b)=>a.ms-b.ms)[0]?.accelerator
