@@ -164,4 +164,7 @@ if __name__ == '__main__':
                 '--disable-vulkan-surface','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
             check(browser, f'http://127.0.0.1:{server.server_port}/')
             models(browser, f'http://127.0.0.1:{server.server_port}/')
+            if os.getenv('GITHUB_EVENT_NAME')=='pull_request' or os.getenv('TEST_TRAINED_VIDEO')=='1':
+                from trained_video import trained
+                trained(browser, f'http://127.0.0.1:{server.server_port}/')
             browser.close()

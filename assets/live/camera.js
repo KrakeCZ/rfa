@@ -1,4 +1,4 @@
-import {pace,stability,previewBudget} from './sustained.js?v=adaptive-preview'
+import {pace,stability,previewBudget} from './sustained.js?v=long'
 import {pipeline,describe} from './pipeline.js?v=percentiles'
 import {restoreInput,changeInput,showInput} from './input-size.js?v=size1'
 import {computeWorker} from './nn-window.js?v=auto1'
@@ -934,7 +934,7 @@ function selectBackend(s) {
 // Replace only the compute worker. Keep the stream, camera constraints and
 // single capture loop alive. Never publish frames from a retired worker.
 function boot(s,accelerator,reason) {
-  trace.stop('Změna výpočtu')
+  trace.stop(s.videoError||reason||'Změna výpočtu')
   s.budgetKey=null
   s.pace=pace()
   clearTimeout(s.timeout)

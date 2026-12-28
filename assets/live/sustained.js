@@ -1,3 +1,4 @@
+import {keepAwake} from '../lab/performance.js?v=prep1'
 // Adapt work admission only. Never change a selected model or tensor shape.
 export function pace(){
   let interval=0,avg=0,frames=0
@@ -16,6 +17,41 @@ export function stability(download){
   const el=id=>document.getElementById(id)
   const button=el('startStability'),save=el('saveStability'),chart=el('stabilityGraph')
   let rows=[],timer,start,session,last,key,info,limit
+  let columns,lock,minutes,cursor,backup
+  const awake=el('awakeTrace'),persist=el('backupTrace'),recover=el('recoverTrace'),clear=el('clearTrace')
+  const storageKey='vision:stability:minutes'
+  function showBackup(visible){recover.hidden=clear.hidden=!visible}
+  function storageError(){
+    backup=false
+    el('traceWarning').textContent='Místní úložiště není dostupné. Ulož průběh ručně.'
+  }
+  try{showBackup(!!localStorage.getItem(storageKey))}catch{persist.disabled=true}
+  recover.onclick=()=>{
+    try{
+      const data=localStorage.getItem(storageKey)
+      if(data)download(new Blob([data],{type:'application/json'}),'Vision-Studio-minuty.json')
+      else showBackup(false)
+    }catch{storageError()}
+  }
+  clear.onclick=()=>{
+    try{localStorage.removeItem(storageKey);showBackup(false)}catch{storageError()}
+  }
+  function checkpoint(final=false){
+    if(!backup||!rows.length)return
+    const end=rows.at(-1).seconds,begin=cursor?rows[cursor-1].seconds:0
+    if(!final&&end-begin<60)return
+    if(end>begin){
+      const part=rows.slice(cursor)
+      minutes.push({begin,end,frames:part.reduce((a,r)=>a+r.frames,0),
+        maxLatencyMs:Math.max(...part.map(r=>r.max??0))||null,
+        busy:part.reduce((a,r)=>a+r.busy,0),limited:part.reduce((a,r)=>a+r.limited,0)})
+      cursor=rows.length
+    }
+    try{
+      localStorage.setItem(storageKey,JSON.stringify({info,minutes,partial:!final}))
+      showBackup(true)
+    }catch{storageError()}
+  }
   function stop(reason){
     if(!timer)return
     clearInterval(timer)
@@ -29,24 +65,37 @@ export function stability(download){
     const change=initial?Math.round(100*(average(rows.slice(-n))/initial-1)):null
     info.changePercent=change
     el('stabilityText').textContent=reason+' · '+rows.length+' vzorků'+(change==null?'':' · změna FPS poslední třetiny oproti první '+change+' %')
+    checkpoint(true)
+    lock?.abort()
+    awake.disabled=clear.disabled=false
+    persist.disabled=false
     session=null
   }
   function counters(s){return [s.count-s.discarded,s.skippedBusy,s.skippedRate,s.gaps,performance.now()]}
   function tick(){
     const now=counters(session),dt=now[4]-last[4]
-    const row={seconds:(now[4]-start)/1000,fps:(now[0]-last[0])*1000/dt,
+    if(dt<=0)return
+    const frames=now[0]-last[0]
+    const stats=frames>0?session.pipeline.report()?.totalMs:null
+    const row={frames,seconds:(now[4]-start)/1000,fps:(now[0]-last[0])*1000/dt,
       busy:now[1]-last[1],limited:now[2]-last[2],gaps:now[3]-last[3],
-      p95:now[0]>last[0]?session.pipeline.report()?.totalMs.p95??null:null}
+      p95:stats?.p95??null,p99:stats?.p99??null,max:stats?.max??null}
     last=now
     rows.push(row)
+    checkpoint()
+    const i=Math.min(chart.width-1,Math.floor(row.seconds*chart.width/limit))
+    const col=columns[i]??={}
+    for(const field of ['fps','p95','busy']){
+      if(row[field]!=null)col[field]=Math.max(col[field]??0,row[field])
+    }
     el('stabilityText').textContent=Math.round(row.seconds)+' / '+limit+' s · '+row.fps.toFixed(1)+' úprav/s · P95 '+(row.p95??'—')+' ms · přeskočeno '+(row.busy+row.limited)
     const c=chart.getContext('2d')
     c.clearRect(0,0,chart.width,chart.height)
     for(const [field,color] of [['fps','#10b899'],['p95','#f49e36'],['busy','#799af5']]){
-      const max=Math.max(1,...rows.map(r=>r[field]||0))
+      const max=Math.max(1,...columns.map(r=>r?.[field]||0))
       c.fillStyle=color
-      rows.forEach((r,i)=>{
-        if(r[field]!=null)c.fillRect(i*chart.width/limit,chart.height-3-(chart.height-6)*r[field]/max,Math.max(2,chart.width/limit),3)
+      columns.forEach((r,i)=>{
+        if(r?.[field]!=null)c.fillRect(i,chart.height-3-(chart.height-6)*r[field]/max,Math.max(2,chart.width/limit),3)
       })
     }
     if(row.seconds>=limit)stop('Dokončeno')
@@ -60,10 +109,20 @@ export function stability(download){
       session=s
       limit=Number(el('stabilityDuration').value)
       rows=[]
+      columns=Array(chart.width).fill(null)
+      backup=persist.checked
+      minutes=[]
+      cursor=0
+      awake.disabled=clear.disabled=persist.disabled=true
+      el('traceWarning').textContent=''
+      lock=new AbortController()
+      if(awake.checked)keepAwake(lock.signal,text=>el('awakeStatus').textContent=text)
       key=s.key
       last=counters(s)
       start=last[4]
-      info={engine:s.backend,model:s.lastResult.model,preview:s.lastResult.preview,path:s.lastResult.path,seconds:limit}
+      info={started:new Date().toISOString(),requested:s.requested,requestedCameraFps:s.requestedCameraFps,
+        videoRequested:el('videoGpu').checked,videoStatus:el('videoGpuStatus').textContent,
+        fallback:s.videoError||s.reason||null,engine:s.backend,model:s.lastResult.model,preview:s.lastResult.preview,path:s.lastResult.path,seconds:limit}
       button.textContent='Ukončit měření'
       chart.hidden=false
       save.disabled=true
