@@ -1,0 +1,60 @@
+// Each export owns a random file. A lock keeps cleanup away from other live tabs.
+const folder='vision-video-temp'
+export const supported=()=>!!(navigator.storage?.getDirectory&&navigator.storage.estimate&&navigator.locks&&
+  globalThis.FileSystemFileHandle?.prototype.createWritable&&crypto.randomUUID)
+async function directory(){
+  return (await navigator.storage.getDirectory()).getDirectoryHandle(folder,{create:true})
+}
+export async function removeUnused(){
+  const dir=await directory()
+  let removed=0
+  for await(const name of dir.keys()){
+    if(!/^vision-[a-f0-9-]{36}\.(mp4|webm)$/.test(name))continue
+    await navigator.locks.request(name,{ifAvailable:true},async lock=>{
+      if(lock){
+        await dir.removeEntry(name)
+        removed++
+      }
+    })
+  }
+  return removed
+}
+export async function temporaryVideo(estimate){
+  if(!supported())throw Error('Chybí místní úložiště pro video. Vypni průběžný zápis.')
+  const {usage,quota}=await navigator.storage.estimate()
+  if(!(quota-usage>estimate*1.1+32*1048576))throw Error('Málo místa pro dočasné video. Zvol menší rozměry nebo kratší klip.')
+  const dir=await directory()
+  let name,unlock,handle,stream,end=0
+  return {
+    writable:new WritableStream({
+      async write({data,position}){
+        if(!stream)throw Error('Chybí cílový soubor videa.')
+        end=Math.max(end,position+data.byteLength)
+        if(end>2**31)throw Error('Výstup překročil 2 GiB.')
+        await stream.write({type:'write',position,data})
+      },
+      async close(){
+        await stream.close()
+        stream=null
+      }
+    }),
+    async start(ext){
+      name='vision-'+crypto.randomUUID()+'.'+ext
+      await new Promise((resolve,reject)=>{
+        navigator.locks.request(name,()=>new Promise(done=>{unlock=done;resolve()})).catch(reject)
+      })
+      handle=await dir.getFileHandle(name,{create:true})
+      stream=await handle.createWritable()
+    },
+    async file(){
+      if(stream)throw Error('Zápis videa se nedokončil.')
+      return handle.getFile()
+    },
+    async dispose(){
+      try{
+        if(stream)await stream.abort().catch(()=>{})
+        if(handle)await dir.removeEntry(name).catch(()=>{})
+      }finally{unlock?.()}
+    }
+  }
+}

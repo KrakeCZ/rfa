@@ -52,12 +52,28 @@ function header(signature,size){
   view.setUint32(0,signature,true)
   return {bytes:view.buffer,u16:(i,v)=>view.setUint16(i,v,true),u32:(i,v)=>view.setUint32(i,v,true)}
 }
+export function splitZip(limit=512*1048576){
+  const parts=[]
+  let current=zip()
+  return {
+    async add(name,blob,signal){
+      const size=blob.size+76+2*new TextEncoder().encode(name).length
+      if(size+22>limit)throw Error('Jediný výsledek překračuje velikost ZIPu.')
+      if(current.size+size>limit){
+        parts.push(current.finish())
+        current=zip()
+      }
+      await current.add(name,blob,signal)
+    },
+    finish(){return current.size>22?[...parts,current.finish()]:parts}
+  }
+}
 function zip(){
   const local=[],central=[]
   let offset=0,length=0,n=0
   return {
+    get size(){return offset+length+22},
     async add(name,blob,signal){
-      if(offset+blob.size+length+98+2*new TextEncoder().encode(name).length>512*1048576)throw Error('Limit dávky 512 MiB. Rozděl ji na menší části.')
       const id=new TextEncoder().encode(name)
       const crc=await checksum(blob,signal)
       const a=header(0x04034b50,30),b=header(0x02014b50,46)
@@ -88,7 +104,7 @@ function zip(){
   }
 }
 export async function batch(files,ev,c,engine,signal,status,list,roll=false,control){
-  const archive=zip()
+  const archive=splitZip()
   let ok=0
   list.replaceChildren()
   for(const [i,file] of files.entries()){
@@ -143,5 +159,5 @@ export async function batch(files,ev,c,engine,signal,status,list,roll=false,cont
     if(entry)await control.checkpoint?.save(i,entry)
   }
   if(!ok)throw Error('Dávka nemá žádný platný výsledek. Zkontroluj seznam.')
-  return {blob:archive.finish(),ok}
+  return {parts:archive.finish(),ok}
 }

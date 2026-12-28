@@ -19,6 +19,7 @@ export function videoSize(iw,ih,c,duration){
   if(![w,h].every(n=>Number.isSafeInteger(n)&&n>=2&&n%2===0)||Math.max(w,h)>3840||Math.min(w,h)>2160)
     throw Error('Zadej sudé rozměry do 3840 × 2160 px nebo na výšku.')
   const bitrate=Math.min(32000000,Math.max(500000,w*h*6))
-  if((bitrate+256000)*duration/8>512*1048576)throw Error('Odhad výstupu přesahuje 512 MiB. Zkrať klip nebo sniž rozlišení.')
-  return {w,h,tiles,bitrate}
+  const estimate=(bitrate+256000)*duration/8
+  if(estimate>(c.disk?2**31:512*1048576))throw Error('Odhad výstupu přesahuje '+(c.disk?'2 GiB':'512 MiB')+'. Zkrať klip nebo sniž rozlišení.')
+  return {w,h,tiles,bitrate,estimate}
 }

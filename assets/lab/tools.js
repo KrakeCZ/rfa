@@ -1,3 +1,4 @@
+import {supported,removeUnused} from './video-store.js'
 import {queueStore} from './queue-store.js?v=1'
 import {ports,showPorts} from './ports.js?v=200'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
@@ -20,7 +21,7 @@ function clearDraft(){
 }
 function fits(files,signal,status) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=astro',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=cfa',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -47,7 +48,7 @@ function fits(files,signal,status) {
       else end(data)
     }
     worker.postMessage({files,preview:el('quickFits').checked,trim:el('trimFits').checked,opt:{
-      photos:el('photoFits').checked,jpeg:el('jpegFits').checked,align:el('alignFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
+      cfa:el('cfaFits').checked,rgb:el('rgbFits').checked,photos:el('photoFits').checked,jpeg:el('jpegFits').checked,align:el('alignFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
       hdr:el('hdrFits').checked,white:el('whiteFits').valueAsNumber,
       dark:el('darkFits').files[0],bias:el('biasFits').files[0],flat:el('flatFits').files[0]}})
   })
@@ -219,7 +220,13 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     catch{el('upscale').disabled=true}
     el('undoInput').hidden=!step
   }
+  let disposeVideo
+  const partUrls=[]
   function clear(){
+    disposeVideo?.()
+    disposeVideo=null
+    for(const link of partUrls.splice(0))URL.revokeObjectURL(link)
+    el('extraZips').replaceChildren()
     clearDraft()
     onDiscard()
     el('fileInfo').hidden=true
@@ -298,7 +305,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         return
       }
       if(task==='linear'){
-        const {develop}=await import('./batch.js?v=astro')
+        const {develop}=await import('./batch.js?v=parts')
         const {tiff,w,h}=await develop(el('negative').files[0],0,signal,false,true,el('largeRaw').checked)
         signal.throwIfAborted()
         deliver(tiff,'tiff',null,'RGB16')
@@ -306,7 +313,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         return
       }
       if(task==='develop'){
-        const {develop}=await import('./batch.js?v=astro')
+        const {develop}=await import('./batch.js?v=parts')
         const img=await develop(el('negative').files[0],ev,signal,roll,false,el('largeRaw').checked)
         signal.throwIfAborted()
         original?.close?.()
@@ -412,12 +419,25 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
           }
           const close=()=>{reset();pause.hidden=true;pause.onclick=null}
           signal.addEventListener('abort',close,{once:true})
-          const {blob,ok}=await batch(files,ev,c,engine,signal,status,el('batchList'),roll,{
+          const {parts,ok}=await batch(files,ev,c,engine,signal,status,el('batchList'),roll,{
             checkpoint,wait:()=>gate,retry:file=>run('batch',file)
           }).finally(()=>{signal.removeEventListener('abort',close);if(!signal.aborted)close()})
           signal.throwIfAborted()
-          deliver(blob,'zip',null,c.title+' · '+ok+' PNG')
-          status('Hotovo · '+ok+' / '+files.length+' · '+c.title+' · '+engine.backend,1)
+          deliver(parts[0],'zip',null,c.title+' · '+ok+' PNG')
+          if(parts.length>1){
+            const prefix='Vision-'+Date.now()
+            parts.forEach((part,i)=>{
+              const link=i?document.createElement('a'):el('labDownload')
+              if(i){
+                link.href=URL.createObjectURL(part)
+                partUrls.push(link.href)
+                el('extraZips').append(link)
+              }
+              link.download=prefix+'-'+String(i+1).padStart(2,'0')+'.zip'
+              link.textContent='Uložit ZIP '+(i+1)+' / '+parts.length
+            })
+          }
+          status('Hotovo · '+ok+' / '+files.length+' · '+parts.length+' ZIP · '+c.title+' · '+engine.backend,1)
         }
         if(restore||(!retryFile&&el('saveQueue').checked))
           await savedBatch(restore,files,c,ev,roll,signal,execute)
@@ -426,13 +446,14 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
       engine=session({...c,transferFrames:true},signal,status)
       if(task==='video'){
-        const {video}=await import('./video.js?v=scale')
+        const {video}=await import('./video.js?v=disk')
         signal.throwIfAborted()
-        Object.assign(c,{bounds:videoBounds(c),size:el('videoSize').value,customWidth:el('videoWidth').valueAsNumber,
+        Object.assign(c,{disk:el('videoDisk').checked,bounds:videoBounds(c),size:el('videoSize').value,customWidth:el('videoWidth').valueAsNumber,
           customHeight:el('videoHeight').valueAsNumber,lock:el('videoLock').checked,motion:el('videoMotion').value})
         const data=await video(el('clip').files[0],c,engine.process,signal,(n,p)=>
           status(c.title+' · snímek '+n+' · '+Math.floor(100*p)+' % · '+engine.backend,p))
-        signal.throwIfAborted()
+        if(signal.aborted){await data.dispose?.();return}
+        disposeVideo=data.dispose
         deliver(data.blob,data.ext,null,c.title+' · '+engine.backend)
         status('Hotovo · '+data.info+' · '+c.title+' · '+engine.backend)
       } else {
@@ -516,14 +537,27 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('continue').onclick=()=>{if(result)change(result)}
   el('undoInput').onclick=()=>change(original,true)
   el('discard').onclick=clear
-  el('photoFits').onchange=()=>{
-    const photo=el('photoFits').checked
-    el('fits').accept=photo?'.jpg,.jpeg,.png,.tif,.tiff,.hdr,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef':'.fits,.fit,.fts,application/fits'
-    el('fitsPick').textContent=photo?'Vybrat fotografie':'Vybrat FITS'
-    el('jpegFits').disabled=!photo
-    el('jpegFits').checked=false
+  el('cfaFits').onchange=()=>{
+    const sensor=el('cfaFits').checked
+    for(const id of ['biasFits','darkFits','flatFits']){
+      el(id).accept=sensor?'.dng':'.fits,.fit,.fts'
+      el(id).value=''
+    }
+    el('fitsPick').textContent=sensor?'Vybrat Bayer DNG':el('photoFits').checked?'Vybrat fotografie':'Vybrat FITS'
+    el('fits').accept=sensor?'.dng':el('fits').dataset.formats
     el('fits').value=''
     el('fits').onchange()
+  }
+  el('photoFits').onchange=()=>{
+    const photo=el('photoFits').checked
+    el('fits').dataset.formats=photo?'.jpg,.jpeg,.png,.tif,.tiff,.hdr,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef':'.fits,.fit,.fts,application/fits'
+    el('cfaFits').disabled=!photo
+    el('cfaFits').checked=false
+    el('cfaFits').onchange()
+    el('rgbFits').disabled=!photo
+    el('rgbFits').checked=false
+    el('jpegFits').disabled=!photo
+    el('jpegFits').checked=false
   }
   preference(el('quickFits'),'fits:preview')
   el('quickFits').onchange=()=>{if(!el('quickFits').checked)clearDraft()}
@@ -577,7 +611,16 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     }
     el(button).onclick=()=>run(task)
   }
-  window.addEventListener('pagehide',cancel)
+  el('videoDisk').disabled=!supported()
+  el('clearVideoTemp').disabled=!supported()
+  el('clearVideoTemp').onclick=async()=>{
+    try{report('Odstraněné nepoužívané soubory videa · '+await removeUnused())}
+    catch{report('Dočasné soubory nelze odstranit.')}
+  }
+  window.addEventListener('pagehide',event=>{
+    cancel()
+    if(!event.persisted)disposeVideo?.()
+  })
   return {describe,settings,get busy(){return !!controller},reset(img,demo){
     cancel()
     clear()

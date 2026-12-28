@@ -4,7 +4,7 @@ import zipfile
 from playwright.sync_api import expect
 
 
-def dng():
+def dng(exposure=None,level=None,iso=100):
     def pack(fmt, *args):
         return struct.pack('<'+fmt, *args)
     entries = [
@@ -14,6 +14,9 @@ def dng():
         (50707,1,[1,1,0,0]), (50708,2,b'Test camera\0'), (50714,3,[64]),
         (50717,4,[4095]), (50721,10,[v for i in range(9) for v in (int(i%4==0),1)]),
         (50728,5,[1,1]*3), (50778,3,[21])]
+    if exposure is not None:
+        entries.extend([(33434,5,[1,exposure]),(34855,3,[iso])])
+        entries.sort()
     buf = bytearray(b'II'+pack('HIH',42,8,len(entries)))
     extra = bytearray()
     for tag,kind,values in entries:
@@ -24,7 +27,7 @@ def dng():
             extra.extend(data)
         else:
             buf.extend(data.ljust(4,b'\0'))
-    return bytes((buf+bytes(4)+extra).ljust(1024,b'\0'))+pack('128H',*[100+24*i for i in range(128)])*96
+    return bytes((buf+bytes(4)+extra).ljust(1024,b'\0'))+pack('128H',*[100+24*i if level is None else level for i in range(128)])*96
 
 
 def batch_test(browser,url,graph):
@@ -92,6 +95,55 @@ def batch_test(browser,url,graph):
         fits=save.value.path().read_bytes()
         assert fits.startswith(b'SIMPLE') and b'SRCFMT' in fits[:2880]
         print('Astro stack',image['name'],len(fits),flush=True)
+    p.check('#rgbFits')
+    for photo in [raw,tif,hdr,bitmap('png'),bitmap('jpeg')]:
+        p.set_input_files('#fits',[photo,photo])
+        p.click('#stack')
+        expect(p.locator('#labStatus')).to_contain_text('počet expozic 2 / 2',timeout=30000)
+        with p.expect_download() as save:
+            p.click('#labDownload')
+        fits=save.value.path().read_bytes()
+        header={fits[k:k+8].strip():fits[k+10:k+30].strip() for k in range(0,2880,80)}
+        assert header[b'NAXIS']==header[b'NAXIS3']==b'3'
+        assert header[b'BITPIX']==b'-64' and header[b'NCOMBINE']==b'2'
+        plane=int(header[b'NAXIS1'])*int(header[b'NAXIS2'])*8
+        channels=[struct.unpack_from('>d',fits,2880+i*plane)[0] for i in range(3)]
+        if photo['name'].endswith('png'):
+            assert abs(channels[0]-.21586)<.0001 and .27<channels[1]<.29 and channels[2]==1
+        if photo==raw:
+            dng_rgb=fits[2880:]
+        if photo==tif:
+            assert dng_rgb==fits[2880:]
+        print('RGB FITS',photo['name'],channels,flush=True)
+    p.check('#cfaFits')
+    p.set_input_files('#fits',file('light.dng',dng(10,1000)))
+    for role,level in [('bias',60),('flat',650),('dark',100)]:
+        p.set_input_files('#'+role+'Fits',file(role+'.dng',dng(10,level)))
+    p.click('#stack')
+    expect(p.locator('#labStatus')).to_contain_text('počet expozic 1 / 1')
+    with p.expect_download() as save:
+        p.click('#labDownload')
+    body=save.value.path().read_bytes()[2880:]
+    assert set(struct.unpack_from('>9216d',body))=={900.0}
+    p.set_input_files('#darkFits',file('dark.dng',dng(20,100)))
+    p.click('#stack')
+    expect(p.locator('#labStatus')).to_contain_text('EXPTIME')
+    p.set_input_files('#darkFits',file('dark.dng',dng(10,100,200)))
+    p.click('#stack')
+    expect(p.locator('#labStatus')).to_contain_text('ISO')
+    print('Bayer DNG calibration and rejection passed',flush=True)
+    import base64,io
+    archives=p.evaluate("""async()=>{
+      const {splitZip}=await import('./assets/lab/batch.js')
+      const zip=splitZip(160)
+      for(let i=0;i<5;i++)await zip.add('snímek'+i+'.png',new Blob(['abc']),new AbortController().signal)
+      return Promise.all(zip.finish().map(async part=>btoa(String.fromCharCode(...new Uint8Array(await part.arrayBuffer())))))
+    }""")
+    assert len(archives)==5
+    for i,archive in enumerate(archives):
+        with zipfile.ZipFile(io.BytesIO(base64.b64decode(archive))) as z:
+            assert z.testzip() is None and z.read(f'snímek{i}.png')==b'abc'
+    print('Split ZIPs verified',flush=True)
     p.click('#offline summary')
     with p.expect_download() as save:
         p.click('#portable')

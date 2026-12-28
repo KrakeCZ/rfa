@@ -197,18 +197,18 @@ def vision(browser, url, video=False):
             '-show_entries','stream=width,height','-of','csv=p=0',output])
         assert dims.strip()==b'128,96', dims
         # Exercise the actual tiled codec path separately from trained-model speed.
-        for mode,seconds,source,expected in [('fill2160',3,'128x72','3840,2160'),('native',310,'128x72','128,72')]:
+        for mode,seconds,source,expected in [('fill2160',3,'128x72','3840,2160'),('native',910,'128x72','128,72')]:
             path=Path(d)/(mode+'.webm')
             subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size='+source+':rate=1',
                 '-f','lavfi','-i','sine=frequency=440','-t',str(seconds),'-c:v','libvpx','-c:a','libopus',str(path)],check=True)
             p.set_input_files('#clip',str(path))
             info=p.evaluate("""async size=>{
               const {video}=await import('./assets/lab/video.js')
-              const config={size,scale:1,w:512,h:512,tuning:{strength:100}}
+              const config={size,disk:true,scale:1,w:512,h:512,tuning:{strength:100}}
               const result=await video(document.querySelector('#clip').files[0],config,
                 async(pixels,w,h)=>({pixels,w,h}),new AbortController().signal,()=>{})
               const a=document.createElement('a');a.href=URL.createObjectURL(result.blob)
-              a.download='check.webm';window.downloadTest=a
+              a.download='check.webm';window.downloadTest=a;window.cleanupTest=result.dispose
               return result.info
             }""",mode)
             with p.expect_download() as save:
@@ -216,6 +216,13 @@ def vision(browser, url, video=False):
             dims=subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0',
                 '-show_entries','stream=width,height','-of','csv=p=0',str(save.value.path())])
             assert dims.strip().decode()==expected and 'se zvukem' in info,info
+            assert p.evaluate('''async()=>{
+              const {removeUnused}=await import('./assets/lab/video-store.js')
+              const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('vision-video-temp')
+              const occupied=await removeUnused()
+              await window.cleanupTest()
+              return occupied===0&&(await dir.keys().next()).done
+            }''')
             print('4K / long video',info,flush=True)
     p.close()
     print('BigTIFF writer and WebM with 10 frames and audio OK',flush=True)

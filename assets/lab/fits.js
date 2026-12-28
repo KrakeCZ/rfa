@@ -62,10 +62,11 @@ async function decode(file,opt,role){
     const png=header.join()==='137,80,78,71,13,10,26,10'
     if((kind==='jpeg')!==jpeg||(kind==='png')!==png)throw Error(role+' · Přípona neodpovídá obsahu JPEG nebo PNG.')
   }
+  if(fits&&opt.rgb)throw Error('RGB skládání je určeno pro fotografie. Pro 2D FITS vypni RGB.')
   if(fits)return {...readFits(await file.arrayBuffer()),format:'fits'}
   if(opt.hdr||opt.dark||opt.bias||opt.flat)throw Error('Kalibrace a expoziční HDR vyžadují původní FITS. Fotografie nemají ověřené údaje o snímači a EXPTIME.')
   const img=await new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./develop.js?v=astro',import.meta.url),{type:'module'})
+    const worker=new Worker(new URL('./develop.js?v=rgb',import.meta.url),{type:'module'})
     const timer=setTimeout(()=>end(null,'Vyvolání trvá příliš dlouho.'),120000)
     function end(data,error){
       clearTimeout(timer)
@@ -75,13 +76,28 @@ async function decode(file,opt,role){
     }
     worker.onerror=()=>end(null,'Dekodér fotografie nelze spustit.')
     worker.onmessage=({data})=>end(data,data.error)
-    worker.postMessage({file,stack:true,ev:0})
+    worker.postMessage({file,stack:opt.rgb?'rgb':true,ev:0})
   })
   return {...img,format:kind,exposure:NaN,at:i=>img.values[i]}
 }
 export async function combine(files,progress,preview=false,trim=false,opt={}) {
   const {stars,align,warp,clipped}=await import('./registration.js?v=200')
   const logs=[],frames=[]
+  if(opt.rgb&&(opt.sigma||trim))throw Error('Pro RGB vypni sigma-clipping a ořezaný průměr.')
+  let rgb,loadSensor
+  if(opt.cfa){
+    if(!opt.photos||opt.hdr)throw Error('Kalibrace DNG vyžaduje import fotografií bez expozičního HDR.')
+    const {readCFA,calibrateCFA}=await import('./cfa.js')
+    async function read(file,role){
+      if(!file?.name?.toLowerCase().endsWith('.dng')||file.size>72*1048576)
+        throw Error(role+' · Vyber DNG do 72 MiB.')
+      return readCFA(await file.arrayBuffer(),role)
+    }
+    const masters={}
+    for(const key of ['bias','dark','flat'])if(opt[key])masters[key]=await read(opt[key],key)
+    loadSensor=async(file,role)=>calibrateCFA(await read(file,role),masters,opt.rgb)
+    logs.push('Bayer DNG · blok 2 × 2 · původní hodnoty snímače bez vyvážení bílé · '+(Object.keys(masters).join(', ')||'černá úroveň'))
+  }
   let ref,reference,flat,dark,bias,flatMean=1,used=0
   if(opt.sigma&&(trim||files.length<5))throw Error('Pro sigma-clipping vypni ořez a vyber alespoň 5 snímků.')
   if(opt.hdr&&(!(opt.white>0)||!Number.isFinite(opt.white)))throw Error('Pro HDR nastav mez saturace.')
@@ -105,9 +121,10 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   if(trim&&files.length<3)throw Error('Pro vynechání krajních hodnot vyber nejméně tři expozice.')
   let w,h,mean,count,min,max
   for(let j=0;j<files.length;j++){
-    const img=await decode(files[j],opt,'Snímek '+(j+1))
-    if(!j&&img.format!=='fits'){
-      logs.push(img.format.toUpperCase()+' · jasový FITS · bez EXPTIME · '+img.width+' × '+img.height+' → '+img.w+' × '+img.h+' · blok '+img.bin+' × '+img.bin)
+    const img=loadSensor?await loadSensor(files[j],'Snímek '+(j+1)):await decode(files[j],opt,'Snímek '+(j+1))
+    if(!j&&loadSensor)logs.push('EXPTIME '+img.exposure+' s · '+img.w+' × '+img.h)
+    if(!j&&!loadSensor&&img.format!=='fits'){
+      logs.push(img.format.toUpperCase()+(opt.rgb?' · RGB FITS':' · jasový FITS')+' · bez EXPTIME · '+img.width+' × '+img.height+' → '+img.w+' × '+img.h+' · blok '+img.bin+' × '+img.bin)
       if(['jpeg','png'].includes(img.format))logs.push('8bitový převod sRGB, pouze orientační jas.')
     }
     if(img.format==='fits'&&!(Number.isFinite(img.exposure)&&img.exposure>0))logs.push((j+1)+' · Chybí platný EXPTIME.')
@@ -116,9 +133,11 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
       reference={w,h,width:img.width,height:img.height,bin:img.bin,format:img.format,
         sensor:img.sensor,bayer:img.bayer,bitpix:img.bitpix,exposure:img.exposure}
       if(opt.sigma&&w*h*files.length>16000000)throw Error('Sigma-clipping podporuje součet do 16 Mpx.')
-      bias=await calibration(opt.bias,'Bias')
-      dark=await calibration(opt.dark,'Dark')
-      flat=await calibration(opt.flat,'Flat')
+      if(!loadSensor){
+        bias=await calibration(opt.bias,'Bias')
+        dark=await calibration(opt.dark,'Dark')
+        flat=await calibration(opt.flat,'Flat')
+      }
       if(flat){
         let sum=0,n=0
         for(let i=0;i<w*h;i++){
@@ -128,6 +147,7 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
         if(!n)throw Error('Neplatný flat.')
         flatMean=sum/n
       }
+      if(opt.rgb)rgb=Array.from({length:3},()=>new Float64Array(w*h))
       mean=new Float64Array(w*h)
       count=new Uint8Array(w*h)
       if(trim){
@@ -148,7 +168,7 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
       const gain=flat?(flat.at(i)-base)/flatMean:1
       return gain>0?(value-(dark?.at(i)??base))/gain/(opt.hdr?img.exposure:1):NaN
     }
-    let pixels
+    let pixels,channels=img.channels
     if(opt.align||opt.sigma||opt.reject)pixels=Float32Array.from({length:w*h},(_,i)=>calibrated(i))
     if(opt.align||opt.reject){
       const points=stars(pixels,w,h)
@@ -163,7 +183,10 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
         progress(j+1,files.length)
         continue
       }
-      if(fit)pixels=warp(pixels,w,h,fit)
+      if(fit){
+        pixels=warp(pixels,w,h,fit)
+        if(rgb)channels=channels.map(channel=>warp(channel,w,h,fit))
+      }
       logs.push((j+1)+' · '+points.length+' hvězd'+(fit?' · posun '+fit.dx.toFixed(2)+' / '+fit.dy.toFixed(2)+' px · '+(Math.atan2(fit.s,fit.c)*180/Math.PI).toFixed(2)+'°':''))
     }
     used++
@@ -171,6 +194,10 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
     for(let i=0;i<mean.length;i++){
       const v=pixels?pixels[i]:calibrated(i)
       if(!Number.isFinite(v))continue
+      if(rgb){
+        if(!Number.isFinite(channels[0][i]+channels[1][i]+channels[2][i]))continue
+        for(let c=0;c<3;c++)rgb[c][i]+=(channels[c][i]-rgb[c][i])/(count[i]+1)
+      }
       if(trim){min[i]=Math.min(min[i],v);max[i]=Math.max(max[i],v)}
       mean[i]+=(v-mean[i])/++count[i]
     }
@@ -206,22 +233,30 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   const rgba=new Uint8ClampedArray(w*h*4).fill(255)
   for(let i=0;i<mean.length;i++){
     const j=((h-1-Math.floor(i/w))*w+i%w)*4
-    rgba[j]=rgba[j+1]=rgba[j+2]=255*Math.asinh(15*(mean[i]-black)/span)/Math.asinh(15)
+    if(rgb){
+      const gain=mean[i]>0?255*Math.asinh(15*Math.max(0,mean[i]-black)/(white>black?span:1))/Math.asinh(15)/mean[i]:0
+      for(let c=0;c<3;c++)rgba[j+c]=white>black?rgb[c][i]*gain:255*rgb[c][i]
+    }else rgba[j]=rgba[j+1]=rgba[j+2]=255*Math.asinh(15*(mean[i]-black)/span)/Math.asinh(15)
   }
   // New minimal FITS file. Do not copy stale calibration, pointing or personal metadata.
   const cards={SIMPLE:'T',BITPIX:-64,NAXIS:2,NAXIS1:w,NAXIS2:h,NCOMBINE:used}
+  if(rgb)Object.assign(cards,{NAXIS:3,NAXIS3:3,CTYPE3:"'RGB'"})
   if(reference.format!=='fits'){
     cards.SRCFMT="'"+reference.format.toUpperCase()+"'"
     cards.BINNING=reference.bin
   }
+  if(loadSensor)cards.EXPTIME=reference.exposure
   if(opt.hdr)cards.BUNIT="'ADU/s'"
   if(opt.sigma)cards.COMBINE="'SIGMA'"
   if(trim)cards.COMBINE="'TRIMMEAN'"
   const header=Object.entries(cards).map(([k,v])=>(k.padEnd(8)+'= '+String(v).padStart(20)).padEnd(80)).join('')+'END'
-  const fits=new ArrayBuffer(2880+Math.ceil(mean.byteLength/2880)*2880)
+  const fits=new ArrayBuffer(2880+Math.ceil(mean.byteLength*(rgb?3:1)/2880)*2880)
   new Uint8Array(fits).set(new TextEncoder().encode(header.padEnd(2880)))
   const data=new DataView(fits,2880)
-  for(let i=0;i<mean.length;i++)data.setFloat64(i*8,mean[i])
+  let offset=0
+  for(const channel of rgb||[mean]){
+    for(let i=0;i<channel.length;i++,offset+=8)data.setFloat64(offset,count[i]?channel[i]:NaN)
+  }
   return {rgba,w,h,fits,trim,used,logs,coverage:count}
 }
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope)self.onmessage=async({data})=>{
