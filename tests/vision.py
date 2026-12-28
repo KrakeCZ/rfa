@@ -176,6 +176,26 @@ def vision(browser, url, video=False):
       })
     }""")
     with TemporaryDirectory() as d:
+        # Decode a full camera-sized source and exercise the real tile path.
+        large=Path(d)/'large.jpg'
+        subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=blue:size=16320x12240',
+                        '-frames:v','1','-threads','1',str(large)],check=True)
+        p.evaluate("""()=>{const f=document.createElement('input');f.type='file';f.id='largeTest';document.body.append(f)}""")
+        p.set_input_files('#largeTest',str(large))
+        stats=p.evaluate("""async()=>{
+          const {batch}=await import('./assets/lab/batch.js')
+          let bytes=0,tiles=0,closed=false
+          const directory={getFileHandle:async()=>({createWritable:async()=>({
+            write:async chunk=>{bytes+=chunk.byteLength},close:async()=>{closed=true}
+          })})}
+          const engine={process:async(pixels,w,h)=>{tiles++;return {pixels,w,h}}}
+          const c={w:512,h:512,scale:1,tuning:{strength:100}}
+          await batch([document.querySelector('#largeTest').files[0]],0,c,engine,
+            new AbortController().signal,()=>{},document.createElement('ol'),false,{directory,wait:()=>{}})
+          return [bytes,tiles,closed]
+        }""")
+        print('BigTIFF 199.76 Mpx',stats,flush=True)
+        assert stats==[256+(16+384*384*3)*43*32,43*32,True],stats
         clip = Path(d)/'tone.webm'
         subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size=256x192:rate=10',
                         '-f','lavfi','-i','sine=frequency=440','-t','1','-c:v','libvpx','-c:a','libopus',str(clip)],check=True)
@@ -196,8 +216,29 @@ def vision(browser, url, video=False):
         dims = subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0',
             '-show_entries','stream=width,height','-of','csv=p=0',output])
         assert dims.strip()==b'128,96', dims
+        resume=p.evaluate("""async()=>{
+          const {video}=await import('./assets/lab/video.js')
+          const {discardVideo}=await import('./assets/lab/video-resume.js')
+          await discardVideo()
+          const file=document.querySelector('#clip').files[0]
+          const config={size:'128',bounds:{w:128,h:96},resume:true,scale:1,motion:'both',tuning:{strength:100}}
+          let calls=0
+          const run=(cfg,stop)=>video(file,cfg,async(pixels,w,h)=>{
+            if(++calls===stop)throw Error('interrupt')
+            return {pixels,w,h}
+          },new AbortController().signal,()=>{})
+          try{await run(config,4);throw Error('missing interruption')}
+          catch(e){if(!String(e).includes('interrupt')||calls!==4)throw e}
+          try{await run({...config,motion:'off'});throw Error('unsafe cache hit')}
+          catch(e){if(!String(e).includes('jiný obsah'))throw e}
+          calls=0
+          const result=await run(config)
+          return [calls,result.info]
+        }""")
+        print('Video recovery',resume,flush=True)
+        assert resume[0]==7 and 'obnoveno 3' in resume[1] and 'se zvukem' in resume[1]
         # Exercise the actual tiled codec path separately from trained-model speed.
-        for mode,seconds,source,expected in [('fill2160',3,'128x72','3840,2160'),('native',910,'128x72','128,72')]:
+        for mode,seconds,source,expected in [('fill2160',60,'128x72','3840,2160'),('native',910,'128x72','128,72')]:
             path=Path(d)/(mode+'.webm')
             subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size='+source+':rate=1',
                 '-f','lavfi','-i','sine=frequency=440','-t',str(seconds),'-c:v','libvpx','-c:a','libopus',str(path)],check=True)

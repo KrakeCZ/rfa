@@ -21,7 +21,7 @@ function clearDraft(){
 }
 function fits(files,signal,status) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=cfa',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=simd',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -457,12 +457,12 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
       engine=session({...c,transferFrames:true},signal,status)
       if(task==='video'){
-        const {video}=await import('./video.js?v=disk')
+        const {video}=await import('./video.js?v=resume')
         signal.throwIfAborted()
-        Object.assign(c,{disk:el('videoDisk').checked,bounds:videoBounds(c),size:el('videoSize').value,customWidth:el('videoWidth').valueAsNumber,
+        Object.assign(c,{resume:el('resumeVideo').checked,build:el('videoBuild').dataset.build,disk:el('videoDisk').checked,bounds:videoBounds(c),size:el('videoSize').value,customWidth:el('videoWidth').valueAsNumber,
           customHeight:el('videoHeight').valueAsNumber,lock:el('videoLock').checked,motion:el('videoMotion').value})
-        const data=await video(el('clip').files[0],c,engine.process,signal,(n,p)=>
-          status(c.title+' · snímek '+n+' · '+Math.floor(100*p)+' % · '+engine.backend,p))
+        const data=await video(el('clip').files[0],c,engine.process,signal,(n,p,full)=>
+          status((full?'Další snímky se už neukládají · ':'')+c.title+' · snímek '+n+' · '+Math.floor(100*p)+' % · '+engine.backend,p))
         if(signal.aborted){await data.dispose?.();return}
         disposeVideo=data.dispose
         deliver(data.blob,data.ext,null,c.title+' · '+engine.backend)
@@ -622,6 +622,14 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       clear()
     }
     el(button).onclick=()=>run(task)
+  }
+  el('resumeVideo').disabled=el('forgetVideo').disabled=!(window.indexedDB&&navigator.locks&&crypto.subtle)
+  el('forgetVideo').onclick=async()=>{
+    try{
+      const {discardVideo}=await import('./video-resume.js')
+      await discardVideo()
+      report('Uložené snímky videa byly smazány.')
+    }catch(e){report(e.message)}
   }
   el('videoDisk').disabled=!supported()
   el('clearVideoTemp').disabled=!supported()

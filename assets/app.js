@@ -3,7 +3,7 @@ import {computeWorker} from './live/nn-window.js?v=auto1'
 import {nnReasons} from './live/nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from './lab/policy.js?v=auto1'
 import {mountHardware,cancelHardware} from './lab/hardware.js?v=buffers'
-import {catalog} from './live/catalog.js?v=size1'
+import {catalog} from './live/catalog.js?v=retinex'
 catalog(document.querySelector('#families'),file=>{
   if(mode!=='custom')throw Error('Nejdřív zvol Vlastní model.')
   return openModel(file)
@@ -12,7 +12,7 @@ import './lab/offline.js?v=2'
 import {backendLabel,fallbackReason,matches,labels} from './lab/session.js?v=prep1'
 import {setupTuning,tuning,tone} from './live/controls.js?v=auto1'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
-import {readCustom} from './live/custom.js?v=size1'
+import {readCustom} from './live/custom.js?v=retinex'
 import {modelBackends} from './live/preferences.js?v=1'
 import {resolution} from './live/resolution.js?v=2'
 import {prepareWeights,MIR} from './live/models.js?v=prep1'
@@ -42,7 +42,7 @@ $('#useMir').onclick=()=>{
   $('#quality').focus()
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=rgb-disk'
+import {tools} from './lab/tools.js?v=rgb-resume'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,

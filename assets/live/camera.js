@@ -5,7 +5,7 @@ import {computeWorker} from './nn-window.js?v=auto1'
 import {nnReasons,nnStatus} from './nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from '../lab/policy.js?v=auto1'
 import {mountHardware,cancelHardware} from '../lab/hardware.js?v=buffers'
-import {catalog} from './catalog.js?v=size1'
+import {catalog} from './catalog.js?v=retinex'
 catalog(document.querySelector('#families'),file=>{
   if(mode!=='custom')throw Error('Nejdřív zvol Vlastní model.')
   return openModel(file)
@@ -1111,7 +1111,7 @@ async function openModel(file){
   $('#modelState').textContent='Čtu soubor…'
   try {
     if(custom) {
-      const {readCustom}=await import('./custom.js?v=size1')
+      const {readCustom}=await import('./custom.js?v=retinex')
       const {spec}=await readCustom(file)
       if(ticket!==verification)return
       files.custom=file

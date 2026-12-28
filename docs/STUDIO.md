@@ -65,7 +65,9 @@ V importu fotografií zvol Zachovat barvy. Studio použije stejnou transformaci 
 
 V podporovaném prohlížeči zapni Průběžný zápis videa na disk. Dočasný výstup používá místní úložiště webu (OPFS). Vyžaduje odhadovanou velikost plus rezervu 10 % a 32 MiB. Strop 30 minut a 2 GiB může datový tok zkrátit. Limit Real-ESRGAN zůstává 60 sekund. Při nedostatku místa sniž rozměry nebo zkrať klip. Běžný režim v paměti zůstává k dispozici.
 
-Po kontrole stop ulož soubor a počkej na dokončení stažení. Zavření výsledku odstraní místní pracovní soubor. Po přerušení může zůstat dočasná kopie. Tlačítko pro smazání nepoužívaných souborů videa vynechá výsledky uzamčené v živých kartách. Rozpracovaný export se po pádu neobnoví.
+Po kontrole stop ulož soubor a počkej na dokončení stažení. Zavření výsledku odstraní místní pracovní soubor. Po přerušení může zůstat dočasná kopie. Tlačítko pro smazání nepoužívaných souborů videa vynechá výsledky uzamčené v živých kartách. Samotný pracovní soubor po pádu nestačí pro obnovu.
+
+Volba Uložit nebo obnovit výpočet videa umožňuje zachovat vypočítané snímky v IndexedDB i po zavření stránky. Použij ji jen na soukromém zařízení. Znovu vyber stejný soubor a model, stejné nastavení a stejnou sestavu webu. Opět zaškrtni obnovu a spusť zpracování. Studio ověří obsah vstupů a kontrolní součty PNG. Časové filtry se přehrají od začátku a zvuk i video se nově zakódují. Uložené snímky přeskočí výpočet modelu. Po zaplnění 2 GiB nebo nedostatku místa pokračuje export bez dalších uložených snímků. Úspěšný export záznam odstraní. Přerušený výpočet lze smazat tlačítkem Smazat snímky pro obnovu videa. Prohlížeč může data uvolnit.
 
 ### Kalibrace Bayer DNG před převodem
 

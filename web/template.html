@@ -237,6 +237,9 @@
        <label>Výška <input type="number" id="videoHeight" min="2" max="3840" step="2" value="1080"></label></div>
        <label class="check"><input type="checkbox" id="videoDisk"> Průběžný zápis videa na disk · experiment</label>
        <small>Do 30 minut a 2 GiB na vstupu i výstupu podle místa a datového toku. Real-ESRGAN zůstává do 60 sekund. Video se dočasně ukládá v tomto prohlížeči. Stáhni ho před zavřením výsledku. Po pádu mohou zůstat místní kopie.</small>
+       <label class="check"><input type="checkbox" autocomplete="off" id="resumeVideo"> Uložit nebo obnovit výpočet videa</label>
+       <small id="videoBuild" data-build="<!-- UI -->">Jen na soukromém zařízení. Ukládá hotové snímky jako PNG v prohlížeči do 2 GiB podle místa. Po přerušení vyber stejný klip, model i nastavení a znovu zaškrtni tuto volbu. Kódování a zvuk začnou od začátku. Po úspěchu se snímky smažou. Prohlížeč může data uvolnit.</small>
+       <button id="forgetVideo">Smazat snímky pro obnovu videa</button>
        <button id="clearVideoTemp">Smazat nepoužívané dočasné soubory videa</button>
        <label>Zpracování pohybu<select id="videoMotion"><option value="off">Vypnuto</option><option value="noise">Časové odšumování</option><option value="steady">Stabilizace</option><option value="both">Stabilizace a odšumování</option></select></label>
        <small>Stabilizace mírně ořízne okraje. Při střihu nebo velkém pohybu se staré snímky nepřimíchají.</small>

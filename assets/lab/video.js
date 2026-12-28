@@ -3,6 +3,14 @@ import {videoSize} from './video-size.js?v=disk'
 import {canvas,ctx,tiled} from './tiles.js?v=5'
 
 export async function video(file,config,process,signal,status) {
+  if(config.resume){
+    const {resumeVideo}=await import('./video-resume.js')
+    return resumeVideo(file,config,signal,cache=>convert(file,config,process,signal,status,cache))
+  }
+  return convert(file,config,process,signal,status)
+}
+
+async function convert(file,config,process,signal,status,cache){
   const disk=config.disk
   if(!file||file.size>(disk?2**31:512*1048576))throw Error('Vyber video do '+(disk?'2 GiB':'512 MiB')+'.')
   if(!globalThis.VideoDecoder||!globalThis.VideoEncoder)throw Error('Chybí dekodér nebo enkodér WebCodecs. Zkus aktuální Chrome nebo Edge.')
@@ -51,18 +59,25 @@ export async function video(file,config,process,signal,status) {
                 pixels=original.getImageData(0,0,w,h).data
               }else original.putImageData(new ImageData(pixels,w,h),0,0)
             }
+            // Replay temporal filters even on hits to reconstruct their history.
+            const saved=await cache?.load(frames,sample.timestamp,width,height)
+            const finish=async canvas=>{
+              if(cache&&!saved)await cache.save(frames,sample.timestamp,canvas)
+              signal.throwIfAborted()
+              status(++frames,Math.min(1,Math.max(0,sample.timestamp/duration)),cache?.full)
+              return canvas
+            }
+            if(saved)return finish(saved)
             if(tiles){
               const rendered=await tiled(original.canvas,config,process,()=>signal.throwIfAborted())
-              status(++frames,Math.min(1,Math.max(0,sample.timestamp/duration)))
-              return rendered
+              return finish(rendered)
             }
             const frame=await process(pixels,w,h)
             out.putImageData(new ImageData(frame.pixels,w,h),0,0)
             out.globalAlpha=1-config.tuning.strength/100
             out.drawImage(original.canvas,0,0)
             out.globalAlpha=1
-            status(++frames,Math.min(1,Math.max(0,sample.timestamp/duration)))
-            return out.canvas
+            return finish(out.canvas)
           }}})
       if(job.isValid&&!job.discardedTracks.length)break
       job=null

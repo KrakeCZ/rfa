@@ -220,7 +220,8 @@ def retinex(browser,url):
         p.click('#custom')
         p.click('#families summary')
         p.click('#getRetinex')
-        p.wait_for_function("document.querySelector('#chosen').textContent.includes('RetinexNet')")
+        from playwright.sync_api import expect
+        expect(p.locator("#chosen")).to_contain_text("RetinexNet",timeout=20000)
         rgb=p.evaluate("""async ()=>{
           const {downloadRetinex}=await import('./assets/rt/retinex.js')
           const file=await downloadRetinex()
