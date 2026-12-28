@@ -54,7 +54,7 @@ V [Astro Studiu](https://krakecz.github.io/rfa/#sky) zapni Import fotografií a 
 
 Výchozí výstup je jasový FITS. Vstupy do 52 Mpx se při překročení limitu 8 Mpx nebo 8192 px na straně zprůměrují po čtvercových blocích. Neúplné bloky vpravo a dole se vynechají. Zkontroluj rozměry a BINNING. Maximum je 64 expozic, 256 MiB na fotografii a 320 MiB na TIFF. Ořezaný průměr zůstává do 4 Mpx, sigma-clipping do součtu 16 Mpx.
 
-Bias, Dark, Flat a expoziční HDR používej s původními FITS. Shoda formátu sama o sobě nedokládá shodu snímače, ISO ani teploty. Dark a hlavní snímky musí mít shodný kladný EXPTIME. Pro různé expoziční časy je nutný režim HDR bez společného darku. Vyvolaný RAW už není původní Bayerova mozaika.
+Expoziční HDR používej s původními FITS. Bias, Dark a Flat lze použít také v režimu Bayer DNG. Shoda formátu sama o sobě nedokládá shodu snímače, ISO ani teploty. Dark a hlavní snímky musí mít shodný kladný EXPTIME. Pro různé expoziční časy je nutný režim HDR bez společného darku. Vyvolaný RAW už není původní Bayerova mozaika.
 
 
 ### Barevné skládání fotografií
@@ -66,3 +66,11 @@ V importu fotografií zvol Zachovat barvy. Studio použije stejnou transformaci 
 V podporovaném prohlížeči zapni Průběžný zápis videa na disk. Dočasný výstup používá místní úložiště webu (OPFS). Vyžaduje odhadovanou velikost plus rezervu 10 % a 32 MiB. Strop 30 minut a 2 GiB může datový tok zkrátit. Limit Real-ESRGAN zůstává 60 sekund. Při nedostatku místa sniž rozměry nebo zkrať klip. Běžný režim v paměti zůstává k dispozici.
 
 Po kontrole stop ulož soubor a počkej na dokončení stažení. Zavření výsledku odstraní místní pracovní soubor. Po přerušení může zůstat dočasná kopie. Tlačítko pro smazání nepoužívaných souborů videa vynechá výsledky uzamčené v živých kartách. Rozpracovaný export se po pádu neobnoví.
+
+### Kalibrace Bayer DNG před převodem
+
+Po zapnutí importu fotografií zvol Kalibrovat Bayer DNG. Změna režimu vymaže výběr vstupů a kalibračních souborů. Experiment vyžaduje klasický little-endian DNG s nekomprimovanými 16bitovými řádky v proužcích v hlavním IFD, Bayer 2 × 2, orientaci 1, jedinou černou a bílou úroveň, sudé rozměry do 16 Mpx a 72 MiB. Komprimované, dlaždicové, vícesložkové a vnořené RAW použij v běžném importu bez kalibrace.
+
+Vyber hlavní snímky a podle potřeby samostatný Bias, Dark včetně biasu a Flat. Kontroluje se označení fotoaparátu, ISO, rozměry, vzor masky, úrovně a čas. Ověř také shodný fyzický snímač, nastavení optiky a teplotu. Z hlavního snímku se odečte Dark, při jeho absenci Bias nebo černá úroveň. Flat po odečtu biasu nebo černé úrovně se normalizuje pro každou ze čtyř poloh zvlášť. Neplatné a nasycené bloky se nezapočítají.
+
+Každý blok 2 × 2 dává jeden pixel, zelené hodnoty se průměrují. Výstup je v hodnotách snímače bez barevné matice a vyvážení bílé. Expoziční HDR je dostupné pouze pro původní 2D FITS.

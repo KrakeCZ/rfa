@@ -21,7 +21,7 @@ function clearDraft(){
 }
 function fits(files,signal,status) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=rgb',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=cfa',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -48,7 +48,7 @@ function fits(files,signal,status) {
       else end(data)
     }
     worker.postMessage({files,preview:el('quickFits').checked,trim:el('trimFits').checked,opt:{
-      rgb:el('rgbFits').checked,photos:el('photoFits').checked,jpeg:el('jpegFits').checked,align:el('alignFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
+      cfa:el('cfaFits').checked,rgb:el('rgbFits').checked,photos:el('photoFits').checked,jpeg:el('jpegFits').checked,align:el('alignFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
       hdr:el('hdrFits').checked,white:el('whiteFits').valueAsNumber,
       dark:el('darkFits').files[0],bias:el('biasFits').files[0],flat:el('flatFits').files[0]}})
   })
@@ -537,16 +537,27 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('continue').onclick=()=>{if(result)change(result)}
   el('undoInput').onclick=()=>change(original,true)
   el('discard').onclick=clear
+  el('cfaFits').onchange=()=>{
+    const sensor=el('cfaFits').checked
+    for(const id of ['biasFits','darkFits','flatFits']){
+      el(id).accept=sensor?'.dng':'.fits,.fit,.fts'
+      el(id).value=''
+    }
+    el('fitsPick').textContent=sensor?'Vybrat Bayer DNG':el('photoFits').checked?'Vybrat fotografie':'Vybrat FITS'
+    el('fits').accept=sensor?'.dng':el('fits').dataset.formats
+    el('fits').value=''
+    el('fits').onchange()
+  }
   el('photoFits').onchange=()=>{
     const photo=el('photoFits').checked
-    el('fits').accept=photo?'.jpg,.jpeg,.png,.tif,.tiff,.hdr,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef':'.fits,.fit,.fts,application/fits'
-    el('fitsPick').textContent=photo?'Vybrat fotografie':'Vybrat FITS'
+    el('fits').dataset.formats=photo?'.jpg,.jpeg,.png,.tif,.tiff,.hdr,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef':'.fits,.fit,.fts,application/fits'
+    el('cfaFits').disabled=!photo
+    el('cfaFits').checked=false
+    el('cfaFits').onchange()
     el('rgbFits').disabled=!photo
     el('rgbFits').checked=false
     el('jpegFits').disabled=!photo
     el('jpegFits').checked=false
-    el('fits').value=''
-    el('fits').onchange()
   }
   preference(el('quickFits'),'fits:preview')
   el('quickFits').onchange=()=>{if(!el('quickFits').checked)clearDraft()}

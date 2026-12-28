@@ -84,7 +84,20 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   const {stars,align,warp,clipped}=await import('./registration.js?v=200')
   const logs=[],frames=[]
   if(opt.rgb&&(opt.sigma||trim))throw Error('Pro RGB vypni sigma-clipping a ořezaný průměr.')
-  let rgb
+  let rgb,loadSensor
+  if(opt.cfa){
+    if(!opt.photos||opt.hdr)throw Error('Kalibrace DNG vyžaduje import fotografií bez expozičního HDR.')
+    const {readCFA,calibrateCFA}=await import('./cfa.js')
+    async function read(file,role){
+      if(!file?.name?.toLowerCase().endsWith('.dng')||file.size>72*1048576)
+        throw Error(role+' · Vyber DNG do 72 MiB.')
+      return readCFA(await file.arrayBuffer(),role)
+    }
+    const masters={}
+    for(const key of ['bias','dark','flat'])if(opt[key])masters[key]=await read(opt[key],key)
+    loadSensor=async(file,role)=>calibrateCFA(await read(file,role),masters,opt.rgb)
+    logs.push('Bayer DNG · blok 2 × 2 · původní hodnoty snímače bez vyvážení bílé · '+(Object.keys(masters).join(', ')||'černá úroveň'))
+  }
   let ref,reference,flat,dark,bias,flatMean=1,used=0
   if(opt.sigma&&(trim||files.length<5))throw Error('Pro sigma-clipping vypni ořez a vyber alespoň 5 snímků.')
   if(opt.hdr&&(!(opt.white>0)||!Number.isFinite(opt.white)))throw Error('Pro HDR nastav mez saturace.')
@@ -108,8 +121,9 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   if(trim&&files.length<3)throw Error('Pro vynechání krajních hodnot vyber nejméně tři expozice.')
   let w,h,mean,count,min,max
   for(let j=0;j<files.length;j++){
-    const img=await decode(files[j],opt,'Snímek '+(j+1))
-    if(!j&&img.format!=='fits'){
+    const img=loadSensor?await loadSensor(files[j],'Snímek '+(j+1)):await decode(files[j],opt,'Snímek '+(j+1))
+    if(!j&&loadSensor)logs.push('EXPTIME '+img.exposure+' s · '+img.w+' × '+img.h)
+    if(!j&&!loadSensor&&img.format!=='fits'){
       logs.push(img.format.toUpperCase()+(opt.rgb?' · RGB FITS':' · jasový FITS')+' · bez EXPTIME · '+img.width+' × '+img.height+' → '+img.w+' × '+img.h+' · blok '+img.bin+' × '+img.bin)
       if(['jpeg','png'].includes(img.format))logs.push('8bitový převod sRGB, pouze orientační jas.')
     }
@@ -119,9 +133,11 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
       reference={w,h,width:img.width,height:img.height,bin:img.bin,format:img.format,
         sensor:img.sensor,bayer:img.bayer,bitpix:img.bitpix,exposure:img.exposure}
       if(opt.sigma&&w*h*files.length>16000000)throw Error('Sigma-clipping podporuje součet do 16 Mpx.')
-      bias=await calibration(opt.bias,'Bias')
-      dark=await calibration(opt.dark,'Dark')
-      flat=await calibration(opt.flat,'Flat')
+      if(!loadSensor){
+        bias=await calibration(opt.bias,'Bias')
+        dark=await calibration(opt.dark,'Dark')
+        flat=await calibration(opt.flat,'Flat')
+      }
       if(flat){
         let sum=0,n=0
         for(let i=0;i<w*h;i++){
@@ -229,6 +245,7 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
     cards.SRCFMT="'"+reference.format.toUpperCase()+"'"
     cards.BINNING=reference.bin
   }
+  if(loadSensor)cards.EXPTIME=reference.exposure
   if(opt.hdr)cards.BUNIT="'ADU/s'"
   if(opt.sigma)cards.COMBINE="'SIGMA'"
   if(trim)cards.COMBINE="'TRIMMEAN'"
