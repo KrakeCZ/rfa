@@ -74,7 +74,7 @@ async function mirEngine(weights,n,api,options) {
       throw Error('Tvar MIRNetu neodpovídá zvolené velikosti.')
   }
   const rgb=new Float32Array(n*n*3)
-  return async(pixels,w,h,{manual})=>{
+  return async(pixels,w,h,{manual},timing)=>{
     const {inScale=255,inOffset=0,outScale=255,outOffset=0}=manual||{}
     const x=(n-w)>>1,y=(n-h)>>1
     if(x<0||y<0) throw Error('Snímek přesahuje rozlišení MIRNetu.')
@@ -89,9 +89,11 @@ async function mirEngine(weights,n,api,options) {
     }
     let input,output
     try {
+      const start=timing?performance.now():0
       input=new rt.Tensor(rgb,[1,n,n,3])
       ;[output]=await model.run(input)
       const values=await output.data()
+      if(timing)timing.runtimeMs=performance.now()-start
       for(let row=0;row<h;row++) {
         let s=((y+row)*n+x)*3, d=row*w*4
         for(let col=0;col<w;col++,d+=4) {
@@ -227,6 +229,7 @@ self.onmessage=async({data})=>{
     // unprocessed pixels. No extra copies or warm-ups on the live path.
     const options=family==='zero'?edge:data.tuning
     const samples=[]
+    const mirTimings=data.benchmark&&family==='mir'?[]:undefined
     const preStart=performance.now()
     let tracking
     if(data.night&&!data.benchmark){
@@ -239,9 +242,11 @@ self.onmessage=async({data})=>{
       const input=data.benchmark?rgba.slice():rgba
       const start=tracking?preStart:performance.now()
       const source=effects.beforeModel(input,data.tuning)
-      result=await runner(input,w,h,options)
+      const timing=mirTimings&&i?{}:undefined
+      result=await runner(input,w,h,options,timing)
       effects.afterModel(result.pixels,source,data.tuning)
       ms=performance.now()-start
+      if(timing)mirTimings.push({...timing,otherMs:Math.max(0,ms-timing.runtimeMs)})
       if(i===0)firstMs=ms
       else samples.push(ms)
     }
@@ -250,7 +255,7 @@ self.onmessage=async({data})=>{
       const names=result.devices.map(d=>d.toUpperCase()).join(' + ')
       result.backend=backend+' · '+(names||'zařízení nezjištěno')
     }
-    postMessage({type:'frame',...result,number,ms,firstMs,samples,tracking},[result.pixels.buffer])
+    postMessage({type:'frame',...result,number,ms,firstMs,samples,mirTimings,tracking},[result.pixels.buffer])
   } catch(e) {
     const error=e.name==='CompileError' ? 'Tento prohlížeč nepodporuje potřebné WebAssembly. Vyzkoušej Fast Retinex.' :
       /(fetch|module|wasm|memory|litert|script|abort)/i.test(String(e)) ? 'Modul se nepodařilo spustit. Zkus menší rozlišení, aktuální prohlížeč nebo Fast Retinex.' : e.message

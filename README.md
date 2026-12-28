@@ -16,7 +16,9 @@ Prohlédni si, jak se na stejné kresbě liší **Zero-DCE 512**, **MIRNet** a b
 
 Testovací [kresba víčka](assets/target.svg) ukazuje změnu barev a kontrastu. Jasnější skvrna sama nepotvrzuje vlastní svit předmětu. Z obrazu nelze určit radioaktivitu ani dávku. K pokusu stačí obyčejné oranžové víčko, bílý papír a dvě různá osvětlení.
 
-## Výkon a obnova BigTIFF ve v1.4.0
+## Výkon a obnova BigTIFF ve v1.4.1
+
+Kamera při čekání na první výsledek zobrazí přímý obraz. Při pomalém výpočtu ponechá poslední dvojici s označením stáří. [Měření MIRNetu a postup pro telefon](docs/MIRNET.md).
 
 Ve [fotografické laboratoři](https://krakecz.github.io/rfa/#performanceBox) vyber například MobileIE-6Ch a zapni izolaci. V části **Výkon a diagnostika** zvol **Porovnat vlákna CPU · ONNX**. Při stejné velikosti vstupu změříš dostupné limity 1, 2 a 4 v oddělených workerech. Výsledek a jednotlivé časy lze stáhnout v JSON. Test nemění nastavení. Pro Real-ESRGAN je tlačítko přímo u zvětšení.
 

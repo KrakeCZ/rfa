@@ -155,7 +155,7 @@ export function mountHardware(change,busy){
         advice.textContent='WebNN funguje, ale graf pro Fast Retinex hlásí pouze CPU. Pro konkrétní model spusť vlastní měření.'
       }else advice.textContent=''
       advice.hidden=!advice.textContent
-      const result={version:1,release:'1.4.0',test:'Fast Retinex 256x192',settings,features,rows}
+      const result={version:1,release:'1.4.1',test:'Fast Retinex 256x192',settings,features,rows}
       save.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}))
       save.hidden=false
       status.textContent=(features?'':'Přehled funkcí se nepodařilo načíst. ')+

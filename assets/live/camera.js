@@ -2,7 +2,7 @@ import {restoreInput,changeInput,showInput} from './input-size.js?v=size1'
 import {computeWorker} from './nn-window.js?v=auto1'
 import {nnReasons,nnStatus} from './nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from '../lab/policy.js?v=auto1'
-import {mountHardware,cancelHardware} from '../lab/hardware.js?v=140'
+import {mountHardware,cancelHardware} from '../lab/hardware.js?v=141'
 import {catalog} from './catalog.js?v=size1'
 catalog(document.querySelector('#families'))
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
@@ -53,6 +53,7 @@ function measure(s) {
   const dimensions=s.cameraSettings
   measurement={
     hardwarePolicy:s.policy,webnnPage:s.nnPage,workerSupport:s.support,acceleratorRetries:s.retries,retryReason:s.retryReason,
+    mirTimings:s.mirTimings,
     p95Ms:round(p95),setupMs:round(s.setupMs),firstInferenceMs:round(s.firstMs),benchmark:s.benchmark,
     source:s.test?'pred.png':'camera',engine:s.backend,
     model:s.model,inputShape:input?.shape,inputType:input?.dtype,
@@ -72,6 +73,10 @@ function measure(s) {
   const fmt=x=>round(x).toLocaleString('cs-CZ')+' ms'
   $('#timing').hidden=!s.benchmark
   if(s.benchmark)$('#timing').textContent=s.backend+' · příprava '+fmt(s.setupMs)+' · první výpočet '+fmt(s.firstMs)
+  if(s.benchmark&&s.mirTimings?.length===5){
+    const median=key=>s.mirTimings.map(t=>t[key]).sort((a,b)=>a-b)[2]
+    $('#timing').textContent+=' · LiteRT včetně čtení '+fmt(median('runtimeMs'))+' · ostatní práce ve vlákně '+fmt(median('otherMs'))
+  }
   $('#median').textContent=s.benchmark?'Medián '+n+' běhů · '+fmt(mid):s.test?'Kresba · '+round(ms).toLocaleString('cs-CZ')+' ms':
     'Medián '+fmt(mid)+' · P95 '+fmt(p95)+' · posledních '+n+' měření'
   $('#flow').hidden=s.test
@@ -520,6 +525,9 @@ function monitor(s,force=false) {
   if(now-s.sourceAt>=STOP_LIMIT)return stop('Kamera 5 sekund nedodala nový obraz. Zkus ji spustit znovu.',true)
   const phase=freshness(now,s.sourceAt,s.resultAt,s.track.muted||s.muted)
   const missing=phase==='missing'
+  // A displayed pair can survive a temporary source gap without becoming
+  // a valid result again. Never carry it into a new session or camera.
+  const held=s.displayedAt!=null && !s.direct && (!s.switching||mode==='mir')
   const changed=phase!==s.phase
   if(changed&&missing){
     night.reset()
@@ -533,12 +541,12 @@ function monitor(s,force=false) {
   // post-outage input has actually finished processing.
   if(missing)s.invalidThrough=s.sent
   s.phase=phase
-  if(s.resultAt!=null&&(force||changed||now-(s.updatedAt??-Infinity)>=120)) {
+  if((s.resultAt!=null||held)&&(force||changed||now-(s.updatedAt??-Infinity)>=120)) {
     s.updatedAt=now
-    const age=now-s.resultAt
+    const age=now-s.displayedAt
     const ageText=age<1000?Math.round(age)+' ms':(age/1000).toFixed(1)+' s'
     $('#age').textContent='Stáří úpravy · '+ageText
-    const {darkPct,brightPct}=s.lastResult.levels
+    const {darkPct,brightPct}=s.displayedLevels
     $('#light').textContent=darkPct>=90?'Tmavé '+darkPct+' % · pozor na šum':
       brightPct>=90?'Světlé '+brightPct+' % · pozor na přepal':
       'Tmavé '+darkPct+' % · světlé '+brightPct+' %'
@@ -548,26 +556,28 @@ function monitor(s,force=false) {
     $('#light').textContent=''
   }
   if(!changed&&!force)return
-  const direct=s.direct||s.switching
+  const direct=s.direct||(s.switching&&!held)
   night.availability(!direct&&!missing&&s.resultAt!=null,direct?'direct':phase)
   if(phase!=='on')$('#rate').textContent='—'
   $('#hold').disabled=direct||missing||s.resultAt==null
   $('#direct').disabled=missing||s.switching
-  $('#divider').disabled=direct||missing
+  $('#divider').disabled=direct||missing||phase==='waiting'
   view.classList.toggle('missing',missing)
-  view.classList.toggle('direct',direct)
+  view.classList.toggle('direct',direct||(phase==='waiting'&&!held))
   const flag=$('#frameFlag')
   flag.hidden=!missing&&!direct&&phase==='on'
   flag.textContent=missing?'Bez nových snímků':direct?'Přímý obraz · bez úpravy':
-    phase==='late'?'Opožděný výsledek':phase==='waiting'?'Čekám na výpočet':''
+    phase==='late'||held?'Starší snímek · počítám další…':'Přímý obraz · počítám první úpravu…'
   if(missing) {
     displayState('missing','Výpadek','Kamera nedodává nový obraz. Čekám na obnovení.')
+  } else if(s.switching&&held) {
+    displayState('late','Přepínám','Poslední dvojice z předchozího nastavení. Připravuji nový výpočet.')
   } else if(s.switching) {
     displayState('direct','Přepínám','Přímý obraz během přípravy výpočtu. Kamera zůstává zapnutá.')
   } else if(direct) {
     displayState('direct','Kamera',s.warning+'Přímý obraz bez digitálního výřezu. Úprava dál běží na pozadí.')
   } else if(phase==='waiting') {
-    displayState('loading','Zpracování','Čekám na výsledek. Můžeš přepnout na přímý obraz.')
+    displayState('waiting','Počítám',held?'Zobrazuji poslední dvojici do dokončení nové úpravy.':'Do první úpravy vidíš přímý obraz kamery.')
   } else if(phase==='late') {
     displayState('late','Zpoždění',s.warning+'Obě poloviny zobrazují starší snímek. Pro aktuálnější pohled zvol Přímý obraz.')
   } else {
@@ -687,7 +697,8 @@ function draw(s,data) {
     if(mode==='custom')$('#modelInfo').textContent='Model právě zpracovává obraz z kamery.'
   }
   if(!s.test){
-    s.resultAt=s.frameAt
+    s.displayedAt=s.resultAt=s.frameAt
+    s.displayedLevels=s.levels
     if(now-s.frameAt>=RESULT_LIMIT)s.slowFrames++
   }
   s.times.push(now)
@@ -697,7 +708,7 @@ function draw(s,data) {
   else s.durations.push(data.ms)
   if(s.durations.length>30)s.durations.shift()
   const fps=(s.times.length-1)*1000/(now-s.times[0])
-  s.lastResult={night:{...s.night,rate:s.nightRate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
+  s.lastResult={mirTimings:data.mirTimings,night:{...s.night,rate:s.nightRate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
     callbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,discarded:s.discarded,
     policy:s.policy,nnPage:s.nnPage,retries:s.retries,retryReason:s.retryReason,support:s.support,
     frameMs:now-s.frameAt,levels:s.levels,gaps:s.gaps,slowFrames:s.slowFrames,
@@ -851,7 +862,7 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=prep1',accelerator,mode)
+    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=141',accelerator,mode)
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return

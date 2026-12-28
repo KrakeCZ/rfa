@@ -34,7 +34,7 @@ Tlačítko **Přímý obraz** zobrazí video z prohlížeče bez digitálního v
 | Stav | Co znamená |
 | --- | --- |
 | Živě | Na obrazovce je zpracovaná dvojice. Stáří se počítá od převzetí snímku prohlížečem. Prodlevu senzoru a displeje tím nezměříš. |
-| Zpoždění | Dvojice je stará alespoň 750 ms. Přepni na přímý obraz nebo zkus menší výpočet. |
+| Zpoždění | Poslední dvojice zůstane vidět s upozorněním během výpočtu. Dvojice je stará alespoň 750 ms. Přepni na přímý obraz nebo zkus menší výpočet. |
 | Výpadek | Prohlížeč oznámil přerušení nebo sekundu nedodal nový snímek. Náhled se zakryje a opožděné odpovědi se zahodí. Po pěti sekundách bez snímku se uvolní kamera. |
 | Zmrazeno | Porovnání je zastavené a kamera vypnutá. |
 
