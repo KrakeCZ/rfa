@@ -5,7 +5,7 @@ import threading
 from functools import partial
 from http.server import ThreadingHTTPServer
 from playwright.sync_api import sync_playwright, expect
-from browser import Handler, ROOT, VIDEO
+from browser import Handler, ROOT, VIDEO, sqrt_graph
 
 
 def report(page, path):
@@ -106,6 +106,55 @@ def check(browser, url):
     page.close()
 
 
+def models(browser,url):
+    p=browser.new_page(viewport={'width':390,'height':820})
+    p.on('console',lambda msg:print(msg.text[:500],flush=True))
+    p.goto(url+'kamera/?mode=custom')
+    # Opset 17 Sqrt, input/output float32 [1,3,64,96]. Change input between passes.
+    samples=p.evaluate("""async()=>{
+      const {ortVideo}=await import('../assets/rt/model-video.js')
+      const ort=await import('../assets/ort/ort.webgpu.min.mjs')
+      ort.env.wasm.numThreads=1
+      ort.env.wasm.wasmPaths=new URL('../assets/ort/',location.href).href
+      const bytes=Uint8Array.from(atob('CAg6YAoVCgVpbnB1dBIGb3V0cHV0IgRTcXJ0EgR0ZXN0Wh8KBWlucHV0EhYKFAgBEhAKAggBCgIIAwoCCEAKAghgYiAKBm91dHB1dBIWChQIARIQCgIIAQoCCAMKAghACgIIYEIECgAQEQ=='),x=>x.charCodeAt(0))
+      const session=await ort.InferenceSession.create(bytes,{executionProviders:['webgpu'],preferredOutputLocation:'gpu-buffer'})
+      const run=ortVideo(()=>{},ort,session,{w:96,h:64,layout:'NCHW',shape:[1,3,64,96]})
+      const c=new OffscreenCanvas(160,80),g=c.getContext('2d'),samples=[]
+      for(const color of ['#004000','#400000']){
+        g.fillStyle=color;g.fillRect(0,0,80,80)
+        g.fillStyle='#000040';g.fillRect(80,0,80,80)
+        const f=new VideoFrame(c,{timestamp:0})
+        const image=await run.video(f,80,40,true,2)
+        g.drawImage(image,0,0);image.close();f.close()
+        for(const x of [85,155])samples.push([...g.getImageData(x,20,1,1).data].slice(0,3))
+      }
+      await session.release()
+      return samples
+    }""")
+    print('direct ONNX',samples,flush=True)
+    assert samples==[[0,0,128],[0,128,0],[0,0,128],[128,0,0]]
+    p.evaluate(VIDEO)
+    p.click('#custom')
+    p.set_input_files('#file',dict(name='sqrt.tflite',mimeType='application/octet-stream',buffer=sqrt_graph()))
+    expect(p.locator('#customSize')).to_contain_text('pevný profil')
+    p.select_option('#accelerator','webgpu')
+    p.check('#videoGpu')
+    p.click('#start')
+    expect(p.locator('#videoGpuStatus')).to_contain_text('Aktivní',timeout=30000)
+    p.wait_for_timeout(1500)
+    error=p.evaluate("""()=> {
+      const read=c=>c.getContext('2d').getImageData(c.width>>1,c.height-4,1,1).data
+      const a=read(document.querySelector('#original')),b=read(document.querySelector('#processed'))
+      return a[3]===255&&b[3]===255?Math.max(...[0,1,2].map(i=>Math.abs(Math.sqrt(a[i]*255)-b[i]))):999
+    }""")
+    print('direct LiteRT error',error,flush=True)
+    assert error<3
+    p.select_option('#color','gray',force=True)
+    expect(p.locator('#videoGpuStatus')).to_contain_text('Běžná cesta')
+    p.click('#stopCam')
+    p.close()
+
+
 if __name__ == '__main__':
     with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=ROOT/'_site')) as server:
         threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -114,4 +163,5 @@ if __name__ == '__main__':
                 '--enable-unsafe-webgpu','--enable-features=Vulkan','--use-vulkan=swiftshader',
                 '--disable-vulkan-surface','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
             check(browser, f'http://127.0.0.1:{server.server_port}/')
+            models(browser, f'http://127.0.0.1:{server.server_port}/')
             browser.close()

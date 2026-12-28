@@ -65,6 +65,17 @@ async function compile(bytes,options) {
   }
   return {rt,model}
 }
+function withLiteVideo(run,options,rt,model,spec){
+  if(options.live&&options.accelerator==='webgpu'&&model.isFullyAccelerated&&
+    model.options?.accelerator==='webgpu'&&spec.c===3&&spec.dtype==='float32'){
+    run.video=async(...args)=>{
+      const {liteVideo}=await import('./model-video.js?v=1')
+      liteVideo(run,rt,model,spec)
+      return run.video(...args)
+    }
+  }
+  return run
+}
 async function mirEngine(weights,n,api,options) {
   note('Připravuji MIRNet a LiteRT…')
   api.resizeMirnet(weights,n)
@@ -74,7 +85,7 @@ async function mirEngine(weights,n,api,options) {
       throw Error('Tvar MIRNetu neodpovídá zvolené velikosti.')
   }
   const rgb=new Float32Array(n*n*3)
-  return async(pixels,w,h,{manual},timing)=>{
+  const run=async(pixels,w,h,{manual},timing)=>{
     const {inScale=255,inOffset=0,outScale=255,outOffset=0}=manual||{}
     const x=(n-w)>>1,y=(n-h)>>1
     if(x<0||y<0) throw Error('Snímek přesahuje rozlišení MIRNetu.')
@@ -107,6 +118,7 @@ async function mirEngine(weights,n,api,options) {
       return {pixels,w,h}
     } finally {output?.delete();input?.delete()}
   }
+  return withLiteVideo(run,options,rt,model,{shape:[1,n,n,3],layout:'NHWC',w:n,h:n,c:3,dtype:'float32'})
 }
 async function customEngine(file,options) {
   const api=await import('../live/custom.js?v=size1')
@@ -116,7 +128,7 @@ async function customEngine(file,options) {
   if(spec.hash!==options.hash)throw Error('Soubor se změnil. Vyber ho znovu.')
   if(spec.profile?.edge){
     note('Sestavuji profil · '+spec.profile.name)
-    const {familyEngine}=await import('./family.js?v=auto1')
+    const {familyEngine}=await import('./family.js?v=tensor')
     const engine=await familyEngine(bytes,spec,options.accelerator,api,options.threads,options.target)
     confirmed=engine.confirmed
     backend=engine.backend
@@ -132,7 +144,7 @@ async function customEngine(file,options) {
     throw Error('Vlastní model se nepodařilo sestavit. Zkontroluj podporu operací, velikost modelu a volnou paměť.')
   }
   api.matchRuntime(model,spec)
-  return async(pixels,w,h,{manual,ranges})=>{
+  const run=async(pixels,w,h,{manual,ranges})=>{
     const key=JSON.stringify([manual,ranges])
     if(adapterKey!==key) {
       adapter=api.codec(spec,{...ranges,manual})
@@ -152,6 +164,8 @@ async function customEngine(file,options) {
       input?.delete()
     }
   }
+  if(spec.input.dtype!==spec.output.dtype||spec.input.shape.join()!==spec.output.shape.join())return run
+  return withLiteVideo(run,options,rt,model,spec.input)
 }
 let pageContext=false, liteNN
 async function nn(weights,{target,pageNN,power}) {
@@ -215,7 +229,7 @@ async function init({kind,file,edge,options={}}) {
     else if(kind==='zero'&&options.accelerator==='webnn')await nn(bytes,options)
     else runner=kind==='zero'?await zeroEngine(bytes):await mirEngine(bytes,edge,api,options)
   }
-  const support={webgpu:!!navigator.gpu?.requestAdapter,webnn:nnState==='available',nnState,pageContext}
+  const support={directVideo:!!runner.video,webgpu:!!navigator.gpu?.requestAdapter,webnn:nnState==='available',nnState,pageContext}
   postMessage({type:'ready',backend,confirmed,support})
 }
 self.onmessage=async({data})=>{
@@ -226,10 +240,11 @@ self.onmessage=async({data})=>{
       let bitmap
       try{
         const start=performance.now()
-        if(family!=='fast'||!runner.video||!(w>0&&h>0&&w<=640&&h<=640))throw Error('video')
+        if(!runner.video||!(w>0&&h>0&&w<=1024&&h<=1024))throw Error('video')
         bitmap=await runner.video(data.videoFrame,w,h,data.mirror,data.crop)
         postMessage({type:'frame',number,w,h,bitmap,ms:performance.now()-start},[bitmap])
-      }catch{
+      }catch(e){
+        console.warn('VideoFrame',e.name,String(e.message).slice(0,250))
         bitmap?.close()
         postMessage({type:'videoFallback'})
       }finally{data.videoFrame.close()}

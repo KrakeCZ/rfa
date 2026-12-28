@@ -184,8 +184,8 @@
        <option value="eco">Úsporný · nejvýše 10 úprav/s</option>
        <optgroup label="Ruční výběr"><option selected value="wasm">CPU · výchozí</option><option value="webgpu">Vyzkoušet WebGPU · záloha CPU</option><option value="webnn">WebNN · experiment</option></optgroup></select></label>
      <div id="videoGpuBox" hidden>
-      <label><input id="videoGpu" type="checkbox"> VideoFrame přes WebGPU · experiment</label>
-      <small>Zvol ručně WebGPU, RGB a výchozí úpravy. Histogram se počítá z malého náhledu. Porovnání na kresbě dál měří běžnou cestu.</small>
+      <label class="nightCheck"><input id="videoGpu" type="checkbox"> VideoFrame přes WebGPU · experiment</label>
+      <small>Zvol ručně WebGPU, RGB a výchozí úpravy. Pro Fast Retinex, MIRNet, kompatibilní TFLite RGB FP32, MobileIE-6Ch a Multinex. U vlastních modelů nastav oba rozsahy 0 až 1. Histogram se počítá z malého náhledu. Porovnání na kresbě dál měří běžnou cestu.</small>
       <p id="videoGpuStatus" role="status"></p>
      </div>
      <button id="compareLive" type="button">Porovnat a vybrat pro kameru</button>
