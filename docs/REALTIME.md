@@ -49,3 +49,11 @@ V panelu Hardware a zálohy výpočtu spusť **Ověřit GPU buffery LiteRT a ONN
 - LiteRT vyžaduje potvrzenou akceleraci grafu přes WebGPU, vstup z GPU bufferu a výstup čitelný přes GPU buffer.
 
 Graf počítá odmocninu 18 432 hodnot FP32. Porovnáváme všechny hodnoty s Math.sqrt, maximální povolená absolutní chyba je menší než 0,002. Pole times udává milisekundy od předání tenzoru do zpřístupnění kontrolní kopie pro CPU. Zahrnuje čekání na frontu GPU, nezahrnuje kompilaci grafu ani následné porovnání. Jde o kontrolu rozhraní. Interní kopie v runtime a výkon skutečného modelu se musí měřit zvlášť. Zvolený backend kamery se nemění.
+
+Při nesouladu JSON uvede první chybný průchod (pass), největší chybu (maxError) a případnou shodu s předchozím vstupem (matchesPrevious). V [testu na SwiftShaderu](https://github.com/KrakeCZ/rfa/actions/runs/52378893655) prošlo běžné ONNX I/O i LiteRT. Pokus s Graph Capture překročil práh chyby. Tato volba zůstává omezena na testovací graf.
+
+## Adaptivní rozlišení náhledu
+
+V živých úpravách lze nezávisle na tempu zapnout přizpůsobování náhledu. Výchozí stav je vypnuto. Strop určí zvolený náhled a zdroj. Cíl je nejvýše 30 úprav za sekundu, případně méně podle požadavku na kameru a limitu úprav. Po šesti po sobě jdoucích výpočtech nad 115 % časového rozpočtu klesne velikost o jeden stupeň. Po třiceti pod 55 % vzroste. Během skládání a měření stability se automatická změna pozastaví.
+
+JSON obsahuje adaptivePreview s aktuálním limitem, stropem a cílem. Velikost plátna ukazuje preview. U Fast Retinex se mění i počet zpracovaných pixelů. U MIRNetu a vlastních modelů zůstává velikost tenzoru beze změny. Pokud už je strop pod velikostí jejich vstupu, náhled se dál nezmenší. Při změně rozměrů začíná nové měřicí okno.

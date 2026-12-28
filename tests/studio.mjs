@@ -3,7 +3,7 @@ import {align,stars,warp,clipped} from '../assets/lab/registration.js'
 import {videoSize} from '../assets/lab/video-size.js'
 import {validate,verifyTensor} from '../assets/rt/ports.js'
 import {linearTiff} from '../assets/lab/linear.js'
-import {pace} from '../assets/live/sustained.js'
+import {pace,previewBudget} from '../assets/live/sustained.js'
 import {combine,readFits} from '../assets/lab/fits.js'
 
 const field=new Float32Array(64*64)
@@ -52,3 +52,21 @@ assert.ok(p.interval>100)
 for(let i=0;i<30;i++)p.record(5)
 assert.ok(p.interval<40)
 console.log('Studio calibration, registration, HDR, rejection, TIFF, video geometry, ports and pacing passed')
+
+const preview=previewBudget(640,384,30)
+for(let i=0;i<5;i++)preview.record(100)
+assert.equal(preview.limit,640)
+preview.record(100)
+assert.equal(preview.limit,480)
+for(let i=0;i<60;i++)preview.record(80)
+assert.equal(preview.limit,384)
+for(let i=0;i<29;i++)preview.record(8)
+assert.equal(preview.limit,384)
+preview.record(8)
+assert.equal(preview.limit,480)
+for(let i=0;i<60;i++)preview.record(8)
+assert.equal(preview.limit,640)
+const fixed=previewBudget(360,512,15)
+for(let i=0;i<60;i++)fixed.record(120)
+assert.equal(fixed.limit,360)
+console.log('Preview latency thresholds, shape floor and manual ceiling passed')

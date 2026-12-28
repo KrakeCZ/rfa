@@ -127,7 +127,8 @@ export function mountHardware(change,busy){
         const result=await bufferProbe(key,signal)
         signal.throwIfAborted()
         results[key]=result
-        lines.push(name+' · '+(result.ok?'ověřeno':result.reason==='timeout'?'čas vypršel':'neověřeno'))
+        lines.push(name+' · '+(result.ok?'ověřeno':result.reason==='timeout'?'čas vypršel':
+          result.reason==='mismatch'?'chyba v průchodu '+result.pass+(result.matchesPrevious?' · odpovídá předchozímu vstupu':''):'neověřeno'))
       }
       progress.textContent=lines.join(' / ')
       const data={test:'SQRT',shape:[1,64,96,3],readback:true,results}

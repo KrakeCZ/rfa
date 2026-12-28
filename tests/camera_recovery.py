@@ -68,6 +68,14 @@ def recovery(browser, url, video):
     p.evaluate('window.delayFrame=0')
     expect(state).to_have_text('Živě')
     assert p.evaluate('attempts') == ['webgpu']
+    p.evaluate('window.delayFrame=110')
+    p.check('#adaptivePreview',force=True)
+    p.wait_for_function("document.querySelector('#processed').width < 640 && document.querySelector('#processed').width >= 240",timeout=12000)
+    p.uncheck('#adaptivePreview',force=True)
+    p.evaluate('window.delayFrame=0')
+    p.wait_for_function("document.querySelector('#processed').width === 640")
+    assert p.evaluate('attempts') == ['webgpu']
+    print('Adaptive preview reduced and restored without restarting worker',flush=True)
     p.evaluate("window.delayInit=250;current.emit({type:'lost'})")
     expect(p.locator('#view')).to_have_class(re.compile(r'\bdirect\b'))
     p.evaluate("retired.emit({type:'error',error:'obsolete'})")

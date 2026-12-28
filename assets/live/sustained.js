@@ -53,6 +53,7 @@ export function stability(download){
   }
   save.onclick=()=>download(new Blob([JSON.stringify({info,rows},null,2)],{type:'application/json'}),'Vision-Studio-stabilita.json')
   return {
+    get active(){return !!timer},
     start(s){
       if(timer)return stop('Zastaveno')
       if(!s?.lastResult||s.test){el('stabilityText').textContent='Nejdřív spusť kameru a počkej na první úpravu.';return}
@@ -70,5 +71,24 @@ export function stability(download){
     },
     changed(s){if(timer&&s.key!==key)stop('Změna nastavení')},
     stop
+  }
+}
+
+// Adapt only the canvas. A smaller preview must never silently recompile
+// a user's graph or change the selected shape of fixed-input models.
+export function previewBudget(ceiling,floor,fps){
+  const min=Math.min(ceiling,Math.max(240,floor))
+  const levels=[...new Set([min,320,360,480,640,ceiling])].filter(x=>x>=min&&x<=ceiling).sort((a,b)=>a-b)
+  const budget=1000/Math.min(30,Math.max(1,fps||30))
+  let index=levels.length-1,slow=0,fast=0
+  return {
+    get limit(){return levels[index]},
+    record(ms){
+      if(!Number.isFinite(ms)||ms<0)return
+      slow=ms>budget*1.15?slow+1:0
+      fast=ms<budget*.55?fast+1:0
+      if(slow>=6&&index>0){index--;slow=fast=0}
+      if(fast>=30&&index+1<levels.length){index++;slow=fast=0}
+    }
   }
 }

@@ -586,7 +586,7 @@ def restored_settings(browser, url):
     p = browser.new_page(viewport={'width': 390, 'height': 844})
     try:
         for path, values in [
-            ('kamera/', dict(captureRate='60', adaptiveRate=True, stabilityDuration='300')),
+            ('kamera/', dict(captureRate='60', adaptiveRate=True, adaptivePreview=True, stabilityDuration='300')),
             ('', dict(videoSize='custom', videoWidth='1280', videoLock=False, videoHeight='720'))
         ]:
             p.goto(url + path)

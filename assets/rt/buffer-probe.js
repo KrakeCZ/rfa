@@ -9,11 +9,12 @@ function storage(device){
 }
 async function check(device,source,run){
   const read=device.createBuffer({size,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST})
-  let maxError=0
+  let maxError=0,mismatch
   const times=[]
+  const sample=(j,i)=>((j+97*i)%251+1)/256
   try{
     for(let i=0;i<3;i++){
-      const values=Float32Array.from({length:count},(_,j)=>((j+97*i)%251+1)/256)
+      const values=Float32Array.from({length:count},(_,j)=>sample(j,i))
       device.queue.writeBuffer(source,0,values)
       const start=performance.now()
       await run(async buffer=>{
@@ -23,10 +24,16 @@ async function check(device,source,run){
         await read.mapAsync(GPUMapMode.READ)
         times.push(Math.round((performance.now()-start)*100)/100)
         const out=new Float32Array(read.getMappedRange())
-        for(let j=0;j<count;j++)maxError=Math.max(maxError,Math.abs(out[j]-Math.sqrt(values[j])))
+        let previousError=i?0:null
+        for(let j=0;j<count;j++){
+          maxError=Math.max(maxError,Math.abs(out[j]-Math.sqrt(values[j])))
+          if(i)previousError=Math.max(previousError,Math.abs(out[j]-Math.sqrt(sample(j,i-1))))
+        }
         read.unmap()
-        if(!(maxError<0.002))throw Error('SQRT mismatch '+maxError)
+        if(!(maxError<0.002))mismatch={ok:false,reason:'mismatch',pass:i+1,
+          maxError,previousError,matchesPrevious:i>0&&previousError<0.002,times}
       })
+      if(mismatch)return mismatch
     }
     return {ok:true,times,maxError}
   }finally{read.destroy()}

@@ -94,7 +94,11 @@ def check(browser, url):
         page.click('#bufferDownload')
     results=json.loads(save.value.path().read_text())['results']
     print('GPU buffer results', results, flush=True)
-    assert results['onnx']['ok'], results
+    assert results['onnx']['ok'] and results['lite']['ok'], results
+    capture=results['capture']
+    if capture.get('reason')=='mismatch':
+        assert 1<=capture['pass']<=3 and capture['maxError']>=0.002
+        assert type(capture['matchesPrevious']) is bool
     for result in results.values():
         if result['ok']:
             assert len(result['times'])==3 and result['maxError']<0.002

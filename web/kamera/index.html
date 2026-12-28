@@ -126,6 +126,9 @@
     <small>Vyber před spuštěním. Kamera může dodat méně snímků, zejména ve tmě. Limit úprav nastavíš zvlášť.</small>
     <label><input id="adaptiveRate" type="checkbox"> Adaptivní tempo úprav</label>
     <small>Podle latence upraví odstup mezi výpočty. Zachová ruční limit i rozlišení modelu. Cíl je do 30 úprav/s.</small>
+    <label><input id="adaptivePreview" type="checkbox"> Přizpůsobovat rozlišení náhledu</label>
+    <small>Podle latence mění velikost náhledu až po zvolený strop. Pevný vstup modelu zůstává stejný. Během série a měření stability se velikost nemění.</small>
+    <small id="previewBudget"></small>
     <label for="nightRate">Limit zpracování</label>
     <select id="nightRate"><option value="0">Podle výkonu</option><option value="5">5 snímků/s · úsporný</option><option value="10">10 snímků/s</option><option value="15">15 snímků/s</option><option value="30">30 snímků/s</option></select>
     <p>Úpravy se projeví za chodu. Zisk zesvětlí obraz až 2× před modelem. Stabilizace mírně ořízne oba pohledy. Při pohybu může vznikat stopa. Přímý obraz zůstává bez filtrů.</p>
