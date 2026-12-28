@@ -1,10 +1,10 @@
-import {pace,stability} from './sustained.js?v=200'
+import {pace,stability,previewBudget} from './sustained.js?v=adaptive-preview'
 import {pipeline,describe} from './pipeline.js?v=percentiles'
 import {restoreInput,changeInput,showInput} from './input-size.js?v=size1'
 import {computeWorker} from './nn-window.js?v=auto1'
 import {nnReasons,nnStatus} from './nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from '../lab/policy.js?v=auto1'
-import {mountHardware,cancelHardware} from '../lab/hardware.js?v=preferences'
+import {mountHardware,cancelHardware} from '../lab/hardware.js?v=buffers'
 import {catalog} from './catalog.js?v=size1'
 catalog(document.querySelector('#families'))
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
@@ -65,7 +65,7 @@ function measure(s) {
     settings:s.tuning,night:s.night,tracking:s.tracking,requestedBackend:s.requested,fallbackReason:s.reason,
     camera:dimensions?{...dimensions,facing:dimensions.facingMode}:null,
     preview:s.preview,frames:s.count,
-    ...(s.test?{}:{adaptiveIntervalMs:s.adaptiveIntervalMs,framePath:s.path,pipeline:s.pipeline.report(),requestedCameraFps:s.requestedCameraFps,browserFrameMs:round(s.frameMs),inputLevels:s.levels,
+    ...(s.test?{}:{adaptivePreview:s.previewBudget,adaptiveIntervalMs:s.adaptiveIntervalMs,framePath:s.path,pipeline:s.pipeline.report(),requestedCameraFps:s.requestedCameraFps,browserFrameMs:round(s.frameMs),inputLevels:s.levels,
       sourceCallbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,
       discardedResults:s.discarded,
       previewState:session?.phase||'frozen',sourceGaps:s.gaps,slowFrames:s.slowFrames}),
@@ -116,7 +116,7 @@ const config={
 const choices={zero:0,mir:mirResolution,fast:640}
 const backends=modelBackends('camera',$('#accelerator'))
 const savePreview=preference($('#previewSize'),'camera:preview')
-for(const id of ['captureRate','adaptiveRate','stabilityDuration'])preference($('#'+id),'camera:'+id)
+for(const id of ['captureRate','adaptiveRate','adaptivePreview','stabilityDuration'])preference($('#'+id),'camera:'+id)
 const zeroKey='rfa:choice:1:camera:zero'
 try{
   const side=Number(localStorage.getItem(zeroKey))
@@ -323,6 +323,7 @@ function settings() {
 }
 function ui(active) {
   $('#captureRate').disabled=active
+  if(!active)$('#previewBudget').textContent=''
   $('#lab').classList.toggle('livePreview',active&&!session?.test)
   $('#start').hidden=active
   $('#stopCam').hidden=!active
@@ -610,7 +611,19 @@ $('#direct').onclick=()=>{
 function submit(s) {
   const vw=video.videoWidth,vh=video.videoHeight
   const selected=Number($('#previewSize').value)
-  const limit=selected|| (mode==='custom'?Math.max(640,customSpec.input.w,customSpec.input.h):640)
+  const modelSide=mode==='mir'?s.edge:mode==='custom'?Math.max(customSpec.input.w,customSpec.input.h):0
+  const ceiling=Math.min(Math.max(vw,vh),selected||Math.max(640,modelSide))
+  const fps=Math.min(rate()||30,s.requestedCameraFps||30)
+  const enabled=$('#adaptivePreview').checked
+  const budgetKey=[enabled,ceiling,modelSide,fps].join('/')
+  if(s.budgetKey!==budgetKey){
+    s.budgetKey=budgetKey
+    s.budget=enabled?previewBudget(ceiling,modelSide,fps):null
+  }
+  const limit=s.budget?.limit??ceiling
+  s.previewBudget=enabled?{limit,ceiling,targetFps:fps}:undefined
+  const label=enabled?'Náhled · '+limit+' / '+ceiling+' px · cíl '+fps+' úprav/s':''
+  if($('#previewBudget').textContent!==label)$('#previewBudget').textContent=label
   const factor=Math.min(1,limit/Math.max(vw,vh))
   const width=Math.max(1,Math.round(vw*factor)),height=Math.max(1,Math.round(vh*factor))
   sizeCanvas(buffer,width,height)
@@ -674,7 +687,7 @@ function sendFrame(s,videoFrame) {
   }
   s.cameraSettings=s.camera?.snapshot()
   s.path=videoFrame?'videoFrame':'rgba'
-  const key=JSON.stringify([$('#adaptiveRate').checked,s.path,s.nightRate,s.tuning,s.model,width,height,s.cameraSettings?.crop,s.cameraSettings?.zoom,s.cameraSettings?.exposureMode,s.night,night.epoch])
+  const key=JSON.stringify([s.budgetKey,$('#adaptiveRate').checked,s.path,s.nightRate,s.tuning,s.model,width,height,s.cameraSettings?.crop,s.cameraSettings?.zoom,s.cameraSettings?.exposureMode,s.night,night.epoch])
   if(key!==s.key) {
     s.key=key
     trace.changed(s)
@@ -778,7 +791,7 @@ function draw(s,data) {
   else s.durations.push(data.ms)
   if(s.durations.length>30)s.durations.shift()
   const fps=(s.times.length-1)*1000/(now-s.times[0])
-  s.lastResult={adaptiveIntervalMs:$('#adaptiveRate').checked?s.pace?.interval:undefined,path:s.path,pipeline:s.pipeline,requestedCameraFps:s.requestedCameraFps,mirTimings:data.mirTimings,night:{...s.night,rate:s.nightRate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
+  s.lastResult={previewBudget:s.previewBudget,adaptiveIntervalMs:$('#adaptiveRate').checked?s.pace?.interval:undefined,path:s.path,pipeline:s.pipeline,requestedCameraFps:s.requestedCameraFps,mirTimings:data.mirTimings,night:{...s.night,rate:s.nightRate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
     callbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,discarded:s.discarded,
     policy:s.policy,nnPage:s.nnPage,retries:s.retries,retryReason:s.retryReason,support:s.support,
     frameMs:now-s.frameAt,levels:s.levels,gaps:s.gaps,slowFrames:s.slowFrames,
@@ -808,9 +821,11 @@ function draw(s,data) {
     } else displayState('frozen','Test kresby','Vpravo je výsledek tvého modelu. Kamera zůstala vypnutá.')
     return
   }
-  if($('#adaptiveRate').checked)s.pace.record(performance.now()-s.prepareAt)
+  const elapsed=performance.now()-s.prepareAt
+  if($('#adaptiveRate').checked)s.pace.record(elapsed)
+  if(!night.active&&!trace.active)s.budget?.record(elapsed)
   night.frame(s,dst,config[mode].name,data.tracking)
-  if(mode==='zero'&&!choices.zero&&!night.active) {
+  if(mode==='zero'&&!choices.zero&&!night.active&&!trace.active) {
     s.avg=s.avg===undefined?data.ms:.72*s.avg+.28*data.ms
     if(s.count-s.changed>=5 && (s.avg>115&&s.edge>64 || s.avg<25&&s.edge<192)) {
       s.edge+=s.avg>115?-64:64
@@ -917,6 +932,7 @@ function selectBackend(s) {
 // single capture loop alive. Never publish frames from a retired worker.
 function boot(s,accelerator,reason) {
   trace.stop('Změna výpočtu')
+  s.budgetKey=null
   s.pace=pace()
   clearTimeout(s.timeout)
   clearTimeout(s.watch)

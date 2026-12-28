@@ -2,7 +2,7 @@
 
 Samostatné studio pro fotografie, živou kameru, video a astronomická data v prohlížeči. [Průvodce studiem](docs/STUDIO.md) · [Měření živého obrazu](docs/REALTIME.md) · [Astro Studio](https://krakecz.github.io/rfa/#sky) · [Fronta fotografií](https://krakecz.github.io/rfa/#batch) · [Video](https://krakecz.github.io/rfa/#movie)
 
-Studio nabízí pozastavení dávky a opakování chyby, dlaždicové video do 4K, krátké zvětšení ×4, lineární TIFF RGB16, kalibrace a zarovnání FITS, vlastní vícetenzorové adaptéry ONNX a časované měření kamery. VideoFrame je volitelný experiment ve Fast Retinexu. Podpora kodeků a akcelerace závisí na zařízení. Označení V1.0 je cíl vývoje. Sestavení rozlišujeme pomocí otisku webu a commitu. Starší číslované tagy zůstávají v historii. Pro kompatibilitu zůstává původní jméno souboru ZIP.
+Studio nabízí [obnovu uložené dávky po zavření karty](docs/STUDIO.md#pokračování-dávky-po-zavření-stránky), pozastavení dávky a opakování chyby, dlaždicové video do 4K, krátké zvětšení ×4, lineární TIFF RGB16, kalibrace a zarovnání FITS, vlastní vícetenzorové adaptéry ONNX a časované měření kamery. VideoFrame je volitelný experiment ve Fast Retinexu. Podpora kodeků a akcelerace závisí na zařízení. Označení V1.0 je cíl vývoje. Sestavení rozlišujeme pomocí otisku webu a commitu. Starší číslované tagy zůstávají v historii. Pro kompatibilitu zůstává původní jméno souboru ZIP.
 
 **[Spustit aplikaci](https://krakecz.github.io/rfa/)** · [Uložit do telefonu pro práci bez sítě](https://krakecz.github.io/rfa/#offline) · [Vydání](https://github.com/KrakeCZ/rfa/releases) · **[Stáhnout aktuální offline ZIP](https://krakecz.github.io/rfa/AiChat-Vision-Lab-V1.zip)**
 
@@ -42,7 +42,7 @@ Bez modelu můžeš změřit Fast Retinex na CPU, WebGPU a WebNN. Při selhání
 
 [Živá kamera s histogramem](https://krakecz.github.io/rfa/kamera/#nightTools) · [Série 2 až 32 snímků](https://krakecz.github.io/rfa/kamera/#series) · [Skládání FITS](https://krakecz.github.io/rfa/#sky) · [Návod, testy a zdrojové moduly](docs/KAMERA.md#noční-studio-v1)
 
-Za chodu nastav odšumování, stabilizaci, tlumení blikání, digitální zisk a limit rychlosti. Ze stativu si vyzkoušej průměrování upravených náhledů do PNG. Ve fotolaboratoři zvol **Připnout výsledek vlevo** a přepni model. Vpravo se zpracuje stejný vstup. Připnutý náhled se při změně fotky uvolní. Model může zesílit šum a zakrýt detaily. Při zásahu ani navigaci na něj nespoléhej.
+V Živých úpravách lze zapnout [adaptivní rozlišení náhledu](docs/REALTIME.md#adaptivní-rozlišení-náhledu). V panelu Hardware otestuješ předání GPU bufferů pro LiteRT a ONNX na malém grafu bez vah. Za chodu nastav odšumování, stabilizaci, tlumení blikání, digitální zisk a limit rychlosti. Ze stativu si vyzkoušej průměrování upravených náhledů do PNG. Ve fotolaboratoři zvol **Připnout výsledek vlevo** a přepni model. Vpravo se zpracuje stejný vstup. Připnutý náhled se při změně fotky uvolní. Model může zesílit šum a zakrýt detaily. Při zásahu ani navigaci na něj nespoléhej.
 
 **[15 profilů pro noční snímky](docs/ADAPTERY.md)** · V laboratoři nebo kameře zvol **Vlastní model → Modely od autorů a převodníků**. Po stažení vyber soubor. Pro první zkoušku doporučujeme MobileIE, SCI nebo Multinex-Nano.
 

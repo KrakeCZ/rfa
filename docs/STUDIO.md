@@ -4,7 +4,16 @@ Samostatná webová aplikace pro lokální práci s obrazem. [Fotografie](https:
 
 ## Fotografie a video
 
-Vyber soubory nebo složku a v okně výběru označ nejvýše 50 položek. Výpočet postupuje po jedné fotografii. Pauza se uplatní mezi dlaždicemi nebo soubory. Zastavení dávku zruší. Před opakováním jednotlivé chyby ulož předchozí ZIP, nový výsledek jej v rozhraní nahradí. Každý PNG má pořadové číslo. Přerušení po zavření karty lze obnovit jen u podporovaného CPU exportu BigTIFF.
+Vyber soubory nebo složku a v okně výběru označ nejvýše 50 položek. Výpočet postupuje po jedné fotografii. Pauza se uplatní mezi dlaždicemi nebo soubory. Zastavení dávku zruší. Před opakováním jednotlivé chyby ulož předchozí ZIP, nový výsledek jej v rozhraní nahradí. Každý PNG má pořadové číslo. Pro jednotlivé velké exporty zůstává k dispozici [obnova BigTIFF na CPU](WEB.md#obnova-bigtiff).
+
+### Pokračování dávky po zavření stránky
+
+1. Na soukromém zařízení vyber fotografie a před startem zapni **Uložit dávku pro pokračování po zavření stránky**. Výchozí volba je vypnutá. Ve stejném prohlížeči a na stejné adrese lze uložit jednu dávku. Funkce vyžaduje IndexedDB a Web Locks.
+2. Vyčkej na uložení vstupů. Po každé hotové fotografii se uloží PNG s pořadovým číslem. Rozpracovaná fotografie a chyby se při obnově zpracují od začátku. Návrat k poslední dlaždici uvnitř fotografie tato funkce nepodporuje.
+3. Po návratu vyber stejný model, případně znovu načti jeho soubor. V části Fronta fotek zvol **Obnovit dávku a sestavit ZIP**. Obnoví se rozměry vstupu modelu, obrazové úpravy a nastavení RAW. Výpočet použije aktuální volbu akcelerace. Původní soubory ani model se nepřepisují.
+4. Po kontrole ZIPu zvol **Smazat uloženou dávku**. Zastavení výpočtu ani stažení ZIPu uložená data nemaže. Prohlížeč je může odstranit při nedostatku místa. Při chybě kvóty zachovej originály a uvolni místo. Běžné dávky lze dál spouštět bez ukládání.
+
+Kopie obsahují původní metadata fotografií. Úložiště sdílejí skripty stejného webového původu. Modelové váhy se do fronty neukládají.
 
 U videa zachovává rychlá volba rozměry omezené modelem. Pro větší obraz vyber původní rozlišení, Full HD, 4K nebo vlastní sudé rozměry. Full HD a 4K zachovají poměr stran a menší záběr nezvětší. Při povoleném místním úložišti se ukládá i vlastní šířka, výška a zámek poměru stran. U vlastních rozměrů zámek odvodí výšku ze šířky. Překryvy zmírňují viditelnost hran dlaždic. Ověř krátký úsek včetně střihu a pohybu. Výstup závisí na enkodéru. Platí limit 5 minut a 256 MiB na vstupu a odhad výstupu do 256 MiB. Výstup je v paměti. Délka hlavních stop se kontroluje s tolerancí 250 ms, přesnou synchronizaci ověř poslechem.
 

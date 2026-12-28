@@ -39,3 +39,21 @@ Pracovní vlákno importuje VideoFrame jako externí texturu. Fragmentový shade
 Při změně barev nebo úprav se automaticky obnoví cesta RGBA. Při chybě přenosu se experiment odstaví pro danou relaci a znovu se spustí běžné WebGPU bez nového otevření kamery. Další chyby řeší stávající záloha. Vypnutím přepínače se experiment přestane používat.
 
 Po sestavení spusť volitelný test python tests/video_gpu.py v izolovaném testovacím prostředí Chromium se SwiftShaderem. Kontroluje výřez, zrcadlení, matici na pohyblivém vzoru, změnu efektů a chybu načtení shaderu. Softwarové vykreslování slouží k ověření funkcí. O nasazení na konkrétním GPU rozhodnou měření na zařízení.
+
+## Zkouška GPU bufferů bez trénovaných vah
+
+V panelu Hardware a zálohy výpočtu spusť **Ověřit GPU buffery LiteRT a ONNX**. Každý režim dostane vlastní worker s limitem 45 sekund. Výsledek lze uložit do Vision-GPU.json. Test neodesílá fotografie ani nenačítá vybraný model.
+
+- ONNX I/O používá tentýž vstupní a výstupní GPU buffer ve třech voláních. Každý běh dostane jiné hodnoty, aby se odhalil zastaralý výsledek.
+- Druhý pokus navíc žádá Graph Capture. Úspěch potvrzuje správný výsledek s touto volbou. Bez trasování nelze potvrdit interní použití zachycených příkazů.
+- LiteRT vyžaduje potvrzenou akceleraci grafu přes WebGPU, vstup z GPU bufferu a výstup čitelný přes GPU buffer.
+
+Graf počítá odmocninu 18 432 hodnot FP32. Porovnáváme všechny hodnoty s Math.sqrt, maximální povolená absolutní chyba je menší než 0,002. Pole times udává milisekundy od předání tenzoru do zpřístupnění kontrolní kopie pro CPU. Zahrnuje čekání na frontu GPU, nezahrnuje kompilaci grafu ani následné porovnání. Jde o kontrolu rozhraní. Interní kopie v runtime a výkon skutečného modelu se musí měřit zvlášť. Zvolený backend kamery se nemění.
+
+Při nesouladu JSON uvede první chybný průchod (pass), největší chybu (maxError) a případnou shodu s předchozím vstupem (matchesPrevious). V [testu na SwiftShaderu](https://github.com/KrakeCZ/rfa/actions/runs/52378893655) prošlo běžné ONNX I/O i LiteRT. Pokus s Graph Capture překročil práh chyby. Tato volba zůstává omezena na testovací graf.
+
+## Adaptivní rozlišení náhledu
+
+V živých úpravách lze nezávisle na tempu zapnout přizpůsobování náhledu. Výchozí stav je vypnuto. Strop určí zvolený náhled a zdroj. Cíl je nejvýše 30 úprav za sekundu, případně méně podle požadavku na kameru a limitu úprav. Po šesti po sobě jdoucích výpočtech nad 115 % časového rozpočtu klesne velikost o jeden stupeň. Po třiceti pod 55 % vzroste. Během skládání a měření stability se automatická změna pozastaví.
+
+JSON obsahuje adaptivePreview s aktuálním limitem, stropem a cílem. Velikost plátna ukazuje preview. U Fast Retinex se mění i počet zpracovaných pixelů. U MIRNetu a vlastních modelů zůstává velikost tenzoru beze změny. Pokud už je strop pod velikostí jejich vstupu, náhled se dál nezmenší. Při změně rozměrů začíná nové měřicí okno.

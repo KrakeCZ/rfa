@@ -47,6 +47,10 @@
   <button type="button" id="precisionTest">Porovnat FP16 a FP32 ve WebGPU</button>
   <small>Testovací křivka na 65 536 hodnotách, medián pěti běhů včetně čtení. Přesnost modelů se nemění.</small>
   <p id="precisionNote" role="status"></p>
+  <button type="button" id="bufferTest">Ověřit GPU buffery LiteRT a ONNX</button>
+  <small>Tři vstupy pro odmocninu 96 × 64 RGB. Ověřuje přenos a správnost na malém grafu včetně čtení zpět. Modely ani volbu akcelerace nemění.</small>
+  <p id="bufferNote" role="status"></p>
+  <a id="bufferDownload" download="Vision-GPU.json" hidden>Uložit test GPU do JSON</a>
   <strong>Test bez kamery a modelů</strong>
   <p>Fast Retinex na kresbě 256 × 192 px. Po zahřátí porovnám medián pěti výpočtů včetně přenosu a odchylku od CPU. Tento test nepoužívá ONNX. Limity vláken porovnej na vybraném modelu ve fotografické laboratoři v části Výkon a diagnostika.</p>
   <button type="button" class="btn" id="hardwareTest">Otestovat hardware</button>

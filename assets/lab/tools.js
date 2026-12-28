@@ -1,6 +1,7 @@
+import {queueStore} from './queue-store.js?v=1'
 import {ports,showPorts} from './ports.js?v=200'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
-import {cancelHardware} from './hardware.js?v=200'
+import {cancelHardware} from './hardware.js?v=buffers'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
 import {threadLimit,policy} from './policy.js?v=auto1'
 import {library} from '../live/library.js?v=1'
@@ -260,7 +261,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     controller=null
     busy(false)
   }
-  async function run(task,retryFile){
+  async function run(task,retryFile,restore=false){
     if(controller||!input)return
     if(!el('cancel').hidden)el('cancel').click()
     const compare=task==='threads'||task==='srThreads'
@@ -386,37 +387,44 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         status('Vybráno · '+label+(stored?' · automaticky pro tento model':' · pouze pro tuto relaci'),1)
         return
       }
-      engine=session({...c,transferFrames:true},signal,status)
       if(task==='batch'){
         const files=retryFile?[retryFile]:queued.slice()
-        if(!files.length||files.length>50)throw Error('Vyber 1 až 50 fotografií.')
-        const {batch}=await import('./batch.js?v=200')
-        signal.throwIfAborted()
-        const pause=el('pauseBatch')
-        let gate,resume
-        const reset=()=>{
-          resume?.()
-          gate=resume=null
-          pause.textContent='Pozastavit'
+        if(!restore&&(!files.length||files.length>50))throw Error('Vyber 1 až 50 fotografií.')
+        const {batch}=await import('./batch.js?v=queue')
+        const execute=async(files,c,ev,roll,checkpoint)=>{
+          signal.throwIfAborted()
+          engine=session({...c,transferFrames:true},signal,status)
+          signal.throwIfAborted()
+          const pause=el('pauseBatch')
+          let gate,resume
+          const reset=()=>{
+            resume?.()
+            gate=resume=null
+            pause.textContent='Pozastavit'
+          }
+          reset()
+          pause.hidden=false
+          pause.onclick=()=>{
+            if(gate)return reset()
+            gate=new Promise(resolve=>{resume=resolve})
+            pause.textContent='Pokračovat'
+            status('Pozastavuji po dokončení aktuální dlaždice…')
+          }
+          const close=()=>{reset();pause.hidden=true;pause.onclick=null}
+          signal.addEventListener('abort',close,{once:true})
+          const {blob,ok}=await batch(files,ev,c,engine,signal,status,el('batchList'),roll,{
+            checkpoint,wait:()=>gate,retry:file=>run('batch',file)
+          }).finally(()=>{signal.removeEventListener('abort',close);if(!signal.aborted)close()})
+          signal.throwIfAborted()
+          deliver(blob,'zip',null,c.title+' · '+ok+' PNG')
+          status('Hotovo · '+ok+' / '+files.length+' · '+c.title+' · '+engine.backend,1)
         }
-        reset()
-        pause.hidden=false
-        pause.onclick=()=>{
-          if(gate)return reset()
-          gate=new Promise(resolve=>{resume=resolve})
-          pause.textContent='Pokračovat'
-          status('Pozastavuji po dokončení aktuální dlaždice…')
-        }
-        const close=()=>{reset();pause.hidden=true;pause.onclick=null}
-        signal.addEventListener('abort',close,{once:true})
-        const {blob,ok}=await batch(files,ev,c,engine,signal,status,el('batchList'),roll,{
-          wait:()=>gate,retry:file=>run('batch',file)
-        }).finally(()=>{signal.removeEventListener('abort',close);if(!signal.aborted)close()})
-        signal.throwIfAborted()
-        deliver(blob,'zip',null,c.title+' · '+ok+' PNG')
-        status('Hotovo · '+ok+' / '+files.length+' · '+c.title+' · '+engine.backend,1)
+        if(restore||(!retryFile&&el('saveQueue').checked))
+          await savedBatch(restore,files,c,ev,roll,signal,execute)
+        else await execute(files,c,ev,roll)
         return
       }
+      engine=session({...c,transferFrames:true},signal,status)
       if(task==='video'){
         const {video}=await import('./video.js?v=200')
         signal.throwIfAborted()
@@ -519,6 +527,8 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('batchFolder').hidden=!('webkitdirectory' in folder)
   el('openQueue').onclick=()=>queue.showModal()
   el('closeQueue').onclick=()=>queue.close()
+  const savedBatch=queueStore(el)
+  el('resumeQueue').onclick=()=>run('batch',null,true)
   el('runBatch').onclick=()=>run('batch')
   folder.onchange=el('photos').onchange=event=>{
     const extensions=el('photos').accept.split(',')

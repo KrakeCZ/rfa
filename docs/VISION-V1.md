@@ -76,7 +76,7 @@ Chromium vyžaduje FFmpeg i ffprobe v PATH. [Testy](../tests/vision.py) použív
 
 ## 2. Fotografie a video · návrh k ověření
 
-[Plán V1.0](PLAN-V1.md) rozlišuje současné možnosti a další práci. Po zavření karty lze pokračovat pouze u podporovaného exportu BigTIFF na CPU.
+[Plán V1.0](PLAN-V1.md) rozlišuje současné možnosti a další práci. Po zavření karty lze pokračovat u podporovaného exportu BigTIFF na CPU a u [uložené fronty fotografií](STUDIO.md#pokračování-dávky-po-zavření-stránky).
 
 | Pořadí | Návrh | Podmínka přijetí |
 |---|---|---|
