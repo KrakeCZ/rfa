@@ -48,7 +48,7 @@ function fits(files,signal,status) {
       else end(data)
     }
     worker.postMessage({files,preview:el('quickFits').checked,trim:el('trimFits').checked,opt:{
-      cfa:el('cfaFits').checked,rgb:el('rgbFits').checked,photos:el('photoFits').checked,jpeg:el('jpegFits').checked,align:el('alignFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
+      cfa:el('cfaFits').checked,rgb:el('rgbFits').checked,photos:el('photoFits').checked,jpeg:el('jpegFits').checked,align:el('alignFits').checked,simd:el('simdFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
       hdr:el('hdrFits').checked,white:el('whiteFits').valueAsNumber,
       dark:el('darkFits').files[0],bias:el('biasFits').files[0],flat:el('flatFits').files[0]}})
   })
@@ -397,7 +397,14 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       if(task==='batch'){
         const files=retryFile?[retryFile]:queued.slice()
         if(!restore&&(!files.length||files.length>50))throw Error('Vyber 1 až 50 fotografií.')
-        const {batch}=await import('./batch.js?v=queue')
+        let directory
+        if(!restore&&el('batchDisk').checked){
+          if(el('saveQueue').checked)throw Error('Pro BigTIFF vypni ukládání dávky do prohlížeče.')
+          if(c.tuning.contrast)throw Error('Pro BigTIFF vypni automatický kontrast.')
+          const root=await window.showDirectoryPicker({mode:'readwrite'})
+          directory=await root.getDirectoryHandle('Vision-'+crypto.randomUUID(),{create:true})
+        }
+        const {batch}=await import('./batch.js?v=disk')
         const execute=async(files,c,ev,roll,checkpoint)=>{
           signal.throwIfAborted()
           engine=session({...c,transferFrames:true},signal,status)
@@ -420,9 +427,13 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
           const close=()=>{reset();pause.hidden=true;pause.onclick=null}
           signal.addEventListener('abort',close,{once:true})
           const {parts,ok}=await batch(files,ev,c,engine,signal,status,el('batchList'),roll,{
-            checkpoint,wait:()=>gate,retry:file=>run('batch',file)
+            checkpoint,directory,wait:()=>gate,retry:file=>run('batch',file)
           }).finally(()=>{signal.removeEventListener('abort',close);if(!signal.aborted)close()})
           signal.throwIfAborted()
+          if(directory){
+            status('Hotovo · '+ok+' / '+files.length+' · BigTIFF · '+directory.name,1)
+            return
+          }
           deliver(parts[0],'zip',null,c.title+' · '+ok+' PNG')
           if(parts.length>1){
             const prefix='Vision-'+Date.now()
@@ -567,6 +578,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('halt').onclick=()=>{cancel();report('Zpracování zastaveno.')}
   let queued=[]
   const folder=el('folderInput'),queue=el('fileQueue'),list=el('queuedFiles')
+  el('batchDisk').disabled=typeof window.showDirectoryPicker!=='function'
   el('batchFolder').hidden=!('webkitdirectory' in folder)
   el('openQueue').onclick=()=>queue.showModal()
   el('closeQueue').onclick=()=>queue.close()

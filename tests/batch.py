@@ -67,6 +67,20 @@ def batch_test(browser,url,graph):
         assert z.testzip() is None
         assert z.namelist()==['001-vzorek.png','003-vzorek.png','004-vzorek.png']
         assert [struct.unpack('>II',z.read(n)[16:24]) for n in z.namelist()]==[(128,96),(96,64),(96,64)]
+    result=p.evaluate("""async()=>{
+      const {batch}=await import('./assets/lab/batch.js')
+      const chunks=[]
+      const directory={getFileHandle:async()=>({createWritable:async()=>({
+        write:async chunk=>chunks.push(chunk),close:async()=>chunks.push('done')
+      })})}
+      const c={w:128,h:128,scale:1,tuning:{strength:100}}
+      const engine={process:async(pixels,w,h)=>({pixels,w,h})}
+      const png=await new Promise(r=>document.createElement('canvas').toBlob(r))
+      const {ok,parts}=await batch([new File([png],'test.png')],0,c,engine,
+        new AbortController().signal,()=>{},document.createElement('ol'),false,{directory,wait:()=>{}})
+      return [ok,parts.length,new Uint8Array(chunks[0].buffer||chunks[0])[2],chunks.at(-1)]
+    }""")
+    assert result==[1,0,43,'done'],result
     p.click('#sky summary')
     p.check('#photoFits')
     p.click('#linearRaw')
@@ -115,6 +129,15 @@ def batch_test(browser,url,graph):
         if photo==tif:
             assert dng_rgb==fits[2880:]
         print('RGB FITS',photo['name'],channels,flush=True)
+    p.check('#sigmaFits')
+    p.set_input_files('#fits',[bitmap('png') for _ in range(5)])
+    p.click('#stack')
+    expect(p.locator('#labStatus')).to_contain_text('počet expozic 5 / 5',timeout=30000)
+    with p.expect_download() as save:
+        p.click('#labDownload')
+    clipped=save.value.path().read_bytes()
+    assert b'SIGMA' in clipped[:2880] and abs(struct.unpack_from('>d',clipped,2880)[0]-.21586)<.0001
+    p.uncheck('#sigmaFits')
     p.check('#cfaFits')
     p.set_input_files('#fits',file('light.dng',dng(10,1000)))
     for role,level in [('bias',60),('flat',650),('dark',100)]:

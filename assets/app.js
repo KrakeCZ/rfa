@@ -4,7 +4,10 @@ import {nnReasons} from './live/nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from './lab/policy.js?v=auto1'
 import {mountHardware,cancelHardware} from './lab/hardware.js?v=buffers'
 import {catalog} from './live/catalog.js?v=size1'
-catalog(document.querySelector('#families'))
+catalog(document.querySelector('#families'),file=>{
+  if(mode!=='custom')throw Error('Nejdřív zvol Vlastní model.')
+  return openModel(file)
+})
 import './lab/offline.js?v=2'
 import {backendLabel,fallbackReason,matches,labels} from './lab/session.js?v=prep1'
 import {setupTuning,tuning,tone} from './live/controls.js?v=auto1'

@@ -1,3 +1,4 @@
+import {layout,render} from './large.js?v=140'
 import {canvas,ctx,tiled,checkSize} from './tiles.js?v=5'
 
 export function develop(file,ev,signal,roll=false,linear=false,extended=false){
@@ -132,8 +133,29 @@ export async function batch(files,ev,c,engine,signal,status,list,roll=false,cont
       img=/\.(jpe?g|png|webp|avif)$/i.test(file.name)?
         await createImageBitmap(file):await develop(file,ev,signal,roll)
       signal.throwIfAborted()
+      const process=async(...args)=>{await control.wait();signal.throwIfAborted();return engine.process(...args)}
+      const progress=(a,b)=>status(prefix+' · '+a+' / '+b+' · '+engine.backend,(i+a/b)/files.length)
+      if(control.directory){
+        const l=layout(img.width,img.height,{...c,scale:1},true)
+        const name=String(i+1).padStart(3,'0')+'-'+file.name.replace(/[^\p{L}\p{N} _-]/gu,'_').slice(0,60)+'.tif'
+        const handle=await control.directory.getFileHandle(name,{create:true})
+        let stream
+        try{
+          stream=await handle.createWritable()
+          await render(img,{...c,scale:1},process,progress,signal,l,stream)
+          signal.throwIfAborted()
+          await stream.close()
+        }catch(e){
+          try{await stream?.abort()}catch{}
+          try{await control.directory.removeEntry(name)}catch{}
+          throw e
+        }
+        ok++
+        row.textContent=name+' · '+l.width+' × '+l.height+' · BigTIFF'
+        continue
+      }
       checkSize(img.width,img.height)
-      out=await tiled(img,c,async(...args)=>{await control.wait();signal.throwIfAborted();return engine.process(...args)},(a,b)=>status(prefix+' · '+a+' / '+b+' · '+engine.backend,(i+a/b)/files.length))
+      out=await tiled(img,c,process,progress)
       signal.throwIfAborted()
       const png=await new Promise(resolve=>out.toBlob(resolve,'image/png'))
       if(!png)throw Error('Nelze vytvořit PNG.')
