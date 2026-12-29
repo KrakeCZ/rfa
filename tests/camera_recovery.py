@@ -143,3 +143,49 @@ def recovery(browser, url, video):
     assert not errors, errors
     p.close()
     print('Slow frames, worker recovery, bounded fallback, retry and stop passed', flush=True)
+
+
+def map_preview(browser, url, video):
+    p = browser.new_page()
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    try:
+        p.goto(url+'kamera/?mode=zero')
+        p.evaluate(video)
+        p.route('**/camera-worker.js*', lambda r: r.fulfill(content_type='application/javascript', body="""
+          let busy=false
+          onmessage=({data})=>{
+            if(data.type==='init'){
+              postMessage({type:'verified',file:new Blob(['fixture'])})
+              postMessage({type:'ready',backend:'CPU'})
+              return
+            }
+            if(busy)throw Error('Concurrent inference')
+            busy=true
+            const {rgba,w,h,number}=data
+            for(let i=0;i<rgba.length;i+=4)rgba[i]+=30
+            setTimeout(()=>{
+              busy=false
+              postMessage({type:'frame',pixels:rgba,w,h,number,ms:170},[rgba.buffer])
+            },170)
+          }"""))
+        p.select_option('#accelerator','wasm')
+        p.select_option('#quality','128')
+        p.locator('#nightTools').evaluate('(d)=>d.open=true')
+        p.check('#liveMap')
+        p.select_option('#nightRate','5')
+        p.click('#start')
+        expect(p.locator('#mapStats')).to_contain_text('stáří mapy',timeout=15000)
+        p.wait_for_function("""()=>Number(document.querySelector('#rate').textContent.replace(',','.'))>0""")
+        with p.expect_download() as save:
+            p.locator('#report').evaluate('b=>b.click()')
+        data=json.loads(save.value.path().read_text(encoding='utf-8'))
+        stats=data['correction']
+        assert stats['corrected']>0 and stats['canvasFps']>data['previewFps'],data
+        p.uncheck('#liveMap')
+        expect(p.locator('#mapStats')).to_be_hidden()
+        p.click('#stopCam')
+        assert not errors,errors
+        print('Live camera map and slower inference',stats,data['previewFps'],flush=True)
+    finally:
+        p.close()

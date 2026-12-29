@@ -1,4 +1,5 @@
-import {pace,stability,previewBudget,tensorBudget,zeroBudget} from './sustained.js?v=zero-budget'
+import {liveMap} from './correction.js'
+import {pace,stability,previewBudget,tensorBudget,zeroBudget} from './sustained.js?v=map'
 import {pipeline,describe} from './pipeline.js?v=rgb'
 import {restoreInput,changeInput,showInput,sides} from './input-size.js?v=retinex-sides'
 import {computeWorker} from './nn-window.js?v=rgb'
@@ -68,7 +69,7 @@ function measure(s) {
     settings:s.tuning,night:s.night,tracking:s.tracking,requestedBackend:s.requested,fallbackReason:s.reason,
     camera:dimensions?{...dimensions,facing:dimensions.facingMode}:null,
     preview:s.preview,frames:s.count,
-    ...(s.test?{}:{adaptivePreview:s.previewBudget,adaptiveIntervalMs:s.adaptiveIntervalMs,framePath:s.path,videoFallback:s.videoError,pipeline:s.pipeline.report(),requestedCameraFps:s.requestedCameraFps,browserFrameMs:round(s.frameMs),inputLevels:s.levels,
+    ...(s.test?{}:{correction:s.flow?.report(),adaptivePreview:s.previewBudget,adaptiveIntervalMs:s.adaptiveIntervalMs,framePath:s.path,videoFallback:s.videoError,pipeline:s.pipeline.report(),requestedCameraFps:s.requestedCameraFps,browserFrameMs:round(s.frameMs),inputLevels:s.levels,
       sourceCallbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,
       discardedResults:s.discarded,
       previewState:session?.phase||'frozen',sourceGaps:s.gaps,slowFrames:s.slowFrames}),
@@ -260,7 +261,7 @@ const auto=controller(liveConfig,()=>!!session,c=>{
   stop('Volba výpočtu je připravená. Spusť kameru.')
 })
 function rate(){
-  const cap=comparison()?0:night.rate
+  const cap=comparison()&&!flowToggle.checked?0:night.rate
   return $('#accelerator').value==='eco'?Math.min(cap||10,10):cap
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
@@ -269,7 +270,15 @@ function profile(){
   const preset=mode==='zero'&&choices.zero===64&&$('#previewSize').value==='360'
   profiles.select(mode,mode==='custom'?customSpec?.hash:preset?'lowlight':null,mode==='custom'?customSpec:null)
 }
+const flowToggle=$('#liveMap'),flowStats=$('#mapStats')
+function resetFlow(s){
+  if(s){s.flow=null;s.mapUpdate=s.mapPaintAt=null;if(s.lastResult)s.lastResult.flow=null}
+  flowStats.hidden=true
+  flowStats.textContent=''
+}
+flowToggle.onchange=()=>resetFlow(session)
 function settings() {
+  $('#mapOptions').hidden=mode!=='zero'
   profile()
   auto.refresh()
   refresh()
@@ -411,6 +420,7 @@ function release() {
   deviceList.replaceChildren()
   sample++
   if(old) {
+    resetFlow(old)
     clearInterval(old.pulse)
     if(old.track)old.track.onended=old.track.onmute=old.track.onunmute=null
     old.camera?.dispose()
@@ -515,6 +525,7 @@ function waitFrame(s) {
     if(s.phase==='missing')monitor(s)
     if(!s.backend)return
     s.callbacks++
+    previewFrame(s)
     if(s.count!==s.sent){
       if(s.fresh)s.skippedBusy++
       s.fresh=true
@@ -548,6 +559,7 @@ function monitor(s,force=false) {
   const changed=phase!==s.phase
   if(changed&&missing){
     night.reset()
+    resetFlow(s)
     s.gaps++
     s.scopeAt=null
     s.pipeline.reset()
@@ -564,7 +576,7 @@ function monitor(s,force=false) {
     s.updatedAt=now
     const age=now-s.displayedAt
     const ageText=age<1000?Math.round(age)+' ms':(age/1000).toFixed(1)+' s'
-    $('#age').textContent='Stáří úpravy · '+ageText
+    $('#age').textContent=(s.flow?'Stáří náhledu · ':'Stáří úpravy · ')+ageText
     const {darkPct,brightPct}=s.displayedLevels
     $('#light').textContent=darkPct>=90?'Tmavé '+darkPct+' % · pozor na šum':
       brightPct>=90?'Světlé '+brightPct+' % · pozor na přepal':
@@ -606,6 +618,7 @@ function monitor(s,force=false) {
 $('#direct').onclick=()=>{
   const s=session
   if(!s?.track||s.switching||s.phase==='missing')return
+  resetFlow(s)
   s.direct=!s.direct
   $('#direct').setAttribute('aria-pressed',String(s.direct))
   $('#direct').textContent=s.direct?'Porovnat':'Přímý obraz'
@@ -650,13 +663,53 @@ function submit(s) {
     }
     videoStatus('Běžná cesta · '+(reason||s.videoError))
   }else videoStatus('')
-  const b=context(buffer)
+  drawCamera(context(buffer),s,width,height)
+  sendFrame(s)
+}
+function drawCamera(b,s,width,height){
+  const vw=video.videoWidth,vh=video.videoHeight
   b.setTransform(s.front?-1:1,0,0,1,s.front?width:0,0)
   const crop=s.camera?.crop||1
   const cw=vw/crop,ch=vh/crop
   b.drawImage(video,(vw-cw)/2,(vh-ch)/2,cw,ch,0,0,width,height)
   b.resetTransform()
-  sendFrame(s)
+}
+function flowAllowed(s){
+  return mode==='zero'&&flowToggle.checked&&!s.test&&!s.direct&&!night.active&&
+    (comparison()||!night.options())&&!s.mapError
+}
+function flowKey(s){
+  return JSON.stringify([buffer.width,buffer.height,video.videoWidth,video.videoHeight,
+    s.front,s.camera?.crop,s.camera?.snapshot()?.zoom,comparison(),imageSettings()])
+}
+function flowFailure(s){
+  resetFlow(s)
+  s.mapError=true
+  flowStats.hidden=false
+  flowStats.textContent='Mapa není dostupná · běžné zpracování'
+}
+function previewFrame(s){
+  if(!s.flow)return
+  if(!flowAllowed(s)){resetFlow(s);return}
+  try{
+    const w=buffer.width,h=buffer.height
+    if(src.width!==w||src.height!==h)layout(w,h)
+    if(!s.flow.render(w,h,flowKey(s),ctx=>drawCamera(ctx,s,w,h),context(src),context(dst),s.sourceAt)){
+      resetFlow(s)
+      return
+    }
+    s.mapPaintAt=s.sourceAt
+    // Keep the first frame in direct mode until the initial inference
+    // publishes its input levels, model metadata and freeze/export state.
+    if(!s.lastResult||s.resultAt==null)return
+    s.resultAt=s.displayedAt=s.sourceAt
+    if(!s.mapUpdate||s.sourceAt-s.mapUpdate>=250){
+      const r=s.flow.report()
+      flowStats.hidden=false
+      flowStats.textContent='Náhled '+(r.canvasFps??'—')+' sn./s · '+(r.mapAgeMs==null?'originál':'stáří mapy '+r.mapAgeMs+' ms')
+      s.mapUpdate=s.sourceAt
+    }
+  }catch{flowFailure(s)}
 }
 function videoStatus(text){
   const node=$('#videoGpuStatus')
@@ -700,6 +753,7 @@ function sendFrame(s,videoFrame) {
   if(key!==s.key) {
     s.key=key
     trace.changed(s)
+    resetFlow(s)
     s.pace=pace()
     s.scopeAt=null
     s.pipeline.reset()
@@ -717,6 +771,12 @@ function sendFrame(s,videoFrame) {
     }catch{fallbackVideo(s)}
     return
   }
+  if(flowAllowed(s)&&!options){
+    try{
+      s.flow??=liveMap()
+      s.flow.begin(rgba,flowKey(s),s.frameAt,s.tuning.strength)
+    }catch{flowFailure(s)}
+  }else if(s.flow)resetFlow(s)
   s.worker.postMessage({type:'frame',rgba,w,h,night:options,benchmark:s.benchmark,number:++s.sent,edge:s.edge,tuning:s.tuning},[rgba.buffer])
 }
 function fallbackVideo(s){
@@ -745,6 +805,10 @@ function draw(s,data) {
     const margin=Math.max(crop.borderX,crop.borderY)
     ctx.drawImage(input,(margin+crop.x)*iw,(margin+crop.y)*ih,iw*(1-2*margin),ih*(1-2*margin),0,0,w,h)
   }
+  if(s.flow&&!flowAllowed(s))resetFlow(s)
+  if(s.flow){s.flow.finish(data.pixels);$('#left').textContent='Originál'}
+  // Never paint a late model result over a more recent camera frame.
+  const newer=s.flow&&s.mapPaintAt>s.frameAt
   if(data.bitmap){
     context(src).drawImage(data.bitmap,0,0,w,h,0,0,w,h)
     context(dst).drawImage(data.bitmap,w,0,w,h,0,0,w,h)
@@ -759,7 +823,7 @@ function draw(s,data) {
     }
     $('#left').textContent='Originál'
     videoStatus('Aktivní · VideoFrame → '+s.backend+' → plátno')
-  }else{
+  }else if(!newer){
     render(context(src),buffer)
     $('#left').textContent=crop?'Výřez':'Originál'
     const image=new ImageData(data.pixels,data.w,data.h)
@@ -789,7 +853,7 @@ function draw(s,data) {
     if(mode==='custom')$('#modelInfo').textContent='Model právě zpracovává obraz z kamery.'
   }
   if(!s.test){
-    s.displayedAt=s.resultAt=s.frameAt
+    s.displayedAt=s.resultAt=newer?s.mapPaintAt:s.frameAt
     s.displayedLevels=s.levels
     if(now-s.frameAt>=RESULT_LIMIT)s.slowFrames++
   }
@@ -800,7 +864,7 @@ function draw(s,data) {
   else s.durations.push(data.ms)
   if(s.durations.length>30)s.durations.shift()
   const fps=(s.times.length-1)*1000/(now-s.times[0])
-  s.lastResult={videoError:s.videoError,previewBudget:s.previewBudget,adaptiveIntervalMs:$('#adaptiveRate').checked?s.pace?.interval:undefined,path:s.path,pipeline:s.pipeline,requestedCameraFps:s.requestedCameraFps,mirTimings:data.mirTimings,night:{...s.night,rate:s.nightRate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
+  s.lastResult={flow:s.flow,videoError:s.videoError,previewBudget:s.previewBudget,adaptiveIntervalMs:$('#adaptiveRate').checked?s.pace?.interval:undefined,path:s.path,pipeline:s.pipeline,requestedCameraFps:s.requestedCameraFps,mirTimings:data.mirTimings,night:{...s.night,rate:s.nightRate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
     callbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,discarded:s.discarded,
     policy:s.policy,nnPage:s.nnPage,retries:s.retries,retryReason:s.retryReason,support:s.support,
     frameMs:now-s.frameAt,levels:s.levels,gaps:s.gaps,slowFrames:s.slowFrames,
@@ -955,6 +1019,7 @@ function selectBackend(s) {
 // Replace only the compute worker. Keep the stream, camera constraints and
 // single capture loop alive. Never publish frames from a retired worker.
 function boot(s,accelerator,reason) {
+  resetFlow(s)
   trace.stop(s.videoError||reason||'Změna výpočtu')
   if(mode==='custom'){
     s.tensorW=s.edge

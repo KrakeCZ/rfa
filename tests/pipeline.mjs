@@ -41,3 +41,21 @@ assert.match(describe(meter.report()),/WebNN · mediány/)
 meter.reset()
 meter.record({frameAt:1,prepareAt:2,postAt:2,frameCallbacks:1},5,6,3)
 assert.equal(meter.report().webnn,undefined)
+
+import {correct,sceneCut} from '../assets/live/correction.js'
+const base=new Uint8ClampedArray(400).fill(30)
+const map={at:100,base,result:new Uint8ClampedArray(400).fill(90),strength:50}
+const fresh=base.slice()
+fresh[0]=210
+fresh[4]=35
+assert.equal(correct(fresh,map,200),true)
+assert.deepEqual([...fresh.slice(0,8)],[210,30,30,30,65,60,60,30])
+const cut=base.map(()=>200)
+assert.ok(sceneCut(base,cut))
+assert.equal(correct(cut,map,200),false)
+assert.equal(cut[0],200)
+assert.equal(correct(base.slice(),map,550),false)
+const fade=base.slice()
+correct(fade,map,475)
+assert.equal(fade[0],45)
+console.log('Live residual: motion, scene cut, strength and expiration passed')

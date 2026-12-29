@@ -632,7 +632,8 @@ def main():
             from storage import storage
             storage(browser, url, sqrt_graph(), name == 'chromium')
             if name == 'chromium':
-                from camera_recovery import recovery
+                from camera_recovery import recovery, map_preview
+                map_preview(browser, url, VIDEO)
                 recovery(browser, url, VIDEO)
                 from night import night
                 night(browser,url,VIDEO)
