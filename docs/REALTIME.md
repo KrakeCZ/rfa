@@ -19,6 +19,8 @@ JSON uvádí requestedCameraFps, případně camera.frameRate hlášené ovlada�
 | canvasMs | Zpracování odpovědi a odeslání kresby na obě plátna |
 | totalMs | Od oznámení vstupu do zadání kresby. Nezahrnuje expozici, dekódování před oznámením, fyzické zobrazení ani navazující skládání |
 
+Pro živé Zero-DCE a Fast Retinex na WebNN ukazuje kamera také mediány dílčích časů. V JSON je najdeš v `pipeline.webnn`. Přípravu RGB a případné zmenšení měří `packMs`, volání zápisu vstupů `writeMs`, odeslání grafu až po dokončení čtení `dispatchReadMs` a převod do RGBA `unpackMs`. Asynchronní práce ze zápisu se může projevit až při čtení. Jde o čas aplikace včetně čekání, samotný čas čipu z něj určit nelze. Příprava grafu a úpravy barev mimo WebNN zůstávají v celkovém čase vlákna.
+
 Okno obsahuje nejvýše 60 dokončených úprav. Po výpadku, změně parametrů zpracování nebo výměně výpočetního vlákna se plní znovu. Jediný vzorek nestačí na FPS. P99 je při nejvýše 60 vzorcích stejný jako maximum. Nejde o dlouhodobý percentil. Medián a P95 vycházejí z jednotlivých časů, součet mediánů se může lišit od mediánu celku. Při zastavení zdroje ber v úvahu také previewState a sourceGaps. Starší browserFrameMs končí při přijetí odpovědi. Měření na kresbě dál používá vlastní protokol.
 
 ## Další kroky a podmínky přijetí

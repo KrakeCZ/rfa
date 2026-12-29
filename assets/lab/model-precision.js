@@ -3,14 +3,26 @@
 const hashes=['5df29ea762d9a287c80d83365d55f32b6435738f04de1fef2e17510990ae63d1',
               'b440524026213a6e8c522232099ebb04ebb5b29c59ae90911df708e3208dbe0f']
 const median=values=>values.slice().sort((a,b)=>a-b)[2]
-function run(file,hash,rgba,signal){
+function run(file,hash,rgba,signal,progress){
   signal.throwIfAborted()
   return new Promise((resolve,reject)=>{
     const worker=new Worker(new URL('../rt/camera-worker.js?v=pair',import.meta.url))
     const stop=()=>finish(signal.reason)
-    const timer=setTimeout(()=>finish(Error('Vypršel čas testu modelu.')),120000)
+    // A cold run and five measured runs may exceed two minutes together.
+    // Renew only for a new stage. Always bound the entire model run.
+    let timer,stage=-1
+    const limit=setTimeout(()=>finish(Error('Test jednoho modelu překročil 6 minut.')),360000)
+    function advance(next){
+      if(next!==stage+1||next>5)return
+      stage=next
+      clearTimeout(timer)
+      timer=setTimeout(()=>finish(Error('Test modelu 120 s nepokročil.')),120000)
+      if(next>0)progress(next)
+    }
+    timer=setTimeout(()=>finish(Error('Příprava modelu překročila 120 s.')),120000)
     function finish(error,result){
       worker.terminate()
+      clearTimeout(limit)
       clearTimeout(timer)
       signal.removeEventListener('abort',stop)
       if(error)reject(error)
@@ -20,7 +32,9 @@ function run(file,hash,rgba,signal){
     worker.onerror=()=>finish(Error('Nelze spustit měření.'))
     worker.onmessage=({data})=>{
       if(data.type==='error'||data.type==='lost')return finish(Error(data.error||'Ztráta GPU.'))
-      if(data.type==='ready'){
+      if(data.type==='progress'&&stage>=0)return advance(data.sample)
+      if(data.type==='ready'&&stage===-1){
+        advance(0)
         if(!data.confirmed||data.backend!=='LiteRT · WebGPU')return finish(Error('Nepotvrzená GPU akcelerace · '+data.backend))
         worker.postMessage({type:'frame',benchmark:true,rgba,w:512,h:512,
           tuning:{color:'rgb',ranges:{order:'rgb',inRange:'unit',outRange:'unit'}}})
@@ -55,8 +69,9 @@ export async function comparePair(files,signal,status){
   }
   const outputs=[]
   for(let i=0;i<2;i++){
-    status('Měřím Zero-DCE · '+(i?'FP16':'FP32')+' · první běh a pět opakování')
-    outputs.push(await run(pair[i],hashes[i],rgba,signal))
+    const label='Měřím Zero-DCE · '+(i?'FP16':'FP32')+' · '
+    status(label+'první běh a pět opakování')
+    outputs.push(await run(pair[i],hashes[i],rgba,signal,n=>status(label+'opakování '+n+' / 5')))
   }
   const [a,b]=outputs
   let sum=0,max=0,clipped=0

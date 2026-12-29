@@ -31,7 +31,7 @@ export function computeWorker(url,accelerator,kind){
       return port.postMessage({error:nnReasons[key]})
     }
     try{
-      const {nnEngine}=await import('./webnn.js?v=auto1')
+      const {nnEngine}=await import('./webnn.js?v=rgb')
       if(closed)return
       run=await nnEngine(e.data.weights,()=>port.postMessage({lost:true}),e.data.target,e.data.power)
       if(closed)return run.close()
