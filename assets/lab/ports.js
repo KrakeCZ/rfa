@@ -2,7 +2,7 @@ const el=id=>document.getElementById(id)
 export function ports(signal){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=frames',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=rgb-output',{type:'module'})
     const stop=()=>finish(signal.reason)
     const timer=setTimeout(()=>finish(Error('Výpočet překročil dvě minuty.')),120000)
     function finish(error,outputs){
@@ -22,11 +22,21 @@ export function showPorts(outputs=[]){
   const list=el('portResults')
   for(const a of list.querySelectorAll('a'))URL.revokeObjectURL(a.href)
   list.replaceChildren()
-  outputs.forEach(({name,blob,shape,backend},i)=>{
+  outputs.forEach(({name,blob,shape,backend,png,clipped,previewFailed},i)=>{
     const a=document.createElement('a')
     a.href=URL.createObjectURL(blob)
     a.download=backend?name+'.f32':(i+1)+'-'+name.replace(/[^a-zA-Z0-9_-]/g,'_')+'.f32'
     a.textContent=(backend?backend+' · ':'')+'Uložit '+name+' · '+(shape.join(' × ')||'skalár')
     list.append(a)
+    if(png){
+      const save=document.createElement('a'),img=document.createElement('img')
+      save.href=URL.createObjectURL(png)
+      save.download=a.download.replace(/\.f32$/,'.png')
+      save.textContent='Uložit PNG · '+shape[2]+' × '+shape[1]+' px'
+      img.src=save.href
+      img.alt='Výstup modelu '+name
+      list.append(save,img)
+      if(clipped)list.append('PNG ořízlo '+clipped+' hodnot mimo rozsah 0–1. Soubor .f32 je zachovává.')
+    }else if(previewFailed)list.append('PNG nelze vytvořit. Výstup .f32 je k dispozici.')
   })
 }

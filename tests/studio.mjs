@@ -282,3 +282,21 @@ assert.throws(()=>sequenceShape('brve',3,97,96))
 assert.throws(()=>sequenceShape('fastllve',4,64,64))
 assert.throws(()=>sequenceShape('two-shots',2,4000,3000))
 assert.throws(()=>sequenceShape('glow-fm',2,96,64))
+
+import {resolveProfile} from '../assets/rt/ports.js'
+const flexible={...profile,family:'fastllve',
+  inputs:[{name:'x',file:'fastllve.f32',shape:[1,'*','*','*',3]}],
+  outputs:[{name:'y',shape:[1,'*','*',3]}]}
+for(const [count,w,h] of [[3,96,64],[5,128,96]]){
+  const {input:shape,output}=sequenceShape('fastllve',count,w,h)
+  const resolved=resolveProfile(flexible,{shape,output},'fastllve')
+  assert.deepEqual(resolved.inputs[0].shape,shape)
+  assert.deepEqual(resolved.outputs[0].shape,output)
+  for(const bad of [[1,7,'*','*',3],[1,'*','*','*','*'],['*',count,h,w,3],[1,h,w,3]]){
+    assert.throws(()=>resolveProfile({...flexible,inputs:[{...flexible.inputs[0],shape:bad}]},{shape,output},'fastllve'))
+  }
+  assert.throws(()=>resolveProfile(flexible,{shape,output},'brve'))
+}
+assert.throws(()=>resolveProfile(flexible))
+assert.throws(()=>resolveProfile(flexible,{shape:[1,15,4096,4096,3],output:[1,4096,4096,3]},'fastllve'))
+console.log('Dynamic image profiles, fixed axes, family and memory limits passed')

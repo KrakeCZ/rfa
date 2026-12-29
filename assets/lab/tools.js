@@ -1,6 +1,6 @@
 import {supported,removeUnused} from './video-store.js'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=frames'
+import {ports,showPorts} from './ports.js?v=rgb-output'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=pair'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'

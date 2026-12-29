@@ -33,6 +33,40 @@ function verifyPorts(expected,actual){
       t.shape.some((d,i)=>typeof d==='number'&&d>0&&d!==shape[i]))throw Error('Nesouhlasí port '+name)
   }
 }
+// Only image adapters know the exact dimensions before opening the graph.
+// Keep ordinary tensor profiles fixed and validate the resolved memory budget.
+export function resolveProfile(model,packed,family){
+  if(!packed)return validate(model)
+  const output=packed.output||[1,2*packed.shape[1],2*packed.shape[2],3]
+  if(model?.inputs?.length!==1||model?.outputs?.length!==1||
+      model.inputs[0]?.file!==(family||'sid')+'.f32'||
+      (family?model.family!==family:model.family!=null&&model.family!=='sid'))
+    throw Error('Ověř rodinu, jeden vstup .f32 a jeden RGB výstup NHWC.')
+  function resolve(port,shape){
+    if(!Array.isArray(port?.shape)||port.shape.length!==shape.length||
+        port.shape.some((d,i)=>d!==shape[i]&&!(d==='*'&&i>0&&i<shape.length-1)))
+      throw Error('Rozměry profilu neodpovídají snímkům. Očekávám '+shape.join(' × ')+'.')
+    return {...port,shape:[...shape]}
+  }
+  return validate({...model,inputs:[resolve(model.inputs[0],packed.shape)],outputs:[resolve(model.outputs[0],output)]})
+}
+
+async function rgbPreview(data,[,h,w]){
+  const canvas=new OffscreenCanvas(w,h)
+  const ctx=canvas.getContext('2d')
+  const rgba=ctx.createImageData(w,h)
+  let clipped=0
+  for(let i=0,j=0;i<data.length;j+=4){
+    for(let c=0;c<3;c++){
+      const v=data[i++]
+      if(v<0||v>1)clipped++
+      rgba.data[j+c]=Math.round(255*Math.max(0,Math.min(1,v)))
+    }
+    rgba.data[j+3]=255
+  }
+  ctx.putImageData(rgba,0,0)
+  return {png:await canvas.convertToBlob({type:'image/png'}),clipped}
+}
 async function run({file,manifest,inputs,sid,ratio,simd,family}){
   let packed
   if(family){
@@ -50,18 +84,14 @@ async function run({file,manifest,inputs,sid,ratio,simd,family}){
     if(!file&&!manifest)return [{name:'sid',shape:packed.shape,blob:new Blob([packed.data]),backend:packed.backend}]
   }
   if(!file?.size||file.size>128*1048576||!manifest?.size||manifest.size>16384)throw Error('Vyber ONNX do 128 MiB a profil JSON do 16 KiB.')
-  const profile=validate(JSON.parse(await manifest.text()))
+  const profile=resolveProfile(JSON.parse(await manifest.text()),packed,family)
   const bytes=await file.arrayBuffer()
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
   if(hash!==profile.sha256)throw Error('SHA-256 nesouhlasí s profilem.')
   if(!family&&inputs.length!==profile.inputs.length)throw Error('Chybí vstup nebo byl vybrán soubor navíc.')
   const values=[]
   if(packed){
-    const [input]=profile.inputs,[output]=profile.outputs
-    if(profile.inputs.length!==1||profile.outputs.length!==1||input.file!==(family||'sid')+'.f32'||
-       (family&&profile.family!==family)||
-       output.shape.join()!==(packed.output||[1,2*packed.shape[1],2*packed.shape[2],3]).join())
-      throw Error('Ověř název rodiny, jeden vstup .f32 a odpovídající RGB výstup NHWC.')
+    const [input]=profile.inputs
     verifyTensor(input,packed.data,packed.shape)
     values.push(packed.data)
   }else for(const port of profile.inputs){
@@ -78,11 +108,17 @@ async function run({file,manifest,inputs,sid,ratio,simd,family}){
     verifyPorts(profile.outputs,session.outputMetadata)
     const feeds=Object.fromEntries(profile.inputs.map(({name,shape},i)=>[name,new ort.Tensor('float32',values[i],shape)]))
     const result=await session.run(feeds)
-    return profile.outputs.map(port=>{
+    const outputs=profile.outputs.map(port=>{
       const t=result[port.name]
       verifyTensor(port,t.data,t.dims)
       return {name:family?family+'-'+port.name:port.name,shape:t.dims,blob:new Blob([t.data])}
     })
+    if(packed){
+      const t=result[profile.outputs[0].name]
+      try{Object.assign(outputs[0],await rgbPreview(t.data,t.dims))}
+      catch{outputs[0].previewFailed=true}
+    }
+    return outputs
   }finally{await session.release()}
 }
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope)self.onmessage=async({data})=>{

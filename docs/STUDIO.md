@@ -117,3 +117,21 @@ V Adaptérech ONNX vyber rodinu a očíslované soubory 01, 02, … ve stejném 
 | glow-fm | [1,H,W,3] | Sampler a případný šum uvnitř grafu. Generativní výstup nesmí být interpretován jako vědecké měření |
 
 RGB soubory jsou neprůhledné PNG nebo JPEG v rozsahu 0 až 1. Vstup a výstup dohromady do 64 MiB. Rozhraní jsou konvence studia pro vlastní exporty. Původní trénovací checkpointy se přímo nespustí. Testy přípravy dat nedokládají shodu s původními sítěmi.
+
+#### Proměnlivá velikost a kontrola výsledku
+
+U SID a čtyř rodin výše lze zapsat délku série, výšku a šířku jako řetězec `"*"`. Adaptér za něj dosadí skutečné rozměry dat. Počet kanálů a dávka jsou pevné. Pevná čísla v profilu i v grafu musí souhlasit. Snímky se automaticky nenatahují. Obecné vstupy .f32 dál vyžadují číselné rozměry.
+
+Pro vlastní FastLLVE s proměnnou délkou série a rozlišením může profil vypadat takto. Doplň skutečný otisk a názvy portů svého exportu.
+
+```json
+{
+  "version": 1,
+  "family": "fastllve",
+  "sha256": "<64 hexadecimálních znaků>",
+  "inputs": [{"name": "x", "file": "fastllve.f32", "shape": [1, "*", "*", "*", 3]}],
+  "outputs": [{"name": "y", "shape": [1, "*", "*", 3]}]
+}
+```
+
+Po výpočtu zůstane dostupný původní výstup .f32. Pro náhled a stažení PNG se očekává RGB v rozsahu 0–1 v pořadí NHWC bez další gama korekce. PNG zaokrouhluje na 8 bitů a hlásí počet hodnot mimo rozsah. Při chybě tvorby PNG lze stále uložit tenzor. Test Chromium v `tests/batch.py` prochází výpočet v ONNX Runtime, stažení tenzoru a kontrolu pixelů PNG pomocí malých kontrolních grafů bez trénovaných vah.

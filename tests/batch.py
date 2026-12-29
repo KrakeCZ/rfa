@@ -188,11 +188,14 @@ def batch_test(browser,url,graph):
     p.click('#runPorts')
     expect(p.locator('#labStatus')).to_contain_text('ONNX CPU',timeout=30000)
     with p.expect_download() as save:
-        p.click('#portResults a')
+        p.click('#portResults a[download$=".f32"]')
     rgb=struct.unpack('<36864f',save.value.path().read_bytes())
     assert max(abs(v-values[0]) for v in rgb)<1e-6
     p.set_input_files('#portModel',[])
     p.set_input_files('#portManifest',[])
+    # Opset 17 controls, no trained weights. Select frame 1 for both RGB
+    # sequences. BRVE also selects RGB and resizes, GLOW-FM is identity.
+    probes = {'brve': 'CAk6jAIKJgoBeAoFaW5kZXgSBWZyYW1lIgZHYXRoZXIqCwoEYXhpcxgBoAECCigKBWZyYW1lCgNyZ2ISBXNtYWxsIgZHYXRoZXIqCwoEYXhpcxgDoAECCi8KBXNtYWxsCgAKBXNjYWxlEgF5IgZSZXNpemUqEgoEbW9kZSIHbmVhcmVzdKABAxIFcHJvYmUqDBAHOgEBQgVpbmRleCoOCAMQBzoDAAECQgNyZ2IqHQgEEAEiEAAAgD8AAABAAAAAQAAAgD9CBXNjYWxlWiIKAXgSHQobCAESFwoCCAEKAxIBVAoDEgFICgMSAVcKAggEYh8KAXkSGgoYCAESFAoCCAEKBBICT0gKBBICT1cKAggDQgQKABAR', 'fastllve': 'CAk6fgoiCgF4CgVpbmRleBIBeSIGR2F0aGVyKgsKBGF4aXMYAaABAhIFcHJvYmUqDBAHOgEBQgVpbmRleFoiCgF4Eh0KGwgBEhcKAggBCgMSAVQKAxIBSAoDEgFXCgIIA2IfCgF5EhoKGAgBEhQKAggBCgQSAk9ICgQSAk9XCgIIA0IECgAQEQ==', 'glow-fm': 'CAk6WQoQCgF4EgF5IghJZGVudGl0eRIFcHJvYmVaHQoBeBIYChYIARISCgIIAQoDEgFICgMSAVcKAggDYh8KAXkSGgoYCAESFAoCCAEKBBICT0gKBBICT1cKAggDQgQKABAR'}
     for family,count in [('brve',3),('two-shots',2),('fastllve',3),('glow-fm',1)]:
         p.select_option('#sequenceMode',family)
         files=[file(f'{i}.dng',dng(10,1000+i)) if family=='brve' else
@@ -209,7 +212,39 @@ def batch_test(browser,url,graph):
         else:
             assert len(seq)==count*300*150*3*4
             assert abs(struct.unpack_from('<f',seq)[0]-128/255)<1e-6
-    print('Research sequences and RGB packing passed',flush=True)
+        model=base64.b64decode(probes.get(family,probes['fastllve']))
+        raw=family=='brve'
+        shape=[1]+(['*'] if count>1 else [])+['*','*',4 if raw else 3]
+        spec=dict(version=1,family=family,sha256=hashlib.sha256(model).hexdigest(),
+                  inputs=[dict(name='x',file=family+'.f32',shape=shape)],
+                  outputs=[dict(name='y',shape=[1,'*','*',3])])
+        p.set_input_files('#portModel',file('test.onnx',model))
+        p.set_input_files('#portManifest',file('test.json',json.dumps(spec).encode()))
+        p.click('#runPorts')
+        expect(p.locator('#labStatus')).to_contain_text('ONNX CPU',timeout=30000)
+        with p.expect_download() as save:
+            p.click('#portResults a[download$=".f32"]')
+        out=save.value.path().read_bytes()
+        width,height=(128,96) if raw else (300,150)
+        assert len(out)==width*height*12
+        if raw:
+            assert max(abs(v-(1001-64)/4031) for v in struct.unpack('<36864f',out))<1e-6
+        else:
+            assert out==seq[:len(out)]
+        with p.expect_download() as save:
+            p.click('#portResults a[download$=".png"]')
+        assert save.value.path().read_bytes().startswith(b'\x89PNG\r\n\x1a\n')
+        pixel=p.locator('#portResults img').evaluate("""async img=>{
+          await img.decode()
+          const ctx=document.createElement('canvas').getContext('2d')
+          ctx.drawImage(img,0,0)
+          return [img.naturalWidth,img.naturalHeight,...ctx.getImageData(0,0,1,1).data]
+        }""")
+        assert pixel==[width,height]+([59,59,59,255] if raw else [128,144,255,255]),pixel
+        p.set_input_files('#portModel',[])
+        p.set_input_files('#portManifest',[])
+        expect(p.locator('#portResults img')).to_have_count(0)
+        print(family,'ONNX, float32 and PNG passed',flush=True)
     print('SID DNG to normalized NHWC and ONNX control passed',flush=True)
     p.click('#offline summary')
     with p.expect_download() as save:
