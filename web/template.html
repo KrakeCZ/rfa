@@ -176,11 +176,19 @@
       <p>Expertní režim pro důvěryhodné lokální exporty. Výpočet na CPU přijímá až osm pojmenovaných tenzorů float32 v každém směru. Profil určuje jejich tvary a SHA-256 modelu. Shoda s vlastním profilem nepotvrzuje původ souboru.</p>
       <label>Graf ONNX<input type="file" id="portModel" accept=".onnx"></label>
       <label>Profil JSON<input type="file" id="portManifest" accept=".json"></label>
+      <label>Příprava pro vlastní ONNX export<select id="sequenceMode">
+       <option value="">Obecné tenzory nebo SID</option>
+       <option value="fastllve">FastLLVE · 3 až 15 RGB snímků, lichý počet</option>
+       <option value="brve">BRVE · 3 až 15 RGGB DNG, lichý počet</option>
+       <option value="two-shots">2-Shots in the Dark · 2 zarovnané RGB expozice</option>
+       <option value="glow-fm">GLOW-FM · 1 RGB, generativní výstup</option>
+      </select></label>
+      <small>Experimentální vstupy pro vlastní grafy. Pojmenuj soubory 01, 02, … podle pořadí. Bez grafu a profilu získáš pouze tenzor. GLOW-FM může domýšlet detaily, nepoužívej pro vědecká data.</small>
       <label class="check"><input type="checkbox" id="sidMode"> Learning to See in the Dark · vstup RGGB DNG</label>
       <small>Experimentální příprava dat podle profilu Sony. Obě strany musí být dělitelné 32. Vyber jeden nekomprimovaný Bayer DNG. Bez modelu a profilu uložíš pouze vstup sid.f32. Pro výpočet potřebuješ vlastní kompatibilní ONNX a JSON.</small>
       <label>Poměr cílové a zdrojové expozice SID<input type="number" id="sidRatio" min="1" max="300" step="any" value="1"></label>
       <label class="check"><input type="checkbox" id="sidSIMD" checked> Připravit SID přes WASM SIMD · záloha JS</label>
-      <label>Vstupní tenzory nebo DNG pro SID<input id="portFiles" type="file" multiple accept=".f32,.dng"></label>
+      <label>Tenzory, DNG nebo obrázky PNG a JPEG<input id="portFiles" type="file" multiple accept=".f32,.dng,.jpg,.jpeg,.png"></label>
       <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/STUDIO.md">Formát profilu a příklad ↗</a>
       <button id="runPorts">Spustit adaptér</button><div id="portResults"></div>
      </details>

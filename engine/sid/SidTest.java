@@ -1,8 +1,11 @@
 import cz.krake.vision.Sid;
+import cz.krake.vision.Zero;
 import java.nio.*;
 class SidTest {
     static ByteBuffer alloc(int n){return ByteBuffer.allocateDirect(n).order(ByteOrder.nativeOrder());}
     public static void main(String[] args){
+        try{Zero.load(new byte[336156]);throw new AssertionError();}catch(IllegalArgumentException ok){}
+        try{Zero.enhance(alloc(64),4,4,16,16);throw new AssertionError();}catch(IllegalStateException ok){}
         ByteBuffer raw=alloc(12),out=alloc(16);
         raw.putShort(0,(short)10).putShort(2,(short)40).putShort(8,(short)110).putShort(10,(short)55);
         float[] black={10,20,30,40};

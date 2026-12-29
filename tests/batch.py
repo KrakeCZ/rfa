@@ -191,6 +191,25 @@ def batch_test(browser,url,graph):
         p.click('#portResults a')
     rgb=struct.unpack('<36864f',save.value.path().read_bytes())
     assert max(abs(v-values[0]) for v in rgb)<1e-6
+    p.set_input_files('#portModel',[])
+    p.set_input_files('#portManifest',[])
+    for family,count in [('brve',3),('two-shots',2),('fastllve',3),('glow-fm',1)]:
+        p.select_option('#sequenceMode',family)
+        files=[file(f'{i}.dng',dng(10,1000+i)) if family=='brve' else
+               dict(bitmap('png'),name=f'{i}.png') for i in reversed(range(count))]
+        p.set_input_files('#portFiles',files)
+        p.click('#runPorts')
+        expect(p.locator('#labStatus')).to_contain_text('vstup '+family.upper(),timeout=15000)
+        with p.expect_download() as save:
+            p.click('#portResults a')
+        seq=save.value.path().read_bytes()
+        if family=='brve':
+            assert len(seq)==3*128*96*4
+            assert abs(struct.unpack_from('<f',seq)[0]-(1000-64)/(4095-64))<1e-6
+        else:
+            assert len(seq)==count*300*150*3*4
+            assert abs(struct.unpack_from('<f',seq)[0]-128/255)<1e-6
+    print('Research sequences and RGB packing passed',flush=True)
     print('SID DNG to normalized NHWC and ONNX control passed',flush=True)
     p.click('#offline summary')
     with p.expect_download() as save:

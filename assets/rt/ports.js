@@ -33,8 +33,14 @@ function verifyPorts(expected,actual){
       t.shape.some((d,i)=>typeof d==='number'&&d>0&&d!==shape[i]))throw Error('Nesouhlasí port '+name)
   }
 }
-async function run({file,manifest,inputs,sid,ratio,simd}){
+async function run({file,manifest,inputs,sid,ratio,simd,family}){
   let packed
+  if(family){
+    if(sid)throw Error('Vyber pouze jednu rodinu.')
+    const {packSequence}=await import('./sequences.js')
+    packed=await packSequence(family,inputs,simd)
+    if(!file&&!manifest)return [{name:family,shape:packed.shape,blob:new Blob([packed.data]),backend:family}]
+  }
   if(sid){
     if(inputs.length!==1||!inputs[0].name.toLowerCase().endsWith('.dng')||inputs[0].size>72*1048576)
       throw Error('SID vyžaduje jeden Bayer DNG do 72 MiB.')
@@ -48,13 +54,14 @@ async function run({file,manifest,inputs,sid,ratio,simd}){
   const bytes=await file.arrayBuffer()
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
   if(hash!==profile.sha256)throw Error('SHA-256 nesouhlasí s profilem.')
-  if(inputs.length!==profile.inputs.length)throw Error('Chybí vstup nebo byl vybrán soubor navíc.')
+  if(!family&&inputs.length!==profile.inputs.length)throw Error('Chybí vstup nebo byl vybrán soubor navíc.')
   const values=[]
   if(packed){
     const [input]=profile.inputs,[output]=profile.outputs
-    if(profile.inputs.length!==1||profile.outputs.length!==1||input.file!=='sid.f32'||
-       output.shape.join()!==[1,2*packed.shape[1],2*packed.shape[2],3].join())
-      throw Error('SID očekává jeden vstup sid.f32 a jeden odpovídající RGB výstup NHWC.')
+    if(profile.inputs.length!==1||profile.outputs.length!==1||input.file!==(family||'sid')+'.f32'||
+       (family&&profile.family!==family)||
+       output.shape.join()!==(packed.output||[1,2*packed.shape[1],2*packed.shape[2],3]).join())
+      throw Error('Ověř název rodiny, jeden vstup .f32 a odpovídající RGB výstup NHWC.')
     verifyTensor(input,packed.data,packed.shape)
     values.push(packed.data)
   }else for(const port of profile.inputs){
@@ -74,7 +81,7 @@ async function run({file,manifest,inputs,sid,ratio,simd}){
     return profile.outputs.map(port=>{
       const t=result[port.name]
       verifyTensor(port,t.data,t.dims)
-      return {name:port.name,shape:t.dims,blob:new Blob([t.data])}
+      return {name:family?family+'-'+port.name:port.name,shape:t.dims,blob:new Blob([t.data])}
     })
   }finally{await session.release()}
 }

@@ -104,3 +104,16 @@ Volba stropu datového toku 8 až 32 Mb/s omezuje cílový tok obrazu při zacho
 V kameře ve Stabilitě živé kamery lze volitelně připojit stav baterie a nabíjení, pokud ho prohlížeč poskytuje. Údaj je v procentech celého zařízení. Rozdíl v procentních bodech se zapíše jen při průběhu bez zaznamenaného nabíjení a se všemi vzorky. Krátká měření mohou kvůli zaokrouhlení skončit nulou. Výsledek nemusí odrážet spotřebu samotného modelu.
 
 Vývojářský test dlouhého exportu lze spustit po sestavení webu s FFmpeg a Playwright příkazem `VISION_LONG_4K=1 python tests/browser.py chromium`. Tato volba místo krátké kontroly požaduje 900 sekund a 27 000 snímků výstupu 3840 × 2160 se zvukem při 30 sn./s a cíli 16 Mb/s. Zdroj je syntetický 128 × 72, model nahrazuje identická operace. Jde o kontrolu dlaždic, časování, kodeku a disku. Vyhraď dostatek místa i času.
+
+### Výzkumné vstupy a vlastní koncové grafy
+
+V Adaptérech ONNX vyber rodinu a očíslované soubory 01, 02, … ve stejném rozlišení. Pořadí je lexikografické. Bez grafu a JSON vznikne pouze vstupní soubor float32. Pro výpočet je nutný vlastní důvěryhodný ONNX se všemi kroky modelu. Použij běžný profil verze 1 s SHA-256, polem `family` podle tabulky, jedním vstupem s `file` ve tvaru `family.f32` (například `brve.f32`) a jediným výstupem [1,H,W,3]. Názvy portů a číselné rozměry musí odpovídat grafu.
+
+| family | Vstup | Požadavky na vlastní export |
+|---|---|---|
+| fastllve | [1,T,H,W,3] | 3 až 15 RGB snímků, liché T. Interpolace LUT a výběr prostředního snímku uvnitř grafu |
+| brve | [1,T,H/2,W/2,4] | Liché T od 3 do 15. RGGB DNG jako u SID, poměr 1, pořadí R,G1,B,G2, stejná identita a expozice. Graf převádí střed okna na RGB |
+| two-shots | [1,2,H,W,3] | Dvě předem zarovnané RGB expozice. Kalibraci a pořadí expozic musí respektovat export |
+| glow-fm | [1,H,W,3] | Sampler a případný šum uvnitř grafu. Generativní výstup nesmí být interpretován jako vědecké měření |
+
+RGB soubory jsou neprůhledné PNG nebo JPEG v rozsahu 0 až 1. Vstup a výstup dohromady do 64 MiB. Rozhraní jsou konvence studia pro vlastní exporty. Původní trénovací checkpointy se přímo nespustí. Testy přípravy dat nedokládají shodu s původními sítěmi.

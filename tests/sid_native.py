@@ -10,8 +10,8 @@ def verify():
     with TemporaryDirectory() as tmp:
         out=Path(tmp)
         run(['g++','-std=c++17','-O3','-fPIC','-shared','-I'+str(home/'include'),
-             '-I'+str(home/'include'/'linux'),src/'bridge.cpp',src/'sid.cpp','-o',out/'libvision_sid.so'],check=True)
-        run([home/'bin'/'javac','-d',tmp,src/'Sid.java',src/'SidTest.java'],check=True)
+             '-I'+str(home/'include'/'linux'),src/'bridge.cpp',src/'zero_bridge.cpp','-ffp-contract=off','-fno-strict-aliasing',src/'sid.cpp','-o',out/'libvision_sid.so'],check=True)
+        run([home/'bin'/'javac','-d',tmp,src/'Sid.java',src/'Zero.java',src/'SidTest.java'],check=True)
         run([home/'bin'/'java','-Djava.library.path='+tmp,'-cp',tmp,'SidTest'],check=True)
         ndk=os.getenv('ANDROID_NDK_HOME') or os.getenv('ANDROID_NDK_ROOT')
         if not ndk:
@@ -21,7 +21,7 @@ def verify():
             '-DANDROID_ABI=arm64-v8a','-DANDROID_PLATFORM=android-26','-DCMAKE_BUILD_TYPE=Release'],check=True)
         run(['cmake','--build',out/'build'],check=True)
         assert (out/'build/libvision_sid.so').read_bytes()[:4]==b'\x7fELF'
-        print('Android arm64-v8a SID build passed',flush=True)
+        print('Android arm64-v8a SID and Zero-DCE build passed',flush=True)
 
 if __name__=='__main__':
     verify()

@@ -272,3 +272,13 @@ for(const bits of [10,12,14,16])for(const le of [true,false])for(const nested of
   assert.throws(()=>readCFA(buf,'Dark'),/překrývají/)
 }
 console.log('16 tiled DNG profiles: borders, shuffled tiles, dark, overlap and truncation passed')
+
+import {sequenceShape} from '../assets/rt/sequences.js'
+assert.deepEqual(sequenceShape('brve',3,128,96).input,[1,3,48,64,4])
+assert.deepEqual(sequenceShape('two-shots',2,96,64).input,[1,2,64,96,3])
+assert.deepEqual(sequenceShape('fastllve',5,96,64).input,[1,5,64,96,3])
+assert.deepEqual(sequenceShape('glow-fm',1,96,64).output,[1,64,96,3])
+assert.throws(()=>sequenceShape('brve',3,97,96))
+assert.throws(()=>sequenceShape('fastllve',4,64,64))
+assert.throws(()=>sequenceShape('two-shots',2,4000,3000))
+assert.throws(()=>sequenceShape('glow-fm',2,96,64))

@@ -1,7 +1,9 @@
 // Fixed graph for the Zero-DCE parameters verified in assets/live/models.js.
 // No parsing of arbitrary model files. The worker checks length AND digest first.
 // Compile with a freestanding clang targeting wasm32 + SIMD. See scripts/wasm.sh.
+#ifdef __wasm__
 #include <wasm_simd128.h>
+#endif
 
 #define SIDE 512
 #define TILE 64

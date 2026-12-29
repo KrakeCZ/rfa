@@ -1,6 +1,6 @@
 import {supported,removeUnused} from './video-store.js'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=sid'
+import {ports,showPorts} from './ports.js?v=frames'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=pair'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -301,7 +301,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         const outputs=await ports(signal)
         signal.throwIfAborted()
         showPorts(outputs)
-        status(outputs[0]?.backend?'Hotovo · vstup SID · '+outputs[0].backend:'Hotovo · ONNX CPU · výstupy '+outputs.length,1)
+        status(outputs[0]?.backend?'Hotovo · vstup '+outputs[0].name.toUpperCase()+' · '+outputs[0].backend:'Hotovo · ONNX CPU · výstupy '+outputs.length,1)
         return
       }
       if(task==='linear'){
@@ -572,8 +572,14 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   }
   preference(el('quickFits'),'fits:preview')
   el('quickFits').onchange=()=>{if(!el('quickFits').checked)clearDraft()}
+  el('sequenceMode').addEventListener('change',()=>{
+    const active=!!el('sequenceMode').value
+    if(active)el('sidMode').checked=false
+    el('sidMode').disabled=active
+    el('sidRatio').disabled=active
+  })
   el('runPorts').onclick=()=>run('ports')
-  for(const id of ['portModel','portManifest','portFiles','sidMode','sidRatio','sidSIMD'])el(id).onchange=()=>showPorts()
+  for(const id of ['portModel','portManifest','portFiles','sequenceMode','sidMode','sidRatio','sidSIMD'])el(id).onchange=()=>showPorts()
   el('linearRaw').onclick=()=>run('linear')
   el('halt').onclick=()=>{cancel();report('Zpracování zastaveno.')}
   let queued=[]

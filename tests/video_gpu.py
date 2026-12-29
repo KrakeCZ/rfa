@@ -159,7 +159,7 @@ def models(browser,url):
 
 
 if __name__ == '__main__':
-    if os.getenv('GITHUB_EVENT_NAME')=='pull_request' and os.getenv('RUNNER_OS')=='Linux':
+    if os.getenv('RUNNER_OS')=='Linux':
         from sid_native import verify
         verify()
     with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=ROOT/'_site')) as server:
