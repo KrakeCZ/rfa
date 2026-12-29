@@ -75,3 +75,11 @@ Po skončení ulož úplný JSON ještě před zavřením stránky. Obsahuje po�
 ## Změna velikosti vstupu při běhu
 
 Volitelná změna tenzoru platí pro MIRNet a rodiny se seznamem podporovaných velikostí. Vybraný rozměr je horní mez. Po pěti zahřívacích snímcích vyžaduje snížení 12 pomalých výpočtů za sebou nad 130 % rozpočtu. Návrat vyžaduje 90 rychlých vzorků s rezervou i pro větší počet pixelů. Mezi změnami uplyne nejméně 20 sekund. Během jedné konfigurace proběhne nejvýše šest změn. Při chybě přípravy grafu se obnoví předchozí vstup. Změny jsou pozastavené při měření stability a skládání. Automatickou změnu lze vypnout a vrátit se k ruční velikosti.
+
+### Plynulý náhled Zero-DCE
+
+V Nočním studiu zapni **Plynulý náhled Zero-DCE** a zvol limit 5 nebo 10 úprav za sekundu. Vyzkoušej kameru na 30 snímcích/s. Levá a pravá strana náhledu používají stejný aktuální snímek. Samostatný údaj Náhled měří zápisy do plátna, počitadlo úprav dokončení modelu. Rychlost displeje ani fyzického snímače z toho nelze určit.
+
+Experiment používá rozdíl RGB mezi vstupem a dokončeným výstupem po úpravách. Jde o aproximaci, která může způsobit blikání nebo lokální rozdíly v barvě. Při pohybu zeslabí korekci podle změny pixelu. Po 300 ms ji postupně utlumí a po 450 ms či při detekci střihu ukáže originál. Výpočet běží po jednom snímku. Mapa je pouze pro náhled včetně zmrazení. Noční efekty a skládání používají standardní cestu. Vypnutím volby se vrátíš k přesným dvojicím.
+
+V JSON sleduj `correction.canvasFps`, `correction.mapAgeMs`, počty vykreslení s mapou a bez ní (`corrected` a `original`) a `pipeline.completedFps`. Počty mapového náhledu jsou od posledního resetu. Pro srovnání spotřeby zachovej stejný jas displeje, model, rozlišení, scénu i backend a porovnej běh se zapnutou a vypnutou mapou.

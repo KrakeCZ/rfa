@@ -92,7 +92,7 @@ export function stability(download){
     if(dt<=0)return
     const frames=now[0]-last[0]
     const stats=frames>0?session.pipeline.report()?.totalMs:null
-    const row={frames,battery:powerSample(),seconds:(now[4]-start)/1000,fps:(now[0]-last[0])*1000/dt,
+    const row={frames,correction:session.flow?.report(),battery:powerSample(),seconds:(now[4]-start)/1000,fps:(now[0]-last[0])*1000/dt,
       busy:now[1]-last[1],limited:now[2]-last[2],gaps:now[3]-last[3],
       p95:stats?.p95??null,p99:stats?.p99??null,max:stats?.max??null}
     last=now
