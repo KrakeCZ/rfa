@@ -211,3 +211,15 @@ for(const bits of [10,12,14,16])for(const le of [true,false])for(const nested of
   assert.throws(()=>readCFA(buf.slice(0,1061),'Dark'),/Dark/)
 }
 console.log('16 Bayer strip profiles and truncated strips verified')
+
+import {packSid} from '../assets/lab/sid.js'
+const sidPlane={w:32,h:32,order:[0,1,1,2],black:[10,20,30,40],white:100,
+  at:(x,y)=>[10,40,110,55][(y%2)*2+x%2]}
+const sid=packSid(sidPlane,2)
+assert.equal(sid.backend,'WASM SIMD')
+assert.deepEqual(sid.shape,[1,16,16,4])
+assert.deepEqual([...sid.data.slice(0,4)],[0,.5,.5,1])
+assert.deepEqual(sid.data,packSid(sidPlane,2,false).data)
+assert.throws(()=>packSid({...sidPlane,order:[2,1,1,0]},1))
+assert.throws(()=>packSid(sidPlane,301))
+console.log('SID packer SIMD and JS reference passed')

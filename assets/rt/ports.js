@@ -33,7 +33,16 @@ function verifyPorts(expected,actual){
       t.shape.some((d,i)=>typeof d==='number'&&d>0&&d!==shape[i]))throw Error('Nesouhlasí port '+name)
   }
 }
-async function run({file,manifest,inputs}){
+async function run({file,manifest,inputs,sid,ratio,simd}){
+  let packed
+  if(sid){
+    if(inputs.length!==1||!inputs[0].name.toLowerCase().endsWith('.dng')||inputs[0].size>72*1048576)
+      throw Error('SID vyžaduje jeden Bayer DNG do 72 MiB.')
+    const {readCFA}=await import('../lab/cfa.js?v=packed')
+    const {packSid}=await import('../lab/sid.js')
+    packed=packSid(readCFA(await inputs[0].arrayBuffer(),'SID'),ratio,simd)
+    if(!file&&!manifest)return [{name:'sid',shape:packed.shape,blob:new Blob([packed.data]),backend:packed.backend}]
+  }
   if(!file?.size||file.size>128*1048576||!manifest?.size||manifest.size>16384)throw Error('Vyber ONNX do 128 MiB a profil JSON do 16 KiB.')
   const profile=validate(JSON.parse(await manifest.text()))
   const bytes=await file.arrayBuffer()
@@ -41,7 +50,14 @@ async function run({file,manifest,inputs}){
   if(hash!==profile.sha256)throw Error('SHA-256 nesouhlasí s profilem.')
   if(inputs.length!==profile.inputs.length)throw Error('Chybí vstup nebo byl vybrán soubor navíc.')
   const values=[]
-  for(const port of profile.inputs){
+  if(packed){
+    const [input]=profile.inputs,[output]=profile.outputs
+    if(profile.inputs.length!==1||profile.outputs.length!==1||input.file!=='sid.f32'||
+       output.shape.join()!==[1,2*packed.shape[1],2*packed.shape[2],3].join())
+      throw Error('SID očekává jeden vstup sid.f32 a jeden odpovídající RGB výstup NHWC.')
+    verifyTensor(input,packed.data,packed.shape)
+    values.push(packed.data)
+  }else for(const port of profile.inputs){
     const input=inputs.find(f=>f.name===port.file)
     if(input?.size!==elements(port.shape)*4)throw Error('Zkontroluj velikost souboru '+port.file)
     const v=new Float32Array(await input.arrayBuffer())

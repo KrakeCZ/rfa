@@ -175,7 +175,11 @@
       <p>Expertní režim pro důvěryhodné lokální exporty. Výpočet na CPU přijímá až osm pojmenovaných tenzorů float32 v každém směru. Profil určuje jejich tvary a SHA-256 modelu. Shoda s vlastním profilem nepotvrzuje původ souboru.</p>
       <label>Graf ONNX<input type="file" id="portModel" accept=".onnx"></label>
       <label>Profil JSON<input type="file" id="portManifest" accept=".json"></label>
-      <label>Vstupní tenzory<input id="portFiles" type="file" multiple accept=".f32"></label>
+      <label class="check"><input type="checkbox" id="sidMode"> Learning to See in the Dark · vstup RGGB DNG</label>
+      <small>Experimentální příprava dat podle profilu Sony. Obě strany musí být dělitelné 32. Vyber jeden nekomprimovaný Bayer DNG. Bez modelu a profilu uložíš pouze vstup sid.f32. Pro výpočet potřebuješ vlastní kompatibilní ONNX a JSON.</small>
+      <label>Poměr cílové a zdrojové expozice SID<input type="number" id="sidRatio" min="1" max="300" step="any" value="1"></label>
+      <label class="check"><input type="checkbox" id="sidSIMD" checked> Připravit SID přes WASM SIMD · záloha JS</label>
+      <label>Vstupní tenzory nebo DNG pro SID<input id="portFiles" type="file" multiple accept=".f32,.dng"></label>
       <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/STUDIO.md">Formát profilu a příklad ↗</a>
       <button id="runPorts">Spustit adaptér</button><div id="portResults"></div>
      </details>
@@ -328,13 +332,13 @@
 <div class="wrap"><aside class="note"><b>Co znamená světlejší místo?</b><p>Zesvětlení může zvýraznit odraz, šum i barvu povrchu. Samo o sobě neprokazuje, že předmět svítí. Z obrázku nelze určit radioaktivitu ani dávku. Na zkoušku stačí obyčejné oranžové víčko pod bílým a modrým světlem.</p></aside></div>
 <details class="wrap catalog" id="researchModels">
  <summary>Výzkumné modely · zdroje a stažení</summary>
- <p>Odkazy vedou k autorům. Dostupnost vah a podmínky použití ověř na stránce projektu. RetinexNet lze načíst v nabídce Vlastní model → Modely od autorů a převodníků. Zbývajících pět rodin zatím nemá ověřený adaptér.</p>
+ <p>Odkazy vedou k autorům. Dostupnost vah a podmínky použití ověř na stránce projektu. RetinexNet lze načíst v nabídce Vlastní model → Modely od autorů a převodníků. Pro SID lze připravit tenzor v adaptérech ONNX. Odkazy níže vedou i na trénovací formáty, které prohlížeč přímo nespustí.</p>
  <ul><li><a href="https://github.com/weichen582/RetinexNet" target="_blank" rel="noopener noreferrer">RetinexNet ↗</a> · rozklad osvětlení</li>
-<li><a href="https://github.com/cchen156/Learning-to-See-in-the-Dark" target="_blank" rel="noopener noreferrer">Learning to See in the Dark ↗</a> · RAW snímače</li>
-<li><a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">FastLLVE ↗</a> · video</li>
-<li><a href="https://github.com/zhanggengchen/BRVE" target="_blank" rel="noopener noreferrer">BRVE ↗</a> · RAW video</li>
-<li><a href="https://github.com/IVRL/2-Shots-in-the-Dark" target="_blank" rel="noopener noreferrer">2-Shots in the Dark ↗</a> · odšumování</li>
-<li><a href="https://arm-research.github.io/AAIR-GLOW-FM/" target="_blank" rel="noopener noreferrer">GLOW-FM ↗</a> · generativní experiment</li>
+<li><a href="https://github.com/cchen156/Learning-to-See-in-the-Dark" target="_blank" rel="noopener noreferrer">Learning to See in the Dark ↗</a> · <a href="https://github.com/cchen156/Learning-to-See-in-the-Dark/blob/master/download_models.py">Sony a Fuji · stažení checkpointů</a></li>
+<li><a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">FastLLVE ↗</a> · <a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO?usp=sharing">Váhy FastLLVE</a></li>
+<li><a href="https://github.com/zhanggengchen/BRVE" target="_blank" rel="noopener noreferrer">BRVE ↗</a> · <a href="https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view?usp=sharing">BRVE LLRVD</a> · <a href="https://drive.google.com/file/d/1FWbj0_XZCAjVHk0t9yez6Mamai3tiBnC/view?usp=sharing">BRVE SMOID</a></li>
+<li><a href="https://github.com/IVRL/2-Shots-in-the-Dark" target="_blank" rel="noopener noreferrer">2-Shots in the Dark ↗</a> · <a href="https://drive.google.com/drive/folders/1Hz4rzV8578lHCTzQkwCHE2nrphQy1QYG?usp=sharing">Váhy a kalibrační data</a></li>
+<li><a href="https://arm-research.github.io/AAIR-GLOW-FM/" target="_blank" rel="noopener noreferrer">GLOW-FM ↗</a> · <a href="https://github.com/arm-research/AAIR-GLOW-FM/releases/tag/v1.0.0">Generativní checkpointy</a> · mimo vědecký výstup</li>
 </ul>
 </details>
 <details class="wrap catalog" id="modely">

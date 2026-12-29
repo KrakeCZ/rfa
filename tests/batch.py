@@ -167,6 +167,17 @@ def batch_test(browser,url,graph):
         with zipfile.ZipFile(io.BytesIO(base64.b64decode(archive))) as z:
             assert z.testzip() is None and z.read(f'snímek{i}.png')==b'abc'
     print('Split ZIPs verified',flush=True)
+    p.click('#ports summary')
+    p.check('#sidMode')
+    p.fill('#sidRatio','2')
+    p.set_input_files('#portFiles',file('sid.dng',dng(10,1000)))
+    p.click('#runPorts')
+    expect(p.locator('#labStatus')).to_contain_text('vstup SID')
+    with p.expect_download() as save:
+        p.click('#portResults a')
+    values=struct.unpack('<12288f',save.value.path().read_bytes())
+    assert max(abs(v-2*(1000-64)/(4095-64)) for v in values)<1e-6
+    print('SID DNG to normalized NHWC passed',flush=True)
     p.click('#offline summary')
     with p.expect_download() as save:
         p.click('#portable')

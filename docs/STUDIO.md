@@ -84,3 +84,15 @@ Při dostupnosti výběru adresáře lze dávku uložit do nové podsložky jako
 ### RetinexNet
 
 V režimu Vlastní model otevři Modely od autorů a převodníků. Tlačítko RetinexNet stáhne dva původní checkpointy z [projektu autorů](https://github.com/weichen582/RetinexNet/tree/fdc15ebc179209d17c77371a825df351a5be3ff5), zkontroluje SHA-256 a sestaví graf RGB 128 × 128. Pro další práci offline zvol Uložit model. Váhy nejsou součástí webu. Ověř si podmínky autorů pro zamýšlené použití. Experiment používá DecomNet a RelightNet. Velikost vstupu je 128 až 256 px po 32 px. V kameře zvol vyšší strop a zapni adaptivní vstup pro automatické snížení při zátěži. Barvy a okraje dlaždic zkontroluj na vlastní scéně.
+
+### SID · příprava Bayerových dat
+
+V Adaptérech ONNX zapni Learning to See in the Dark. Vyber jediný nekomprimovaný RGGB DNG se stejnými omezeními jako kalibrace a oběma rozměry dělitelnými 32. Nastav poměr cílového a zdrojového času expozice v rozmezí 1 až 300. Bez grafu a profilu tlačítko Spustit adaptér připraví pouze soubor sid.f32. Výstup je float32 NHWC [1, H/2, W/2, 4], pozice vlevo nahoře, vpravo nahoře, vpravo dole a vlevo dole podle [Sony SID](https://github.com/cchen156/Learning-to-See-in-the-Dark/blob/master/test_Sony.py). Studio používá černou a bílou z metadat DNG. Součástí této cesty není odečet kalibračních snímků.
+
+Pro inferenci přidej vlastní důvěryhodný ONNX a odpovídající JSON s jedním vstupem sid.f32 a jediným RGB výstupem [1, H, W, 3]. Součet vstupu a výstupu musí být do 64 MiB. Původní TensorFlow checkpoint se přímo nespustí. Test přípravy dat nedokládá kvalitu sítě na konkrétním snímači.
+
+### Test modelů na WebGPU
+
+V Hardware a zálohy výpočtu otevři Zero-DCE · FP16 a FP32 na GPU, stáhni odkázané soubory a vyber oba najednou. Test odmítne neznámou dvojici nebo nepotvrzenou akceleraci. JSON obsahuje první průchod, pět opakování, mediány a rozdíl v RGB. Výsledek porovnává uložené váhy při stejném vstupu, přesnost aritmetiky GPU není zaručena. Pro měření spotřeby zaznamenej na telefonu zvlášť jas, stav nabití, dobu a teplotu.
+
+Volba Ověřit GPU buffery navíc zkusí Graph Capture po dvou zahřívacích průchodech s vymazáním výstupu před každým kontrolním vstupem. Ani úspěch tohoto testu nezapíná Graph Capture v živém obrazu.
