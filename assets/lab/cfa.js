@@ -1,9 +1,9 @@
 // Classic TIFF with a single main or SubIFD Bayer image,
-// uncompressed unsigned strips. Never reinterpret a developed RGB preview.
+// uncompressed unsigned strips or padded tiles. Never reinterpret a developed RGB preview.
 export function readCFA(buffer,role){
   const d=new DataView(buffer)
   const fail=reason=>{throw Error(role+' · '+reason)}
-  const check=(ok,why='Vyžaduji nekomprimovaný DNG Bayer 2 × 2 v proužcích.')=>{if(!ok)fail(why)}
+  const check=(ok,why='Vyžaduji nekomprimovaný DNG Bayer 2 × 2 v proužcích nebo dlaždicích.')=>{if(!ok)fail(why)}
   const range=(pos,n)=>check(pos>=0&&pos+n<=buffer.byteLength,'Neúplná data DNG.')
   range(0,8)
   const le=d.getUint16(0)===0x4949
@@ -51,8 +51,10 @@ export function readCFA(buffer,role){
   const exif=root.has(34665)?directory(num(34665,null,root)):root
   const bits=num(258)
   check([10,12,14,16].includes(bits),'Bayer vyžaduje 10, 12, 14 nebo 16 bitů.')
-  check(num(274,1,root)===1&&num(254,0)===0&&![322,323,324,325].some(id=>main.has(id)))
-  const w=num(256),h=num(257),rows=num(278,h)
+  check(num(274,1,root)===1&&num(254,0)===0)
+  const tiled=[322,323,324,325].some(id=>main.has(id))
+  if(tiled)check(![273,278,279].some(id=>main.has(id)),'DNG kombinuje proužky a dlaždice.')
+  const w=num(256),h=num(257)
   check(num(259,1)===1&&num(262)===32803&&
     num(277,1)===1&&num(339,1)===1&&num(274,1)===1&&num(266,1)===1&&num(50711,1)===1)
   check(w>0&&h>0&&w%2===0&&h%2===0&&w<=16384&&h<=16384&&w*h<=16000000,
@@ -62,13 +64,22 @@ export function readCFA(buffer,role){
   const order=read(33422)
   check(read(33421).join()==='2,2'&&['0112','1021','1201','2110'].includes(order.join(''))&&
     (!main.has(50710)||read(50710).join()==='0,1,2'))
-  const stride=Math.ceil(w*bits/8)
-  const starts=read(273),sizes=read(279)
-  check(Number.isInteger(rows)&&rows>0&&starts.length===Math.ceil(h/rows)&&sizes.length===starts.length)
+  const columns=tiled?num(322):w,rows=tiled?num(323):num(278,h)
+  check(Number.isSafeInteger(columns)&&columns>0&&Number.isSafeInteger(rows)&&rows>0)
+  if(tiled)check(columns%16===0&&rows%16===0&&columns<=16384&&rows<=16384,
+    'Rozměry dlaždice musí být násobky 16 do 16 384 px.')
+  const across=Math.ceil(w/columns),stride=Math.ceil(columns*bits/8)
+  const starts=read(tiled?324:273),sizes=read(tiled?325:279)
+  check(starts.length===across*Math.ceil(h/rows)&&sizes.length===starts.length,
+    'Neúplný seznam datových bloků DNG.')
   starts.forEach((start,i)=>{
-    check(Number.isInteger(start)&&sizes[i]===stride*Math.min(rows,h-i*rows))
-    range(start,sizes[i])
+    // TIFF tiles include padding even at the bottom and right edges.
+    const expected=stride*(tiled?rows:Math.min(rows,h-i*rows))
+    check(Number.isSafeInteger(start)&&start>=8&&sizes[i]===expected,'Neplatná délka nebo pozice bloku DNG.')
+    range(start,expected)
   })
+  const blocks=starts.map((start,i)=>[start,start+sizes[i]]).sort((a,b)=>a[0]-b[0])
+  check(blocks.every(([start],i)=>!i||start>=blocks[i-1][1]),'Datové bloky DNG se překrývají.')
   const camera=read(50708,root),iso=read(34855,exif)[0],exposure=read(33434,exif)[0]
   check(camera.length>1&&Number.isInteger(iso)&&iso>0,'Chybí model snímače nebo ISO.')
   check(Number.isFinite(exposure)&&exposure>0,'Chybí platný čas ExposureTime (EXPTIME).')
@@ -80,7 +91,9 @@ export function readCFA(buffer,role){
   const black=blacks.length===1?blacks[0]:blacks
   const identity=JSON.stringify([camera,iso,w,h,order,black,white,bits])
   return {identity,w,h,order,black,white,exposure,at(x,y){
-    const row=starts[Math.floor(y/rows)]+(y%rows)*stride
+    const tileX=tiled?Math.floor(x/columns):0
+    const row=starts[Math.floor(y/rows)*across+tileX]+(y%rows)*stride
+    x-=tileX*columns
     if(bits===16)return u16(row+2*x)
     // TIFF FillOrder 1 packs non-byte-aligned values MSB first, restarting each row.
     const bit=x*bits,offset=row+(bit>>3),end=(bit&7)+bits
