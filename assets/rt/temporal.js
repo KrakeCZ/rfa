@@ -1,12 +1,20 @@
 // Fixed local checkpoints only. Never unpack a Python archive or interpret its code.
-const edge=128
+export async function recipe(family){
+  switch(family){
+    case 'two-shots':return import('./two-shots-recipe.js')
+    case 'glow-fm':return import('./glow-fm-recipe.js')
+    case 'brve':return import('./brve-recipe.js')
+    case 'fastllve':return import('./fastllve-recipe.js')
+    default:throw Error('Neznámá rodina modelu.')
+  }
+}
 const sha=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
   b=>b.toString(16).padStart(2,'0')).join('')
 
 export async function materializeSequence(family,file){
-  const {weights,graph}=family==='brve'?await import('./brve-recipe.js'):await import('./fastllve-recipe.js')
+  const {weights,graph}=await recipe(family)
   if(!Object.values(weights).some(v=>v.family===family&&v.size===file.size))
-    throw Error('Vyber původní váhy .pth pro zvolenou rodinu. Vlastní ONNX vyžaduje profil JSON.')
+    throw Error(family==='glow-fm'?'Označ současně GLOW-FM-S (.ckpt) a TAESD3 (.safetensors).':'Vyber původní váhy pro zvolenou rodinu. Vlastní ONNX vyžaduje profil JSON.')
   const source=await file.arrayBuffer()
   const record=weights[await sha(source)]
   if(!record||record.family!==family)throw Error('SHA-256 vah nesouhlasí s vybraným modelem.')
@@ -29,14 +37,14 @@ export async function materializeSequence(family,file){
 
 // An evenly spaced grid avoids a tiny final strip. Border pixels repeat
 // inside a partial tile. The same coordinates apply to every frame.
-export function starts(length){
-  const span=Math.max(0,length-edge),steps=Math.ceil(span/96)
+export function starts(length,edge=128){
+  const span=Math.max(0,length-edge),steps=Math.ceil(span/(edge-32))
   return Array.from({length:steps+1},(_,i)=>steps?Math.round(i*span/steps):0)
 }
 
-export async function blendFrames({data,shape,sensors},predict,report){
+export async function blendFrames({data,shape,sensors},predict,report,{edge=128,ratio=1,lrid=false}={}){
   const [,count,h,w,c]=shape
-  const xs=starts(w),ys=starts(h)
+  const xs=starts(w,edge),ys=starts(h,edge)
   const sums=new Float32Array(h*w*c),weights=new Float32Array(w*h)
   const tile=new Float32Array(count*edge*edge*c)
   const ramp=Array.from({length:edge},(_,i)=>Math.min(i+1,edge-i,32)/32)
@@ -52,7 +60,8 @@ export async function blendFrames({data,shape,sensors},predict,report){
           const k=j%4,u=2*(x+(j>>2))
           const black=Array.isArray(raw.black)?raw.black[k]:raw.black
           const sample=raw.at(u+(k&1),v+(k>>1))
-          tile[dst+j]=Math.min(1,Math.max(0,(sample-black)/(raw.white-black)))
+          const value=(sample-black)/(raw.white-black)*ratio
+          tile[dst+j]=lrid?value:Math.min(1,Math.max(0,value))
         }
       }else for(let j=0;j<n;j++)tile[dst+j]=data[start+j]/255
       for(let j=n;j<edge*c;j++)tile[dst+j]=tile[dst+j-c]
@@ -84,12 +93,18 @@ export function previewRaw(raw){
   return rgb
 }
 
-export async function runTemporal(family,file,packed,report){
-  const raw=family==='brve'
+export async function runTemporal(family,file,packed,report,ratio=1){
+  const shots=family==='two-shots',glow=family==='glow-fm'
+  const raw=family==='brve'||shots
+  const edge=glow?256:128
   const [,,h,w,c]=packed.shape
   const {bytes,name}=await materializeSequence(family,file)
-  const {openGraph}=await import('./onnx.js?v=200')
-  const {session,ort}=await openGraph(bytes,'wasm',1)
+  const lrid=name==='lrid_net_final'
+  const max=lrid?16:300
+  if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
+  const {openGraph}=await import('./onnx.js?v=raw93')
+  // ORT fusion can remove a required Cast in the GLOW mapping block.
+  const {session,ort}=await openGraph(bytes,'wasm',1,undefined,glow)
   try{
     const values=await blendFrames(packed,async (tile,dims)=>{
       const frames=new ort.Tensor('float32',tile,dims)
@@ -99,7 +114,7 @@ export async function runTemporal(family,file,packed,report){
         if(result.type!=='float32'||result.dims.join()!==[1,edge,edge,c].join())throw Error('Chybný tvar výstupu.')
         return result.data.slice()
       }finally{result?.dispose();frames.dispose()}
-    },report)
-    return {name:raw?'brve-llrvd-rggb':'fastllve-'+name,shape:[1,h,w,c],values,raw}
+    },report,{edge,ratio:shots?ratio:1,lrid})
+    return {name:shots?(lrid?'two-shots-lrid-rggb':'two-shots-sid-eld-rggb'):glow?'glow-fm-s-generative':raw?'brve-llrvd-rggb':'fastllve-'+name,shape:[1,h,w,c],values,raw}
   }finally{await session.release()}
 }

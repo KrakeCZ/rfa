@@ -1,6 +1,6 @@
 import {supported,removeUnused} from './video-store.js'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=temporal'
+import {ports,showPorts} from './ports.js?v=raw93'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=pair'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -576,16 +576,26 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   function portKind(){
     if(manifest.files.length)return ''
     if(sid.checked)return 'sid'
-    return ['fastllve','brve'].includes(sequence.value)?sequence.value:''
+    return ['fastllve','brve','two-shots','glow-fm'].includes(sequence.value)?sequence.value:''
   }
   async function validateWeight(kind,hash){
     if(kind==='sid'){
       if((await import('../rt/sony-recipe.js')).default.source===hash)return
     }else{
-      const {weights}=kind==='brve'?await import('../rt/brve-recipe.js'):await import('../rt/fastllve-recipe.js')
+      const {recipe}=await import('../rt/temporal.js?v=raw93')
+      const {weights}=await recipe(kind)
       if(weights[hash]?.family===kind)return
     }
     throw Error('SHA-256 nesouhlasí. Vyber původní váhy pro tento adaptér.')
+  }
+  function glowFile(files){
+    if(files.length<2)return files[0]
+    if(files.length!==2||files[0].size+files[1].size!==36425145){
+      report('Vyber pouze GLOW-FM-S a TAESD3.')
+      return
+    }
+    // One library entry. The combined bytes must match the pinned SHA-256.
+    return new File([...files].sort((a,b)=>b.size-a.size),'GLOW-FM-S + TAESD3')
   }
   function loadWeight(file){
     if(controller)return
@@ -620,12 +630,22 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   refreshWeights()
   el('sequenceMode').addEventListener('change',()=>{
     const family=el('sequenceMode').value
+    model.multiple=family==='glow-fm'
+    el('shotsHelp').hidden=family!=='two-shots'
+    el('glowHelp').hidden=family!=='glow-fm'
     el('fastHelp').hidden=family!=='fastllve'
     el('brveHelp').hidden=family!=='brve'
     const active=!!family
     if(active)el('sidMode').checked=false
     el('sidMode').disabled=active
-    el('sidRatio').disabled=active
+    el('sidRatio').disabled=active&&family!=='two-shots'
+  })
+  model.addEventListener('change',()=>{
+    if(sequence.value==='glow-fm'&&model.files.length>1){
+      const combined=glowFile(model.files)
+      if(combined)loadWeight(combined)
+      else model.value=''
+    }
   })
   el('runPorts').onclick=()=>run('ports')
   for(const id of ['portModel','portManifest','portFiles','sequenceMode','sidMode','sidRatio','sidSIMD'])el(id).onchange=()=>{showPorts();refreshWeights()}
@@ -696,7 +716,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     cancel()
     if(!event.persisted)disposeVideo?.()
   })
-  return {describe,settings,validateWeight,openWeight,weightFile:kind=>portKind()===kind?model.files[0]:undefined,get busy(){return !!controller},reset(img,demo){
+  return {describe,settings,validateWeight,glowFile,openWeight,weightFile:kind=>portKind()===kind?model.files[0]:undefined,get busy(){return !!controller},reset(img,demo){
     cancel()
     clear()
     original?.close?.()

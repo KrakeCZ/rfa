@@ -43,7 +43,7 @@ Pracovní kopie ONNX dostane po kontrole otisku grafu a přesné koncové strukt
 
 ## Výzkumné modely
 
-[Adaptéry ve Studiu](STUDIO.md) podporují původní váhy Sony SID, FastLLVE (Indoor, Outdoor, SMID) a experimentálně BRVE LLRVD. Z jedné časové řady vznikne jeden prostřední snímek. Pro 2-Shots in the Dark a GLOW-FM potřebuješ vlastní koncový graf a profil. Generativní zpracování může vytvářet nové detaily.
+[Adaptéry ve Studiu](STUDIO.md) podporují původní váhy Sony SID, FastLLVE (Indoor, Outdoor, SMID) a experimentálně BRVE LLRVD. Z jedné časové řady vznikne jeden prostřední snímek. 2-Shots in the Dark podporuje původní SID/ELD a LRID na jednom DNG. Pro GLOW-FM-S vyber společně CKPT a TAESD3. Oba režimy jsou experimentální. Vlastní koncové grafy s JSON zůstávají podporované. Generativní zpracování může vytvářet nové detaily.
 
 ## Reprodukce pro vývojáře
 

@@ -14,8 +14,10 @@ export function sequenceShape(family,count,w,h){
 // The built-in tiled path stores input samples at their native bit depth.
 // The generic float32 export retains its original tensor limit and order.
 export function nativeShape(family,count,w,h){
-  const raw=family==='brve'
-  if(raw?count!==3:family!=='fastllve'||![3,5,7].includes(count))
+  const raw=family==='brve'||family==='two-shots'
+  if(family==='two-shots'||family==='glow-fm'){
+    if(count!==1)throw Error(family==='two-shots'?'Pro původní 2-Shots vyber jeden DNG.':'GLOW-FM-S používá jeden PNG nebo JPEG.')
+  }else if(raw?count!==3:family!=='fastllve'||![3,5,7].includes(count))
     throw Error(raw?'BRVE LLRVD používá přesně tři DNG.':'FastLLVE používá 3, 5 nebo 7 obrázků.')
   if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>16384||h>16384||
      (raw?(w%2||h%2||w*h>16000000):w*h>2073600))
@@ -32,10 +34,10 @@ export async function packSequence(family,files,simd,native=false){
   for(const file of ordered){
     let frame,w,h,bitmap
     try{
-      if(family==='brve'){
+      if(family==='brve'||(native&&family==='two-shots')){
         const {readCFA}=await import('../lab/cfa.js?v=tiles')
         const {packSid}=await import('../lab/sid.js')
-        const raw=readCFA(await file.arrayBuffer(),'BRVE')
+        const raw=readCFA(await file.arrayBuffer(),family==='brve'?'BRVE':'2-Shots')
         if(identity&&(raw.identity!==identity||raw.exposure!==exposure))
           throw Error('BRVE vyžaduje stejný snímač, ISO, expozici a kalibraci.')
         identity=raw.identity
@@ -43,7 +45,7 @@ export async function packSequence(family,files,simd,native=false){
         w=raw.w;h=raw.h
         dimensions(family,files.length,w,h)
         if(native){
-          if(raw.order.join()!=='0,1,1,2')throw Error('BRVE LLRVD vyžaduje RGGB.')
+          if(raw.order.join()!=='0,1,1,2')throw Error('Původní model vyžaduje DNG RGGB.')
           sensors.push(raw)
         }else frame=packSid(raw,1,simd).data
       }else{

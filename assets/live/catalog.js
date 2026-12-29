@@ -20,7 +20,7 @@ export function catalog(container,open){
     extra.hidden=!adapter
     help.hidden=button.hidden=info.hidden=!!adapter
     if(row){
-      const [source,author]=row.cells[2].querySelectorAll('a')
+      const [source,...links]=row.cells[2].querySelectorAll('a')
       download.href=source.href
       download.textContent=(adapter?'Stáhnout ':'Autoři · ')+row.cells[0].textContent+' ↗'
       note.textContent=row.dataset.hint
@@ -29,7 +29,8 @@ export function catalog(container,open){
         launch.href='#ports'
         launch.textContent='Otevřít adaptér'
         launch.onclick=e=>{e.preventDefault();adapter.click()}
-        extra.append(author.cloneNode(true),' · ',launch)
+        for(const link of links)extra.append(link.cloneNode(true),' · ')
+        extra.append(launch)
       }
       return
     }

@@ -38,7 +38,7 @@ def batch_test(browser,url,graph):
         return dict(name=name,mimeType='application/octet-stream',buffer=buf)
     p.click('#custom')
     p.click('#families summary')
-    assert p.locator('#families option').count()==23
+    assert p.locator('#families option').count()==24
     assert not p.locator('#researchModels, #modely ul').count()
     for row in p.locator('#modely tr[data-format]').all():
         name=row.locator('th').text_content()

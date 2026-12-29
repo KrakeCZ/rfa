@@ -100,10 +100,31 @@ class Raw(nn.Module):
         return self.generator(frames.permute(0,1,4,2,3).contiguous())[:,1].permute(0,2,3,1)
 
 
+# IVRL/2-Shots-in-the-Dark ceffe1d. Use only its pinned network definition.
+SHOTS = {
+    'sid_eld_net_final':'2c5bfe17bbe59be55d450f44b8857a48313618deb54b328eed8bb9b340e891ec',
+    'lrid_net_final':'1a5350692c6c460ff58c2716ba5de2f7082bdce3a86c4a60568692134856d263'
+}
+
+def shots_model(root):
+    path = root/'shots/models/archs/SID_arch.py'
+    source = checked(path,'b6abd04078d7892100f3839299b880187b76d8de8a3cda626199616460ef5bf8')
+    ns = {}
+    exec(compile(source.replace(b'import utils',b''),str(path),'exec'),ns)
+    class Packed(ns['LSID']):
+        def forward(self, frames):
+            # Studio exposes R,G1,G2,B. Both networks use R,G1,B,G2.
+            x = frames[:,0].permute(0,3,1,2)
+            y = super().forward(x[:,[0,1,3,2]])
+            return y[:,[0,1,3,2]].clamp(0,1).permute(0,2,3,1)
+    return Packed(None)
+
 def model_for(root,name):
-    data = checked(root/(name+'.pth'),WEIGHTS[name])
+    data = checked(root/(name+'.pth'),(SHOTS if name in SHOTS else WEIGHTS)[name])
     state = torch.load(io.BytesIO(data),weights_only=True,map_location='cpu')
-    if name=='brve':
+    if name in SHOTS:
+        model = shots_model(root)
+    elif name=='brve':
         state = {k:v for k,v in state['state_dict'].items() if k.startswith('generator.')}
         model = Raw(root)
     else:
@@ -113,14 +134,14 @@ def model_for(root,name):
 
 
 def build(root,name):
-    raw = name=='brve'
+    raw = name=='brve' or name in SHOTS
     model,data = model_for(root,name)
     torch.manual_seed(4)
-    sample = torch.rand(1,3,128,128,4 if raw else 3)*0.3
+    sample = torch.rand(1,1 if name in SHOTS else 3,128,128,4 if raw else 3)*0.3
     with torch.no_grad():
         ref = model(sample)
     print(name,ref.shape,ref.min().item(),ref.max().item(),flush=True)
-    if raw:
+    if name=='brve':
         # For this exact three-frame checkpoint only the first three assignments
         # of spatial_shift have nonempty slices. Avoid exporting empty ScatterND.
         def shift(hw):
@@ -180,7 +201,7 @@ def build(root,name):
 def write_recipes(records):
     templates,weights = {},{}
     for name,item in records.items():
-        key = 'brve' if name=='brve' else 'fastllve'
+        key = 'two-shots' if name in SHOTS else 'brve' if name=='brve' else 'fastllve'
         graph = gzip.decompress(base64.b64decode(item['template']))
         slots = item['slots']
         parts = bytearray()
@@ -194,7 +215,7 @@ def write_recipes(records):
         packed = base64.b64encode(gzip.compress(parts,mtime=0)).decode()
         if templates.setdefault(key,packed)!=packed:
             raise ValueError('Unexpected graph variation')
-        weights[WEIGHTS[name]] = dict(family=key,name=name,size=item['size'],length=len(graph),
+        weights[(SHOTS if name in SHOTS else WEIGHTS)[name]] = dict(family=key,name=name,size=item['size'],length=len(graph),
                                       slots=slots,digest=item['digest'])
     for family,template in templates.items():
         selected = {k:v for k,v in weights.items() if v['family']==family}
@@ -206,4 +227,4 @@ def write_recipes(records):
 
 if __name__=='__main__':
     root = Path(sys.argv[1])
-    write_recipes({name:build(root,name) for name in WEIGHTS})
+    write_recipes({name:build(root,name) for name in (SHOTS if '--shots' in sys.argv else WEIGHTS)})

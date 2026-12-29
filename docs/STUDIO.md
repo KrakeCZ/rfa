@@ -132,6 +132,33 @@ Zdrojové revize jsou [FastLLVE 6ac2629](https://github.com/Wenhao-Li-777/FastLL
 
 Použij Python 3.12, torch 2.8.0+cpu, numpy 2.3.5, onnx 1.24.0 a onnxruntime 1.23.2. Spusť z kořene projektu `python scripts/sequence_graphs.py /cesta/k/adresari`. Po sestavení webu vyžaduje `python tests/temporal.py /cesta/k/adresari` také Pillow, g++, Chromium a závislosti testu browser.py. Kontrola používá syntetické vstupy, skutečné váhy, původní C++ interpolaci FastLLVE a referenční výpočet PyTorch. Pokrývá jednu dlaždici na model. Skládání dlaždic se testuje zvlášť v tests/studio.mjs.
 
+### 2-Shots in the Dark a GLOW-FM-S · experiment
+
+V roletce **Vlastní model → Modely od autorů a převodníků** vyber variantu. Odkazy ke stažení jsou také v [tabulce modelů](https://krakecz.github.io/rfa/#modely). Původní váhy otevři přes **Vybrat model**, profil JSON nech prázdný. V adaptéru přidej snímek a spusť výpočet. Pro opakované použití ulož váhy do místní knihovny. Soubory a sestavený graf se kontrolují přes SHA-256. Výpočet běží lokálně přes ONNX Runtime Web na CPU.
+
+| Volba | Soubory od autorů | Vstup a výstup |
+|---|---|---|
+| 2-Shots · SID/ELD | Z [pretrained_ckpts.zip](https://drive.google.com/drive/folders/1Hz4rzV8578lHCTzQkwCHE2nrphQy1QYG) rozbal sid_eld_net_final.pth | 1 DNG RGGB, poměr expozic 1–300, RAW a orientační PNG |
+| 2-Shots · LRID | Ze stejného archivu rozbal lrid_net_final.pth | 1 DNG RGGB, poměr 1–16, RAW a orientační PNG |
+| GLOW-FM-S | Označ najednou [glow_fm_dll_s.ckpt](https://github.com/arm-research/AAIR-GLOW-FM/releases/download/v1.0.0/glow_fm_dll_s.ckpt) a [diffusion_pytorch_model.safetensors](https://huggingface.co/madebyollin/taesd3/resolve/d58dcaccd2b36fcb7a6b9e93c1cc507acab5a778/diffusion_pytorch_model.safetensors?download=true) | 1 neprůhledný PNG nebo JPEG do 2 073 600 pixelů, RGB float32 a PNG |
+
+**2-Shots** při inferenci zpracuje jeden nekomprimovaný Bayer DNG se sudými rozměry do 16 Mpx. Poměr je cílová expozice dělená skutečnou. Začni hodnotou 1. Studio použije černou a bílou úroveň z DNG, převede kanály na R,G1,B,G2 a zpracuje dlaždice 128 × 128. SID/ELD před sítí ořízne hodnoty na 0–1, LRID zachová přesahy. Výstup .f32 je [1,H/2,W/2,4] v pořadí R,G1,G2,B. Náhled používá stejnou aproximaci jako BRVE. Chybí korekce prostorového průběhu temného signálu konkrétního snímače a korekce podle referenční expozice. Kvalitu na jiných snímačích ověř na vlastních datech.
+
+**GLOW-FM-S** používá TAESD3 pro zakódování i dekódování, jeden krok bez přidaného šumu a výpočet pozornosti podle CPU varianty SDPA. Oba soubory se ukládají do knihovny společně. Pro tento graf je vypnuta optimalizace ONNX kvůli chybějícímu vstupu po slučování uzlů. Generativní model může domýšlet detaily. Nepoužívej jej pro měření. Dlaždice 256 × 256 mají překryv alespoň 32 pixelů, na okraji se opakuje poslední pixel. Barvy a detaily se mohou lišit od zpracování celého obrazu najednou. Začni obrázkem 256 × 256.
+
+#### Reprodukce testů
+
+V pracovním adresáři mimo repozitář připrav [IVRL/2-Shots](https://github.com/IVRL/2-Shots-in-the-Dark/tree/ceffe1dccf8b87ba22ffad5f958374cbf356204d) ve složce shots a [Arm GLOW-FM](https://github.com/arm-research/AAIR-GLOW-FM/tree/9fd6341e5139bd0e0fe409e03c07de64965372e1) ve složce glow. Oba soubory .pth ulož do pracovního adresáře pod původními názvy, váhy GLOW a TAESD3 jako glow.ckpt a tae.safetensors. K prostředí pro časové modely přidej diffusers 0.35.2, einops 0.8.1 a safetensors 0.8.0. Testováno s onnxruntime 1.32.0. Z kořene Studia spusť následující příkazy se skutečnou cestou k pracovnímu adresáři.
+
+```sh
+python scripts/sequence_graphs.py /cesta/k/adresari --shots
+python scripts/glow_graph.py /cesta/k/adresari/glow /cesta/k/adresari/glow.ckpt /cesta/k/adresari/tae.safetensors
+python scripts/build.py
+python tests/research.py /cesta/k/adresari
+```
+
+Test v Chromiu porovnává jednu dlaždici na variantu s PyTorchem se skutečnými vahami na syntetických datech. Kontroluje uložení a načtení po obnovení stránky, export PNG a číselnou shodu .f32. Samostatné testy bez vah kontrolují skládání dlaždic. Vlastní ONNX s JSON zachovává původní rozhraní popsané níže.
+
 ### Výzkumné vstupy a vlastní koncové grafy
 
 V Adaptérech ONNX vyber rodinu a očíslované soubory 01, 02, … ve stejném rozlišení. Pořadí je lexikografické. Bez grafu a JSON vznikne pouze vstupní soubor float32. Pro výpočet je nutný vlastní důvěryhodný ONNX se všemi kroky modelu. Použij běžný profil verze 1 s SHA-256, polem `family` podle tabulky, jedním vstupem s `file` ve tvaru `family.f32` (například `brve.f32`) a jediným výstupem [1,H,W,3]. Názvy portů a číselné rozměry musí odpovídat grafu.
@@ -143,7 +170,7 @@ V Adaptérech ONNX vyber rodinu a očíslované soubory 01, 02, … ve stejném 
 | two-shots | [1,2,H,W,3] | Dvě předem zarovnané RGB expozice. Kalibraci a pořadí expozic musí respektovat export |
 | glow-fm | [1,H,W,3] | Sampler a případný šum uvnitř grafu. Generativní výstup nesmí být interpretován jako vědecké měření |
 
-RGB soubory jsou neprůhledné PNG nebo JPEG v rozsahu 0 až 1. Vstup a výstup dohromady do 64 MiB. Rozhraní jsou konvence studia pro vlastní exporty. Původní trénovací checkpointy se přímo nespustí. Testy přípravy dat nedokládají shodu s původními sítěmi.
+RGB soubory jsou neprůhledné PNG nebo JPEG v rozsahu 0 až 1. Vstup a výstup dohromady do 64 MiB. Rozhraní jsou konvence studia pro vlastní exporty. S profilem JSON načítej výhradně vlastní ONNX. Testy přípravy dat nedokládají shodu s původními sítěmi.
 
 #### Proměnlivá velikost a kontrola výsledku
 

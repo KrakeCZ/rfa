@@ -1,7 +1,7 @@
 import {threadLimit} from '../lab/policy.js?v=auto1'
 
 // An output on the requested device does not guarantee all ops ran there.
-export async function openGraph(bytes,accelerator,threads,target){
+export async function openGraph(bytes,accelerator,threads,target,disableFusion=false){
   const gpu=accelerator==='webgpu',nn=accelerator==='webnn'
   if(gpu&&!navigator.gpu)throw Error('WebGPU není k dispozici.')
   if(nn&&(!navigator.ml?.createContext||typeof self.MLGraphBuilder!=='function'))throw Error('WebNN není dostupné.')
@@ -13,7 +13,7 @@ export async function openGraph(bytes,accelerator,threads,target){
   const session=await ort.InferenceSession.create(bytes,nn?
     {executionProviders:[{name:'webnn',deviceType:target==='gpu'?'gpu':'npu'},'wasm'],preferredOutputLocation:location}:gpu?
     {executionProviders:['webgpu'],preferredOutputLocation:location}:
-    {executionProviders:['wasm']})
+    {executionProviders:['wasm'],...(disableFusion?{graphOptimizationLevel:'disabled'}:{})})
   const backend=nn?'ONNX · WebNN požadováno / CPU':gpu?'ONNX · WebGPU':'ONNX · CPU'+(count>1?' · limit '+count+' vlákna':'')
   function verify(output){
     if(location&&output.location!==location)throw Error('Modul nepotvrdil akceleraci.')

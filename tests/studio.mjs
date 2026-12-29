@@ -342,3 +342,22 @@ const sensors=[0,1,2].map(t=>({white:110,black:[10,10,10,10],at:(x,y)=>10+10*t+2
 const mosaic=await blendFrames({sensors,shape:[1,3,1,1,4]},async tile=>tile.slice(65536,131072),()=>{})
 assert.deepEqual([...mosaic].map(v=>Math.round(100*v)),[10,11,12,13])
 console.log('Temporal RGB / RGGB order, padding, overlap, geometry and rejection passed')
+
+assert.deepEqual(nativeShape('two-shots',1,512,384).input,[1,1,192,256,4])
+assert.deepEqual(nativeShape('glow-fm',1,640,480).input,[1,1,480,640,3])
+assert.throws(()=>nativeShape('two-shots',2,128,96))
+assert.throws(()=>nativeShape('two-shots',1,127,96))
+assert.throws(()=>nativeShape('glow-fm',2,256,256))
+assert.throws(()=>nativeShape('glow-fm',1,1921,1080))
+const dark=[{black:10,white:110,at:(x,y)=>5+x*10+y*100}]
+for(const lrid of [true,false]){
+  const raw=await blendFrames({sensors:dark,shape:[1,1,1,1,4]},async tile=>tile,()=>{},{ratio:2,lrid})
+  assert.deepEqual([...raw].map(v=>Math.round(10*v)),lrid?[-1,1,19,21]:[0,1,10,10])
+}
+const rgb=Uint8Array.from({length:271*175*3},(_,i)=>i%251)
+const merged=await blendFrames({data:rgb,shape:[1,1,175,271,3]},async (tile,dims)=>{
+  assert.deepEqual(dims,[1,1,256,256,3])
+  return tile
+},()=>{},{edge:256})
+assert.ok(merged.every((v,i)=>Math.abs(v-rgb[i]/255)<1e-6))
+console.log('2-Shots RAW exposure, GLOW-FM overlap and input constraints passed')

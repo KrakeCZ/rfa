@@ -2,7 +2,7 @@ const el=id=>document.getElementById(id)
 export function ports(signal){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=temporal',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=raw93',{type:'module'})
     const stop=()=>finish(signal.reason)
     const watchdog=()=>setTimeout(()=>finish(Error('Výpočet dvě minuty neohlásil pokrok.')),120000)
     let timer=watchdog()

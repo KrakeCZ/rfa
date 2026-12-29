@@ -40,8 +40,8 @@ Každý kandidát vyžaduje ověření konkrétního exportu, licence, otisku, v
 | Learning to See in the Dark | Bayerova maska, černá a bílá úroveň, expoziční poměr a barevný převod |
 | FastLLVE | Potřebné sousední snímky, latence, střih a začátek či konec klipu |
 | BRVE | RAW video, pořadí kanálů, rozsah podpory snímačů a pracovní paměť |
-| 2-Shots in the Dark | Požadavky na dvojici expozic, registraci, pohyb a šum |
-| GLOW-FM | Dostupný export, opakovatelnost a možné domyšlené detaily. Pouze označený experiment mimo vědecký výstup |
+| 2-Shots in the Dark | Původní SID/ELD a LRID na jednom DNG, otestovat kalibraci snímače. Dva RGB vstupy pro vlastní ONNX |
+| GLOW-FM | Varianta S s TAESD3, ověřit detaily a hranice dlaždic na skutečných snímcích. Pouze označený experiment mimo vědecký výstup |
 
 Neznámý otisk nesmí převzít cizí adaptér. Otestovat záměnu vstupů, nesprávný typ, neplatný tvar i chybějící metadata. Zachovat omezení pro vlastní TFLite. Bez modelových vah a objektových detektorů v distribuci.
 

@@ -3,7 +3,7 @@ import {computeWorker} from './live/nn-window.js?v=auto1'
 import {nnReasons} from './live/nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from './lab/policy.js?v=auto1'
 import {mountHardware,cancelHardware} from './lab/hardware.js?v=pair'
-import {catalog} from './live/catalog.js?v=unified'
+import {catalog} from './live/catalog.js?v=raw93'
 const selectedAdapter=catalog(document.querySelector('#families'),file=>{
   if(mode!=='custom')throw Error('Nejdřív zvol Vlastní model.')
   return openModel(file)
@@ -41,19 +41,28 @@ $('#useMir').onclick=()=>{
   show('mir')
   $('#quality').focus()
 }
+const weightKinds=['sid','fastllve','brve','two-shots','glow-fm']
 function weightKind(){
   const kind=mode==='custom'&&selectedAdapter()
-  return ['sid','fastllve','brve'].includes(kind)?kind:null
+  return weightKinds.includes(kind)?kind:null
 }
+function updatePicker(){
+  const local=$('#localModel')
+  local.multiple=weightKind()==='glow-fm'
+  const formats={zero:'.pth,.tflite',mir:'.zip,.tflite',custom:'.tflite,.pt,.pth,.onnx',astro:'.onnx'}
+  if(local.multiple)formats.custom='.ckpt,.safetensors'
+  local.accept=weightKind()==='sid'?'':formats[mode]+',application/octet-stream'
+}
+$('#families select').addEventListener('change',updatePicker)
 const refresh=library($('#library'),()=>{
   const kind=weightKind()
   return kind?{kind,file:lab.weightFile(kind)}:{kind:mode,file:files[mode]}
 },file=>weightKind()?lab.openWeight(weightKind(),file):openModel(file),
-  (kind,hash)=>['sid','fastllve','brve'].includes(kind)?lab.validateWeight(kind,hash):undefined)
+  (kind,hash)=>weightKinds.includes(kind)?lab.validateWeight(kind,hash):undefined)
 for(const selector of ['#families select','#portModel','#portManifest','#sequenceMode','#sidMode']){
   $(selector).addEventListener('change',()=>queueMicrotask(refresh))
 }
-import {tools} from './lab/tools.js?v=catalog'
+import {tools} from './lab/tools.js?v=raw93'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -230,7 +239,8 @@ function show(next,sample=false) {
   $('#chosen').textContent=files[mode]?.name||''
   if(mode==='custom'&&spec)$('#chosen').textContent+=' · '+spec.input.w+' × '+spec.input.h+' · '+spec.input.dtype+' · '+spec.input.layout
   $('#pickName').textContent=files[mode]?'Změnit model':mode==='astro'?'Vybrat .onnx':mode==='mir'?'Vybrat MIRNet':'Vybrat model'
-  $('#localModel').accept=({zero:'.pth,.tflite',mir:'.zip,.tflite',custom:'.tflite,.pt,.pth,.onnx',astro:'.onnx'})[mode]+',application/octet-stream'
+  updatePicker()
+
   const load=mode==='zero'&&!files.zero
   $('#run').textContent=load?'Načíst model a vytvořit náhled':'Vytvořit náhled'
   $('#whole').textContent=load?'Načíst model a zpracovat fotku':'Zpracovat fotku'
@@ -429,7 +439,7 @@ function run(chain) {
 }
 $('#run').onclick=()=>mode==='fast'&&lab.settings().accelerator==='wasm'?fast():run()
 $('#localModel').onchange=async e=>{
-  const file=e.target.files[0]
+  const file=weightKind()==='glow-fm'?lab.glowFile(e.target.files):e.target.files[0]
   e.target.value=''
   if(file&&weightKind())return lab.openWeight(weightKind(),file)
   return openModel(file)
