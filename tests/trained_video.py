@@ -54,6 +54,7 @@ COMPARE = """async ({kind,hash,side})=>{
 
 
 def trained(browser,url):
+    retinex(browser,url)
     profiles=json.loads((ROOT/'assets/rt/profiles.js').read_text().split('export const profiles=')[1])
     source=(ROOT/'assets/live/models.js').read_text()
     def value(key):
@@ -196,5 +197,54 @@ def portrait_sr(browser,url):
                     '-show_entries','stream=width,height,nb_read_frames','-of','csv=p=0',str(save.value.path())])
                 print('Portrait SR',src,result,p.inner_text('#labStatus'),flush=True)
                 assert result.decode().strip()==dst+','+str(duration)
+    finally:
+        p.close()
+
+
+def retinex(browser,url):
+    base='https://raw.githubusercontent.com/weichen582/RetinexNet/fdc15ebc179209d17c77371a825df351a5be3ff5/model/'
+    parts={}
+    try:
+        for name in ['Decom','Relight']:
+            link=base+name+'/RetinexNet-tensorflow.data-00000-of-00001'
+            with urlopen(link,timeout=25) as f:
+                parts[link]=f.read(5000000)
+    except (URLError,TimeoutError) as e:
+        print('Skipped download RetinexNet',str(e),flush=True)
+        return
+    p=browser.new_page()
+    try:
+        p.route(base+'**',lambda route:route.fulfill(body=parts[route.request.url],headers={'Access-Control-Allow-Origin':'*'}))
+        p.goto(url)
+        p.wait_for_selector('#before[data-ready]')
+        p.click('#custom')
+        p.click('#families summary')
+        p.click('#getRetinex')
+        from playwright.sync_api import expect
+        expect(p.locator("#chosen")).to_contain_text("RetinexNet",timeout=20000)
+        rgb=p.evaluate("""async ()=>{
+          const {downloadRetinex}=await import('./assets/rt/retinex.js')
+          const file=await downloadRetinex()
+          const api=await import('./assets/live/custom.js')
+          const {bytes,spec}=await api.readCustom(file)
+          const ort=await import('./assets/ort/ort.wasm.min.mjs')
+          ort.env.wasm.numThreads=1
+          ort.env.wasm.wasmPaths=new URL('./assets/ort/',location.href).href
+          const session=await ort.InferenceSession.create(bytes,{executionProviders:['wasm']})
+          const result=[]
+          for(const color of [[32,48,72],[112,64,48]]){
+            const data=new Float32Array(3*16384)
+            color.forEach((v,c)=>data.fill(v/255,c*16384,(c+1)*16384))
+            const input=new ort.Tensor('float32',data,spec.input.shape)
+            const {output}=await session.run({input})
+            result.push(color.map((_,c)=>output.data[c*16384+8256]*255))
+            output.dispose();input.dispose()
+          }
+          await session.release()
+          return result
+        }""")
+        print('RetinexNet WASM',rgb,flush=True)
+        for actual,ref in zip(rgb,[[77.44,128.62,194.13],[183.44,102.18,78.07]]):
+            assert all(abs(a-b)<0.2 for a,b in zip(actual,ref))
     finally:
         p.close()

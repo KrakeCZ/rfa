@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b111b">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; img-src 'self' blob:; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/ https://raw.githubusercontent.com/weichen582/RetinexNet/fdc15ebc179209d17c77371a825df351a5be3ff5/model/">
   <title>Vision Studio V1.0 · vývoj · Noční režim, fotografie a video</title>
   <meta name="description" content="Porovnej tmavý snímek před úpravou a po ní. Vyzkoušej Zero-DCE 512 přímo v telefonu a prozkoumej 19 zdrojových souborů z AiChatu.">
   <link rel="manifest" href="assets/vision.webmanifest">
@@ -237,6 +237,9 @@
        <label>Výška <input type="number" id="videoHeight" min="2" max="3840" step="2" value="1080"></label></div>
        <label class="check"><input type="checkbox" id="videoDisk"> Průběžný zápis videa na disk · experiment</label>
        <small>Do 30 minut a 2 GiB na vstupu i výstupu podle místa a datového toku. Real-ESRGAN zůstává do 60 sekund. Video se dočasně ukládá v tomto prohlížeči. Stáhni ho před zavřením výsledku. Po pádu mohou zůstat místní kopie.</small>
+       <label class="check"><input type="checkbox" autocomplete="off" id="resumeVideo"> Uložit nebo obnovit výpočet videa</label>
+       <small id="videoBuild" data-build="<!-- UI -->">Jen na soukromém zařízení. Ukládá hotové snímky jako PNG v prohlížeči do 2 GiB podle místa. Po přerušení vyber stejný klip, model i nastavení a znovu zaškrtni tuto volbu. Kódování a zvuk začnou od začátku. Po úspěchu se snímky smažou. Prohlížeč může data uvolnit.</small>
+       <button id="forgetVideo">Smazat snímky pro obnovu videa</button>
        <button id="clearVideoTemp">Smazat nepoužívané dočasné soubory videa</button>
        <label>Zpracování pohybu<select id="videoMotion"><option value="off">Vypnuto</option><option value="noise">Časové odšumování</option><option value="steady">Stabilizace</option><option value="both">Stabilizace a odšumování</option></select></label>
        <small>Stabilizace mírně ořízne okraje. Při střihu nebo velkém pohybu se staré snímky nepřimíchají.</small>
@@ -256,7 +259,9 @@
        <small id="rawName"></small>
      </details>
      <details id="batch"><summary>Dávkové zpracování fotografií <svg><use href="#plus"/></svg></summary>
-       <p>Vyber nahoře model a nastavení pro celou fotku. Zpracuje se postupně až 50 souborů. Každý výsledek bude PNG v původní velikosti do 64 Mpx. Výsledky se automaticky rozdělí do samostatných ZIPů do 512 MiB. Stáhni všechny části před zavřením výsledku. BigTIFF a zvětšení jsou dostupné samostatně.</p>
+       <p>Vyber nahoře model a nastavení pro celou fotku. Zpracuje se postupně až 50 souborů. Výchozí výstup je PNG v původní velikosti do 64 Mpx. Výsledky se automaticky rozdělí do samostatných ZIPů do 512 MiB. Stáhni všechny části před zavřením výsledku. Zvětšení je dostupné samostatně.</p>
+       <label class="check"><input id="batchDisk" type="checkbox" autocomplete="off" disabled> Místo ZIPu zapsat BigTIFF do nové podsložky</label>
+       <small>Vyžaduje výběr cílové složky v prohlížeči. JPEG/PNG/WebP/AVIF do 210 Mpx, 32 768 px na straně a 128 MiB podle dekodéru. RAW má vlastní limit. Vypni automatický kontrast a ukládání dávky. Zdroj se dekóduje celý, 200 Mpx může vyžadovat přes 800 MB RAM a 600 MB na disku.</small>
        <div class="labbuttons"><label class="pick">Vybrat fotky<input type="file" multiple id="photos" accept=".jpg,.jpeg,.png,.webp,.avif,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef,.hdr"></label><label class="pick" id="batchFolder" hidden>Vybrat složku<input type="file" id="folderInput" webkitdirectory multiple></label><button id="openQueue" disabled>Prohlédnout výběr</button><button id="runBatch" disabled>Zpracovat dávku</button></div>
        <label class="check"><input type="checkbox" id="saveQueue" autocomplete="off"> Uložit dávku pro pokračování po zavření stránky</label>
        <small>V tomto prohlížeči zůstanou kopie vybraných fotografií včetně metadat, nastavení úprav a hotové PNG až do smazání nebo vyčištění úložiště. Model se neukládá. Obnova znovu zpracuje nedokončené snímky. Používej na soukromém zařízení.</small>
@@ -288,11 +293,12 @@
        <label class="check"><input type="checkbox" id="cfaFits" disabled> Kalibrovat Bayer DNG před vyvoláním · experiment</label>
        <small>Pouze nekomprimovaný 16bitový DNG do 16 Mpx v hlavním IFD. Vyžaduje model snímače, ISO a čas expozice. Vyber Bias, Dark a Flat také v DNG. Výstup má poloviční šířku i výšku, bez vyvážení bílé. Změna režimu vymaže výběr souborů.</small>
        <label class="check"><input type="checkbox" id="rgbFits" disabled> Zachovat barvy · RGB FITS do 4 Mpx</label>
-       <small>Tři lineární roviny R, G, B. Zarovnání je společné podle jasu. Vypni sigma-clipping a ořezaný průměr. K otevření použij prohlížeč pro trojrozměrný FITS.</small>
+       <small>Tři lineární roviny R, G, B. Zarovnání je společné podle jasu. Vypni ořezaný průměr. Sigma-clipping vyřazuje celou trojici RGB při odchylce v kterémkoli kanálu. K otevření použij prohlížeč pro trojrozměrný FITS.</small>
        <label class="check"><input type="checkbox" id="jpegFits" disabled> Povolit i JPEG/JPG · experiment</label>
        <small>JPEG je ztrátový. JPEG a PNG používají 8bitový převod sRGB. Nevhodné pro fotometrii.</small>
        <label class="check"><input type="checkbox" id="alignFits"> Zarovnat hvězdy · posun a rotace</label>
        <label class="check"><input type="checkbox" id="rejectFits"> Vynechat rozmazané expozice</label>
+       <label class="check"><input type="checkbox" id="simdFits" checked> Urychlit RGB sigma-clipping přes WASM SIMD · záloha JS</label>
        <label class="check"><input type="checkbox" id="sigmaFits"> Sigma-clipping · 3 σ podle mediánu a MAD</label>
        <small>Pro zarovnání zvol první ostrý snímek s alespoň třemi hvězdami. Sigma-clipping vyžaduje 5 snímků, celkem do 16 Mpx, bez ořezu.</small>
        <label class="check"><input type="checkbox" id="hdrFits"> HDR · přepočítat na sekundu podle EXPTIME</label>
@@ -322,7 +328,7 @@
 <div class="wrap"><aside class="note"><b>Co znamená světlejší místo?</b><p>Zesvětlení může zvýraznit odraz, šum i barvu povrchu. Samo o sobě neprokazuje, že předmět svítí. Z obrázku nelze určit radioaktivitu ani dávku. Na zkoušku stačí obyčejné oranžové víčko pod bílým a modrým světlem.</p></aside></div>
 <details class="wrap catalog" id="researchModels">
  <summary>Výzkumné modely · zdroje a stažení</summary>
- <p>Odkazy vedou k autorům. Dostupnost vah a podmínky použití ověř na stránce projektu. Tyto rodiny zatím nemají ověřené adaptéry ve studiu.</p>
+ <p>Odkazy vedou k autorům. Dostupnost vah a podmínky použití ověř na stránce projektu. RetinexNet lze načíst v nabídce Vlastní model → Modely od autorů a převodníků. Zbývajících pět rodin zatím nemá ověřený adaptér.</p>
  <ul><li><a href="https://github.com/weichen582/RetinexNet" target="_blank" rel="noopener noreferrer">RetinexNet ↗</a> · rozklad osvětlení</li>
 <li><a href="https://github.com/cchen156/Learning-to-See-in-the-Dark" target="_blank" rel="noopener noreferrer">Learning to See in the Dark ↗</a> · RAW snímače</li>
 <li><a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">FastLLVE ↗</a> · video</li>

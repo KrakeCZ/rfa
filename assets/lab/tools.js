@@ -21,7 +21,7 @@ function clearDraft(){
 }
 function fits(files,signal,status) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=cfa',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=simd',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -48,7 +48,7 @@ function fits(files,signal,status) {
       else end(data)
     }
     worker.postMessage({files,preview:el('quickFits').checked,trim:el('trimFits').checked,opt:{
-      cfa:el('cfaFits').checked,rgb:el('rgbFits').checked,photos:el('photoFits').checked,jpeg:el('jpegFits').checked,align:el('alignFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
+      cfa:el('cfaFits').checked,rgb:el('rgbFits').checked,photos:el('photoFits').checked,jpeg:el('jpegFits').checked,align:el('alignFits').checked,simd:el('simdFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
       hdr:el('hdrFits').checked,white:el('whiteFits').valueAsNumber,
       dark:el('darkFits').files[0],bias:el('biasFits').files[0],flat:el('flatFits').files[0]}})
   })
@@ -397,7 +397,14 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       if(task==='batch'){
         const files=retryFile?[retryFile]:queued.slice()
         if(!restore&&(!files.length||files.length>50))throw Error('Vyber 1 až 50 fotografií.')
-        const {batch}=await import('./batch.js?v=queue')
+        let directory
+        if(!restore&&el('batchDisk').checked){
+          if(el('saveQueue').checked)throw Error('Pro BigTIFF vypni ukládání dávky do prohlížeče.')
+          if(c.tuning.contrast)throw Error('Pro BigTIFF vypni automatický kontrast.')
+          const root=await window.showDirectoryPicker({mode:'readwrite'})
+          directory=await root.getDirectoryHandle('Vision-'+crypto.randomUUID(),{create:true})
+        }
+        const {batch}=await import('./batch.js?v=disk')
         const execute=async(files,c,ev,roll,checkpoint)=>{
           signal.throwIfAborted()
           engine=session({...c,transferFrames:true},signal,status)
@@ -420,9 +427,13 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
           const close=()=>{reset();pause.hidden=true;pause.onclick=null}
           signal.addEventListener('abort',close,{once:true})
           const {parts,ok}=await batch(files,ev,c,engine,signal,status,el('batchList'),roll,{
-            checkpoint,wait:()=>gate,retry:file=>run('batch',file)
+            checkpoint,directory,wait:()=>gate,retry:file=>run('batch',file)
           }).finally(()=>{signal.removeEventListener('abort',close);if(!signal.aborted)close()})
           signal.throwIfAborted()
+          if(directory){
+            status('Hotovo · '+ok+' / '+files.length+' · BigTIFF · '+directory.name,1)
+            return
+          }
           deliver(parts[0],'zip',null,c.title+' · '+ok+' PNG')
           if(parts.length>1){
             const prefix='Vision-'+Date.now()
@@ -446,12 +457,12 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
       engine=session({...c,transferFrames:true},signal,status)
       if(task==='video'){
-        const {video}=await import('./video.js?v=disk')
+        const {video}=await import('./video.js?v=resume')
         signal.throwIfAborted()
-        Object.assign(c,{disk:el('videoDisk').checked,bounds:videoBounds(c),size:el('videoSize').value,customWidth:el('videoWidth').valueAsNumber,
+        Object.assign(c,{resume:el('resumeVideo').checked,build:el('videoBuild').dataset.build,disk:el('videoDisk').checked,bounds:videoBounds(c),size:el('videoSize').value,customWidth:el('videoWidth').valueAsNumber,
           customHeight:el('videoHeight').valueAsNumber,lock:el('videoLock').checked,motion:el('videoMotion').value})
-        const data=await video(el('clip').files[0],c,engine.process,signal,(n,p)=>
-          status(c.title+' · snímek '+n+' · '+Math.floor(100*p)+' % · '+engine.backend,p))
+        const data=await video(el('clip').files[0],c,engine.process,signal,(n,p,full)=>
+          status((full?'Další snímky se už neukládají · ':'')+c.title+' · snímek '+n+' · '+Math.floor(100*p)+' % · '+engine.backend,p))
         if(signal.aborted){await data.dispose?.();return}
         disposeVideo=data.dispose
         deliver(data.blob,data.ext,null,c.title+' · '+engine.backend)
@@ -567,6 +578,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('halt').onclick=()=>{cancel();report('Zpracování zastaveno.')}
   let queued=[]
   const folder=el('folderInput'),queue=el('fileQueue'),list=el('queuedFiles')
+  el('batchDisk').disabled=typeof window.showDirectoryPicker!=='function'
   el('batchFolder').hidden=!('webkitdirectory' in folder)
   el('openQueue').onclick=()=>queue.showModal()
   el('closeQueue').onclick=()=>queue.close()
@@ -610,6 +622,14 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       clear()
     }
     el(button).onclick=()=>run(task)
+  }
+  el('resumeVideo').disabled=el('forgetVideo').disabled=!(window.indexedDB&&navigator.locks&&crypto.subtle)
+  el('forgetVideo').onclick=async()=>{
+    try{
+      const {discardVideo}=await import('./video-resume.js')
+      await discardVideo()
+      report('Uložené snímky videa byly smazány.')
+    }catch(e){report(e.message)}
   }
   el('videoDisk').disabled=!supported()
   el('clearVideoTemp').disabled=!supported()

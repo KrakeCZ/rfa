@@ -152,3 +152,15 @@ assert.deepEqual(rgbTest.channels.map(x=>[...x]),[[0,1],[1,0],[0,0]])
 assert.throws(()=>videoSize(3840,2160,{size:'native'},200),/512 MiB/)
 assert.ok(videoSize(3840,2160,{size:'native',disk:true},200).estimate>512*1048576)
 console.log('RGB planes, ZIP boundary and video budgets passed')
+
+import {clipRGB} from '../assets/lab/rgb-clip.js'
+for(const simd of [true,false]){
+  const frames=[0,1,2,3,4].map(j=>[j===4?99:1,j,2].map(x=>new Float32Array(513).fill(x)))
+  frames[0][2][0]=NaN
+  for(const f of frames)f[0][1]=NaN
+  const rgb=frames[0].map(()=>new Float64Array(513)),coverage=new Uint8Array(513)
+  assert.equal(clipRGB(frames,rgb,coverage,simd),simd?'C++ / WASM SIMD':'JS')
+  assert.deepEqual(rgb.map(p=>p[512]),[1,1.5,2])
+  assert.deepEqual([coverage[0],coverage[1],coverage[512]],[4,0,4])
+  assert.ok(Number.isNaN(rgb[0][1]))
+}

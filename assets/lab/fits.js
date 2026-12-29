@@ -1,3 +1,4 @@
+import {clipRGB} from './rgb-clip.js'
 // FITS primary image only. Keep the arithmetic separate from the display stretch.
 export function readFits(buffer) {
   const view=new DataView(buffer),fields=new Map(),ascii=new TextDecoder('ascii')
@@ -83,7 +84,7 @@ async function decode(file,opt,role){
 export async function combine(files,progress,preview=false,trim=false,opt={}) {
   const {stars,align,warp,clipped}=await import('./registration.js?v=200')
   const logs=[],frames=[]
-  if(opt.rgb&&(opt.sigma||trim))throw Error('Pro RGB vypni sigma-clipping a ořezaný průměr.')
+  if(opt.rgb&&trim)throw Error('Pro RGB vypni ořezaný průměr.')
   let rgb,loadSensor
   if(opt.cfa){
     if(!opt.photos||opt.hdr)throw Error('Kalibrace DNG vyžaduje import fotografií bez expozičního HDR.')
@@ -190,7 +191,7 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
       logs.push((j+1)+' · '+points.length+' hvězd'+(fit?' · posun '+fit.dx.toFixed(2)+' / '+fit.dy.toFixed(2)+' px · '+(Math.atan2(fit.s,fit.c)*180/Math.PI).toFixed(2)+'°':''))
     }
     used++
-    if(opt.sigma)frames.push(pixels)
+    if(opt.sigma)frames.push(rgb?channels:pixels)
     for(let i=0;i<mean.length;i++){
       const v=pixels?pixels[i]:calibrated(i)
       if(!Number.isFinite(v))continue
@@ -210,7 +211,10 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   }
   const samples=[]
   if(used<(opt.sigma?5:trim?3:1))throw Error('Po vyřazení nezůstalo dost snímků.')
-  if(opt.sigma)for(let i=0;i<w*h;i++){
+  if(opt.sigma&&rgb){
+    logs.push('RGB sigma · '+clipRGB(frames,rgb,count,opt.simd))
+    for(let i=0;i<w*h;i++)mean[i]=.2126*rgb[0][i]+.7152*rgb[1][i]+.0722*rgb[2][i]
+  }else if(opt.sigma)for(let i=0;i<w*h;i++){
     const values=frames.map(f=>f[i]).filter(Number.isFinite)
     clipped(values)
     count[i]=values.length

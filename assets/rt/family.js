@@ -39,7 +39,7 @@ export function setGraphSize(graph,profile,n){
 export async function familyEngine(bytes,spec,accelerator,api,threads,target){
   const gpu=accelerator==='webgpu',nn=accelerator==='webnn'
   if(gpu&&!navigator.gpu)throw Error('WebGPU není k dispozici.')
-  const graph=spec.profile.hvi&&!gpu&&!nn?new Uint8Array(bytes):await materialize(bytes,spec.hash)
+  const graph=spec.profile.retinex||(spec.profile.hvi&&!gpu&&!nn)?new Uint8Array(bytes):await materialize(bytes,spec.hash)
   setGraphSize(graph,spec.profile,spec.input.w)
   const {openGraph}=await import('./onnx.js?v=auto1')
   const {ort,session,backend,verify}=await openGraph(graph,accelerator,threads,target)

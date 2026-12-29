@@ -59,13 +59,15 @@ Expoziční HDR používej s původními FITS. Bias, Dark a Flat lze použít ta
 
 ### Barevné skládání fotografií
 
-V importu fotografií zvol Zachovat barvy. Studio použije stejnou transformaci odvozenou z jasu pro R, G i B. Počítá průměr s limitem 4 Mpx po sloučení bloků. Výsledný FITS obsahuje tři roviny float64 v pořadí RGB. Vyžaduje externí software pro 3D FITS. Rychlý náhled zůstává jasový. Barevný náhled po dokončení používá zvýraznění stínů. Sigma-clipping a ořezaný průměr vyžadují jasový režim.
+V importu fotografií zvol Zachovat barvy. Studio použije stejnou transformaci odvozenou z jasu pro R, G i B. Počítá průměr s limitem 4 Mpx po sloučení bloků. Výsledný FITS obsahuje tři roviny float64 v pořadí RGB. Vyžaduje externí software pro 3D FITS. Rychlý náhled zůstává jasový. Barevný náhled po dokončení používá zvýraznění stínů. Ořezaný průměr vyžaduje jasový režim. RGB sigma-clipping při nejméně pěti platných vzorcích vyřadí celou trojici při odchylce v libovolném kanálu nad 3 × 1,4826 × MAD. Při nulovém MAD ponechá pouze shodné hodnoty. Limit je součet 16 Mpx po zmenšení. C++ / WASM SIMD lze vypnout. Záložní JavaScript sčítá v dvojité přesnosti.
 
 ### Průběžný zápis videa
 
 V podporovaném prohlížeči zapni Průběžný zápis videa na disk. Dočasný výstup používá místní úložiště webu (OPFS). Vyžaduje odhadovanou velikost plus rezervu 10 % a 32 MiB. Strop 30 minut a 2 GiB může datový tok zkrátit. Limit Real-ESRGAN zůstává 60 sekund. Při nedostatku místa sniž rozměry nebo zkrať klip. Běžný režim v paměti zůstává k dispozici.
 
-Po kontrole stop ulož soubor a počkej na dokončení stažení. Zavření výsledku odstraní místní pracovní soubor. Po přerušení může zůstat dočasná kopie. Tlačítko pro smazání nepoužívaných souborů videa vynechá výsledky uzamčené v živých kartách. Rozpracovaný export se po pádu neobnoví.
+Po kontrole stop ulož soubor a počkej na dokončení stažení. Zavření výsledku odstraní místní pracovní soubor. Po přerušení může zůstat dočasná kopie. Tlačítko pro smazání nepoužívaných souborů videa vynechá výsledky uzamčené v živých kartách. Samotný pracovní soubor po pádu nestačí pro obnovu.
+
+Volba Uložit nebo obnovit výpočet videa umožňuje zachovat vypočítané snímky v IndexedDB i po zavření stránky. Použij ji jen na soukromém zařízení. Znovu vyber stejný soubor a model, stejné nastavení a stejnou sestavu webu. Opět zaškrtni obnovu a spusť zpracování. Studio ověří obsah vstupů a kontrolní součty PNG. Časové filtry se přehrají od začátku a zvuk i video se nově zakódují. Uložené snímky přeskočí výpočet modelu. Po zaplnění 2 GiB nebo nedostatku místa pokračuje export bez dalších uložených snímků. Úspěšný export záznam odstraní. Přerušený výpočet lze smazat tlačítkem Smazat snímky pro obnovu videa. Prohlížeč může data uvolnit.
 
 ### Kalibrace Bayer DNG před převodem
 
@@ -74,3 +76,11 @@ Po zapnutí importu fotografií zvol Kalibrovat Bayer DNG. Změna režimu vymaž
 Vyber hlavní snímky a podle potřeby samostatný Bias, Dark včetně biasu a Flat. Kontroluje se označení fotoaparátu, ISO, rozměry, vzor masky, úrovně a čas. Ověř také shodný fyzický snímač, nastavení optiky a teplotu. Z hlavního snímku se odečte Dark, při jeho absenci Bias nebo černá úroveň. Flat po odečtu biasu nebo černé úrovně se normalizuje pro každou ze čtyř poloh zvlášť. Neplatné a nasycené bloky se nezapočítají.
 
 Každý blok 2 × 2 dává jeden pixel, zelené hodnoty se průměrují. Výstup je v hodnotách snímače bez barevné matice a vyvážení bílé. Expoziční HDR je dostupné pouze pro původní 2D FITS.
+
+### Velké fotografie v dávce
+
+Při dostupnosti výběru adresáře lze dávku uložit do nové podsložky jako dlaždicové BigTIFF RGB8 v původním rozlišení. Každý dokončený soubor se uzavře samostatně. Vypni automatický kontrast a ukládání fronty. Vstupy dekódované přes createImageBitmap mají strop 210 Mpx, 32 768 px na stranu a 128 MiB. Dekodér musí pojmout celý vstup. Limity RAW se nemění. Běžný režim dál vytváří PNG do ZIPů.
+
+### RetinexNet
+
+V režimu Vlastní model otevři Modely od autorů a převodníků. Tlačítko RetinexNet stáhne dva původní checkpointy z [projektu autorů](https://github.com/weichen582/RetinexNet/tree/fdc15ebc179209d17c77371a825df351a5be3ff5), zkontroluje SHA-256 a sestaví graf RGB 128 × 128. Pro další práci offline zvol Uložit model. Váhy nejsou součástí webu. Ověř si podmínky autorů pro zamýšlené použití. Experiment používá DecomNet a RelightNet s pevným rozlišením. Barvy a okraje dlaždic zkontroluj na vlastní scéně.
