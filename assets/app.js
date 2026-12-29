@@ -3,8 +3,8 @@ import {computeWorker} from './live/nn-window.js?v=auto1'
 import {nnReasons} from './live/nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from './lab/policy.js?v=auto1'
 import {mountHardware,cancelHardware} from './lab/hardware.js?v=pair'
-import {catalog} from './live/catalog.js?v=retinex'
-catalog(document.querySelector('#families'),file=>{
+import {catalog} from './live/catalog.js?v=unified'
+const selectedAdapter=catalog(document.querySelector('#families'),file=>{
   if(mode!=='custom')throw Error('Nejdřív zvol Vlastní model.')
   return openModel(file)
 })
@@ -32,7 +32,7 @@ const buttons={zero:'zero',mir:'mirnet',fast:'fast',custom:'custom',astro:'astro
 const files={},astroHashes=new WeakMap()
 let demo=true,mirReady=false,pending=null,mode='zero',seq=0,notice,timer,spec,output,token=0
 let fullSize=false
-import {library} from './live/library.js?v=1'
+import {library} from './live/library.js?v=weights'
 const profiles=setupTuning()
 resolution($('#quality'),'photo',128)
 $('#useMir').onclick=()=>{
@@ -41,8 +41,19 @@ $('#useMir').onclick=()=>{
   show('mir')
   $('#quality').focus()
 }
-const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
-import {tools} from './lab/tools.js?v=weights'
+function weightKind(){
+  const kind=mode==='custom'&&selectedAdapter()
+  return ['sid','fastllve','brve'].includes(kind)?kind:null
+}
+const refresh=library($('#library'),()=>{
+  const kind=weightKind()
+  return kind?{kind,file:lab.weightFile(kind)}:{kind:mode,file:files[mode]}
+},file=>weightKind()?lab.openWeight(weightKind(),file):openModel(file),
+  (kind,hash)=>['sid','fastllve','brve'].includes(kind)?lab.validateWeight(kind,hash):undefined)
+for(const selector of ['#families select','#portModel','#portManifest','#sequenceMode','#sidMode']){
+  $(selector).addEventListener('change',()=>queueMicrotask(refresh))
+}
+import {tools} from './lab/tools.js?v=catalog'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -420,6 +431,7 @@ $('#run').onclick=()=>mode==='fast'&&lab.settings().accelerator==='wasm'?fast():
 $('#localModel').onchange=async e=>{
   const file=e.target.files[0]
   e.target.value=''
+  if(file&&weightKind())return lab.openWeight(weightKind(),file)
   return openModel(file)
 }
 async function openModel(file){
@@ -541,7 +553,7 @@ for(const row of entries) {
   row.querySelector('.expand').onclick=e=>viewer(row,e.currentTarget.dataset.all!=='true')
 }
 function jump() {
-  const el=document.getElementById(location.hash.slice(1))
+  const el=document.getElementById(location.hash==='#researchModels'?'modely':location.hash.slice(1))
   if (!el) return
   if (hashMode()&&!lab.busy) {
     if (!$('#cancel').hidden) stop()

@@ -38,7 +38,18 @@ def batch_test(browser,url,graph):
         return dict(name=name,mimeType='application/octet-stream',buffer=buf)
     p.click('#custom')
     p.click('#families summary')
-    assert p.locator('#families option').count()==15
+    assert p.locator('#families option').count()==23
+    assert not p.locator('#researchModels, #modely ul').count()
+    for row in p.locator('#modely tr[data-format]').all():
+        name=row.locator('th').text_content()
+        p.select_option('#families select',label=name+' · '+row.get_attribute('data-format'))
+        expect(p.locator('#families a.support')).to_have_attribute('href',row.locator('td:last-child a').first.get_attribute('href'))
+        assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    p.select_option('#families select',label='FastLLVE · Indoor · PTH')
+    p.click('#families a[href="#ports"]')
+    expect(p.locator('#sequenceMode')).to_have_value('fastllve')
+    p.select_option('#sequenceMode','')
+    p.click('#ports > summary')
     p.select_option('#families select',label='SCI · medium · PT')
     expect(p.locator('#families a')).to_have_attribute('href', 'https://raw.githubusercontent.com/vis-opt-group/SCI/f6f88fd73cd614dbeee17d61a0dbde3678b7e183/CVPR/weights/medium.pt')
     assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')

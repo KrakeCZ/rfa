@@ -587,26 +587,35 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     }
     throw Error('SHA-256 nesouhlasí. Vyber původní váhy pro tento adaptér.')
   }
-  const refreshWeights=library(el('portLibrary'),()=>({kind:portKind(),file:model.files[0]}),file=>{
+  function loadWeight(file){
     if(controller)return
     const transfer=new DataTransfer()
     transfer.items.add(file)
     model.files=transfer.files
     model.dispatchEvent(new Event('change'))
-  },validateWeight)
-  for(const link of document.querySelectorAll('[data-adapter]'))link.onclick=event=>{
-    if(controller){event.preventDefault();return}
-    const kind=link.dataset.adapter
-    if(portKind()===kind)return
+  }
+  const refreshWeights=library(el('portLibrary'),()=>({kind:portKind(),file:model.files[0]}),loadWeight,validateWeight)
+  function selectAdapter(kind){
+    if(controller)return false
+    if((sid.checked?'sid':sequence.value)===kind&&!manifest.files.length)return true
     if((model.files.length||manifest.files.length||el('portResults').children.length)&&
       !confirm('Přepnout adaptér a zrušit výběr modelu, profilu a výsledku? Uložené kopie zůstanou.')){
-      event.preventDefault()
-      return
+      return false
     }
     model.value=manifest.value=''
     sequence.value=kind==='sid'?'':kind
     sid.checked=kind==='sid'
     sequence.dispatchEvent(new Event('change'))
+    return true
+  }
+  for(const link of document.querySelectorAll('[data-adapter]'))link.onclick=event=>{
+    if(!selectAdapter(link.dataset.adapter))event.preventDefault()
+  }
+  function openWeight(kind,file){
+    if(!selectAdapter(kind))return
+    loadWeight(file)
+    el('ports').open=true
+    el('ports').scrollIntoView({block:'start'})
   }
   refreshWeights()
   el('sequenceMode').addEventListener('change',()=>{
@@ -687,7 +696,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     cancel()
     if(!event.persisted)disposeVideo?.()
   })
-  return {describe,settings,get busy(){return !!controller},reset(img,demo){
+  return {describe,settings,validateWeight,openWeight,weightFile:kind=>portKind()===kind?model.files[0]:undefined,get busy(){return !!controller},reset(img,demo){
     cancel()
     clear()
     original?.close?.()

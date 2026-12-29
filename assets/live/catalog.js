@@ -6,7 +6,33 @@ export function catalog(container,open){
   const note=container.querySelector('small')
   select.replaceChildren(...profiles.map(({name,url},i)=>
     new Option(name+' · '+url.split('?')[0].split('.').pop().toUpperCase(),i)))
+  // Only the photo studio has a sequence/RAW adapter. Reuse its download table.
+  const rows=[...document.querySelectorAll('#modely tr[data-format]')]
+  for(const row of rows)select.add(new Option(row.cells[0].textContent+' · '+row.dataset.format,select.length))
+  const help=container.querySelector('p')
+  const extra=document.createElement('p')
+  download.after(extra)
+  const button=document.createElement('button'),info=document.createElement('small')
   select.onchange=()=>{
+    const row=rows[select.selectedIndex-profiles.length]
+    const adapter=row?.querySelector('[data-adapter]')
+    extra.replaceChildren()
+    extra.hidden=!adapter
+    help.hidden=button.hidden=info.hidden=!!adapter
+    if(row){
+      const [source,author]=row.cells[2].querySelectorAll('a')
+      download.href=source.href
+      download.textContent=(adapter?'Stáhnout ':'Autoři · ')+row.cells[0].textContent+' ↗'
+      note.textContent=row.dataset.hint
+      if(adapter){
+        const launch=document.createElement('a')
+        launch.href='#ports'
+        launch.textContent='Otevřít adaptér'
+        launch.onclick=e=>{e.preventDefault();adapter.click()}
+        extra.append(author.cloneNode(true),' · ',launch)
+      }
+      return
+    }
     const {edge,url,name,hash}=profiles[select.selectedIndex]
     download.href=url
     download.textContent='Stáhnout '+name+' ↗'
@@ -14,7 +40,6 @@ export function catalog(container,open){
       +(/Retinexformer|HVI|^Multinex ·/.test(name)?' Náročnější model, začni náhledem.':'')
   }
   select.onchange()
-  const button=document.createElement('button'),info=document.createElement('small')
   button.type='button'
   button.id='getRetinex'
   button.textContent='Načíst RetinexNet · experiment'
@@ -32,4 +57,5 @@ export function catalog(container,open){
     }catch(e){info.textContent='RetinexNet · '+e.message}
     finally{button.disabled=false}
   }
+  return ()=>rows[select.selectedIndex-profiles.length]?.querySelector('[data-adapter]')?.dataset.adapter
 }

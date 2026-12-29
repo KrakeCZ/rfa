@@ -233,6 +233,9 @@ textarea{width:100%;display:block;margin:10px 0}
 .catalog thead{background:#8098bd1c}
 .catalog th:last-child{width:45%}
 .catalog td a{display:block;padding-block:6px}
+.catalog tr[data-format] td:last-child a{display:inline-block}
+.catalog tr[data-format] td:last-child a+a{margin-left:12px}
+.catalog tr[data-format] td:nth-child(2) a{padding:0}
 @media(max-width:650px){
  .catalog thead{position:absolute;clip-path:inset(100%)}
  .catalog tr{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);padding-block:8px}

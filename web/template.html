@@ -128,7 +128,6 @@
    <small id="astroHint" hidden>Experiment pro fotografie. Vyber jeden ze <a href="#modely">šesti modelů Cosmic Clarity</a>. Vstup i výstup mají 256 × 256 px. Výpočet na CPU může chvíli trvat.</small>
    <small id="photoLimit" hidden>Model může detaily přidat i potlačit. RTG a PET/CT patří k posouzení odborníkovi s původními daty.</small>
    <details class="library" id="library"></details>
-   <a href="#researchModels">Šest výzkumných rodin · odkazy autorů</a>
    <details id="studio"><summary>Obraz a model · barvy, jas, expozice, kontrast a gama <svg><use href="#plus"/></svg></summary>
      <label for="color">Zpracování barev</label>
      <select id="color">
@@ -174,7 +173,7 @@
      <!-- HARDWARE -->
      <details id="ports"><summary>Adaptéry ONNX · více vstupů a výstupů <svg><use href="#plus"/></svg></summary>
       <p>Expertní režim pro důvěryhodné lokální exporty. Výpočet na CPU přijímá až osm pojmenovaných tenzorů float32 v každém směru. Profil určuje jejich tvary a SHA-256 modelu. Shoda s vlastním profilem nepotvrzuje původ souboru.</p>
-      <a href="#modely">Stáhnout podporované váhy od autorů</a>
+      <a href="#modely">Modely od autorů a převodníků</a>
       <label>Model ONNX, FastLLVE, BRVE nebo SID Sony<input type="file" id="portModel"></label>
       <label>Profil JSON<input type="file" id="portManifest" accept=".json"></label>
       <label>Rodina modelu<select id="sequenceMode">
@@ -345,32 +344,22 @@
  </div>
 </section>
 <div class="wrap"><aside class="note"><b>Co znamená světlejší místo?</b><p>Zesvětlení může zvýraznit odraz, šum i barvu povrchu. Samo o sobě neprokazuje, že předmět svítí. Z obrázku nelze určit radioaktivitu ani dávku. Na zkoušku stačí obyčejné oranžové víčko pod bílým a modrým světlem.</p></aside></div>
-<details class="wrap catalog" id="researchModels">
- <summary>Výzkumné modely · zdroje a stažení</summary>
- <p>Odkazy vedou k autorům. Dostupnost vah a podmínky použití ověř na stránce projektu. RetinexNet lze načíst v nabídce Vlastní model → Modely od autorů a převodníků. Pro přímé spuštění SID Sony, FastLLVE a BRVE LLRVD použij <a href="#modely">výběr adaptéru a vah</a>. Odkazy níže vedou i na trénovací formáty, které prohlížeč přímo nespustí.</p>
- <ul><li><a href="https://github.com/weichen582/RetinexNet" target="_blank" rel="noopener noreferrer">RetinexNet ↗</a> · rozklad osvětlení</li>
-<li><a href="https://github.com/cchen156/Learning-to-See-in-the-Dark" target="_blank" rel="noopener noreferrer">Learning to See in the Dark ↗</a> · <a href="https://github.com/cchen156/Learning-to-See-in-the-Dark/blob/master/download_models.py">Sony a Fuji · stažení checkpointů</a></li>
-<li><a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">FastLLVE ↗</a> · <a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO?usp=sharing">Váhy FastLLVE</a></li>
-<li><a href="https://github.com/zhanggengchen/BRVE" target="_blank" rel="noopener noreferrer">BRVE ↗</a> · <a href="https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view?usp=sharing">BRVE LLRVD</a> · <a href="https://drive.google.com/file/d/1FWbj0_XZCAjVHk0t9yez6Mamai3tiBnC/view?usp=sharing">BRVE SMOID (bez přímé podpory)</a></li>
-<li><a href="https://github.com/IVRL/2-Shots-in-the-Dark" target="_blank" rel="noopener noreferrer">2-Shots in the Dark ↗</a> · <a href="https://drive.google.com/drive/folders/1Hz4rzV8578lHCTzQkwCHE2nrphQy1QYG?usp=sharing">Váhy a kalibrační data</a></li>
-<li><a href="https://arm-research.github.io/AAIR-GLOW-FM/" target="_blank" rel="noopener noreferrer">GLOW-FM ↗</a> · <a href="https://github.com/arm-research/AAIR-GLOW-FM/releases/tag/v1.0.0">Generativní checkpointy</a> · mimo vědecký výstup</li>
-</ul>
-</details>
 <details class="wrap catalog" id="modely">
  <summary>Modely ke stažení přímo od autorů a převodníků <svg><use href="#plus"/></svg></summary>
- <p><b>Adaptéry pro série a RAW</b> · Stáhni váhy, otevři adaptér a vyber stažený soubor. Profil JSON nech prázdný. Ověřenou kopii si můžeš uložit v místní knihovně. <a href="#researchModels">Všechny výzkumné projekty</a></p>
- <ul>
-  <li><a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">FastLLVE ↗</a> · <a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener noreferrer">Indoor, Outdoor nebo SMID (.pth) ↗</a> · 3, 5 nebo 7 PNG/JPEG · <a href="#ports" data-adapter="fastllve">Otevřít FastLLVE</a></li>
-  <li><a href="https://github.com/ying-fu/BRVE" target="_blank" rel="noopener noreferrer">BRVE ↗</a> · <a href="https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view" target="_blank" rel="noopener noreferrer">LLRVD (.pth) ↗</a> · 3 nekomprimované DNG RGGB · <a href="#ports" data-adapter="brve">Otevřít BRVE</a></li>
-  <li><a href="https://github.com/cchen156/Learning-to-See-in-the-Dark" target="_blank" rel="noopener noreferrer">Learning to See in the Dark ↗</a> · <a href="https://drive.google.com/file/d/1wmx7AM6XWHjHIvpErmIouQgbQoMxAymG/view" target="_blank" rel="noopener noreferrer">Sony (84 MiB) ↗</a> · 1 nekomprimovaný DNG · <a href="#ports" data-adapter="sid">Otevřít SID Sony</a></li>
- </ul>
- <p><b>Fotografie a kamera</b></p>
- <p>Stáhni soubor, vrať se k <a href="#foto">fotce</a> a zvol uvedený režim. Soubory zůstávají u tebe. Kamera podporuje také profily z nabídky Vlastní model. Video používá stejný výběr jako fotka.</p>
+ <p>U <a href="#foto">fotografie</a> zvol uvedený režim. U sérií a RAW otevři adaptér ve druhém sloupci. 2-Shots a GLOW-FM potřebují vlastní ONNX s profilem JSON.</p>
  <table><thead><tr><th>Úprava</th><th>Režim</th><th>Stáhnout</th></tr></thead><tbody>
 <tr><th scope="row">Zero-DCE · originál</th><td>Zero-DCE</td><td><a href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth" target="_blank" rel="noopener noreferrer">Epoch99.pth ↗</a></td></tr>
 <tr><th scope="row">Zero-DCE · FP32</th><td>Zero-DCE nebo vlastní</td><td><a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true" target="_blank" rel="noopener noreferrer">zerodce_512.tflite ↗</a></td></tr>
 <tr><th scope="row">Zero-DCE · FP16</th><td>Vlastní model</td><td><a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512_fp16.tflite?download=true" target="_blank" rel="noopener noreferrer">zerodce_512_fp16.tflite ↗</a></td></tr>
 <!--FAMILY_ROWS-->
+<tr data-format="GitHub" data-hint="Experiment · načíst lze přímo tlačítkem níže."><th scope="row">RetinexNet</th><td>Vlastní model</td><td><a href="https://github.com/weichen582/RetinexNet" target="_blank" rel="noopener noreferrer">GitHub ↗</a> </td></tr>
+<tr data-format="PTH" data-hint="Ve složce vyber FastLLVE_indoor.pth. Použij 3, 5 nebo 7 PNG či JPEG bez JSON."><th scope="row">FastLLVE · Indoor</th><td><a href="#ports" data-adapter="fastllve">Adaptér · RGB</a></td><td><a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener noreferrer">PTH ↗</a> <a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
+<tr data-format="PTH" data-hint="Ve složce vyber FastLLVE_outdoor.pth. Použij 3, 5 nebo 7 PNG či JPEG bez JSON."><th scope="row">FastLLVE · Outdoor</th><td><a href="#ports" data-adapter="fastllve">Adaptér · RGB</a></td><td><a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener noreferrer">PTH ↗</a> <a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
+<tr data-format="PTH" data-hint="Ve složce vyber FastLLVE_smid.pth. Použij 3, 5 nebo 7 PNG či JPEG bez JSON."><th scope="row">FastLLVE · SMID</th><td><a href="#ports" data-adapter="fastllve">Adaptér · RGB</a></td><td><a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener noreferrer">PTH ↗</a> <a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
+<tr data-format="PTH" data-hint="Tři nekomprimované DNG RGGB se stejnou expozicí. Profil JSON nech prázdný."><th scope="row">BRVE · LLRVD</th><td><a href="#ports" data-adapter="brve">Adaptér · RAW</a></td><td><a href="https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view" target="_blank" rel="noopener noreferrer">PTH ↗</a> <a href="https://github.com/zhanggengchen/BRVE" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
+<tr data-format="RAW" data-hint="Learning to See in the Dark · jeden nekomprimovaný DNG. Profil JSON nech prázdný."><th scope="row">SID · Sony</th><td><a href="#ports" data-adapter="sid">Adaptér · SID</a></td><td><a href="https://drive.google.com/file/d/1wmx7AM6XWHjHIvpErmIouQgbQoMxAymG/view" target="_blank" rel="noopener noreferrer">84 MiB ↗</a> <a href="https://github.com/cchen156/Learning-to-See-in-the-Dark" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
+<tr data-format="ONNX export" data-hint="Přímé načtení vah není podporováno. Pro výpočet použij vlastní ONNX s JSON."><th scope="row">2-Shots in the Dark</th><td><a href="#ports" data-adapter="two-shots">Adaptér · ONNX</a></td><td><a href="https://drive.google.com/drive/folders/1Hz4rzV8578lHCTzQkwCHE2nrphQy1QYG?usp=sharing" target="_blank" rel="noopener noreferrer">Váhy a kalibrace ↗</a> <a href="https://github.com/IVRL/2-Shots-in-the-Dark" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
+<tr data-format="ONNX export" data-hint="Vyžaduje vlastní ONNX s JSON. Generativní model může domýšlet detaily."><th scope="row">GLOW-FM</th><td><a href="#ports" data-adapter="glow-fm">Adaptér · ONNX</a></td><td><a href="https://github.com/arm-research/AAIR-GLOW-FM/releases/tag/v1.0.0" target="_blank" rel="noopener noreferrer">Váhy ↗</a> <a href="https://arm-research.github.io/AAIR-GLOW-FM/" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
 <tr><th scope="row">DPRNet · Raspberry Pi</th><td>Vlastní model</td><td><a href="https://raw.githubusercontent.com/raspberrypi/AI_enhance/38214483ac4f3bd56db2e6785ff314953d977bb2/DPRNet_512.tflite" target="_blank" rel="noopener noreferrer">DPRNet_512.tflite ↗</a></td></tr>
 <tr><th scope="row">MIRNet DR</th><td>MIRNet</td><td><a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip" target="_blank" rel="noopener noreferrer">fixed_shape.zip ↗</a></td></tr>
 <tr><th scope="row">Odšumění</th><td>Astro ONNX</td><td><a href="https://github.com/setiastro/cosmicclarity/releases/download/Linux/deep_denoise_cnn_AI3_6.onnx" target="_blank" rel="noopener noreferrer">deep_denoise_cnn_AI3_6.onnx ↗</a></td></tr>
@@ -381,6 +370,7 @@
 <tr><th scope="row">SuperRes · výstup 256 px</th><td>Astro ONNX</td><td><a href="https://github.com/setiastro/cosmicclarity/releases/download/Linux/superres_2x.onnx" target="_blank" rel="noopener noreferrer">superres_2x.onnx ↗</a></td></tr>
 <tr><th scope="row">Detekce stop</th><td>Jen skóre · web nespustí</td><td><a href="https://github.com/setiastro/cosmicclarity/releases/download/Linux/satellite_trail_detector_mobilenetv2.5.onnx" target="_blank" rel="noopener noreferrer">satellite_trail_detector_mobilenetv2.5.onnx ↗</a></td></tr>
  </tbody></table>
+ <p>Další váhy pro vlastní převody bez přímé podpory ve Studiu najdeš u autorů <a href="https://drive.google.com/file/d/1FWbj0_XZCAjVHk0t9yez6Mamai3tiBnC/view?usp=sharing">BRVE SMOID</a> a <a href="https://github.com/cchen156/Learning-to-See-in-the-Dark/blob/master/download_models.py">SID Fuji</a>.</p>
  <p>Ověř si podmínky u zdroje. Autoři <a href="https://github.com/Li-Chongyi/Zero-DCE">Zero-DCE</a> uvádějí nekomerční využití. Převody poskytují <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert">mlboydaisuke</a> a <a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/tag/v0.1.0">Sayak Paul</a>.</p>
  <p>U <a href="https://github.com/raspberrypi/AI_enhance">DPRNetu</a> zkus PNG a rozsah 0 až 1. Web ukazuje přímý výstup sítě. Aplikace Raspberry Pi přidává další korekce jasu.</p>
  <p>Astro modely pocházejí z vydání <a href="https://github.com/setiastro/cosmicclarity/releases/tag/Linux">Seti Astro · Cosmic Clarity</a>. Zkoušíme samotné sítě na zmenšeném RGB náhledu. Celý postup autora včetně přípravy dat a skládání dlaždic tu neběží. Pro měření a kontrolu hvězd používej originál.</p>
