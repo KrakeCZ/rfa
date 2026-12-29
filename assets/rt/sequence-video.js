@@ -1,6 +1,6 @@
-import {openTemporal,previewRaw} from './temporal.js?v=video94'
+import {openTemporal,previewRaw} from './temporal.js?v=check95'
 import {nativeShape} from './sequences.js?v=raw93'
-import {readCFA} from '../lab/cfa.js?v=tiles'
+import {readCFA} from '../lab/cfa.js?v=check95'
 import {videoSize} from '../lab/video-size.js?v=rate'
 
 // Each real frame becomes the centre exactly once, even for clips shorter than the window.
@@ -84,10 +84,12 @@ async function verify(m,buffer,frames,audio,track,end){
   }finally{check.dispose()}
 }
 
-export async function sequenceVideo(family,file,inputs,{fps,count,limit},progress){
+export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,color},progress){
   const raw=family==='brve'
   if(!globalThis.VideoEncoder||(!raw&&!globalThis.VideoDecoder))throw Error('Pro video potřebuješ WebCodecs.')
   const m=await import('../media/mediabunny.min.mjs')
+  const colors=raw&&color&&await import('./dng-color.js')
+  let matrix
   let input,track,audio,source,size,graph,output,origin=0,duration
   try{
     if(raw){
@@ -95,6 +97,8 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit},progres
       const iterator=negatives(inputs,fps)
       const first=await iterator.next()
       const {w,h}=first.value.raw
+      // Lock the first white balance for the whole clip to prevent flicker.
+      if(colors)matrix=colors.displayMatrix(first.value.raw.colorProfile())
       duration=inputs.length/fps
       size=videoSize(w/2,h/2,{size:'native'},duration)
       source=(async function*(){
@@ -123,7 +127,7 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit},progres
     if(audio&&!ac)throw Error('Neznámý zvukový kodek.')
     const {format,codec,ext}=await encoder(m,w,h,bitrate,ac)
     progress('Ověřuji váhy a načítám model…',0)
-    graph=await openTemporal(family,file)
+    graph=await openTemporal(family,file,1,gpu)
     const target=new m.BufferTarget()
     output=new m.Output({format,target})
     const canvas=new OffscreenCanvas(w,h),ctx=canvas.getContext('2d')
@@ -141,7 +145,7 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit},progres
         last=timestamp
         const packed=raw?{shape,sensors:group.map(f=>f.raw)}:{shape,images:group.map(f=>f.rgb)}
         const {values}=await graph.render(packed,tile=>progress('Snímek '+(frames+1)+' · dlaždice '+tile,timestamp/duration))
-        const pixels=raw?previewRaw(values):values
+        const pixels=matrix?colors.colorPreview(values,matrix):raw?previewRaw(values):values
         for(let i=0,j=0;i<pixels.length;){
           image.data[j++]=255*pixels[i++];image.data[j++]=255*pixels[i++]
           image.data[j++]=255*pixels[i++];image.data[j++]=255
@@ -167,7 +171,7 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit},progres
     progress('Kontroluji export…',.99)
     await output.finalize()
     await verify(m,target.buffer,frames,audio,track,end)
-    const info=family.toUpperCase()+' · '+frames+' snímků · '+w+' × '+h+' · '+codec+' · '+(ac||'bez zvuku')
+    const info=family.toUpperCase()+' · '+frames+' snímků · '+w+' × '+h+' · '+codec+' · '+(ac||'bez zvuku')+(matrix?' · profil DNG':'')
     return {blob:new Blob([target.buffer],{type:'video/'+ext}),ext,info}
   }finally{
     if(output?.state==='started')await output.cancel().catch(()=>{})

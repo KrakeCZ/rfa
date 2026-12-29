@@ -26,12 +26,13 @@ export function readCFA(buffer,role){
   function read(id,tags=main){
     const k=tags.get(id)
     if(k==null)return []
-    const type=u16(k+2),n=u32(k+4),step=({1:1,2:1,3:2,4:4,5:8,13:4})[type]
-    check(step&&n&&n<=8192)
+    const type=u16(k+2),n=u32(k+4),step=({1:1,2:1,3:2,4:4,5:8,10:8,13:4})[type]
+    check(step&&n&&n<=8192&&(type!==10||[50721,50722,50723,50724].includes(id)))
     const start=n*step>4?u32(k+8):k+8
     range(start,n*step)
     return Array.from({length:n},(_,i)=>{
       const p=start+step*i
+      if(type===10)return d.getInt32(p,le)/d.getInt32(p+4,le)
       return type===5?u32(p)/u32(p+4):step===4?u32(p):step===2?u16(p):d.getUint8(p)
     })
   }
@@ -90,7 +91,18 @@ export function readCFA(buffer,role){
   check(white<=2**bits-1&&blacks.every(b=>b>=0&&white>b))
   const black=blacks.length===1?blacks[0]:blacks
   const identity=JSON.stringify([camera,iso,w,h,order,black,white,bits])
-  return {identity,w,h,order,black,white,exposure,at(x,y){
+  // Read optional profile tags only for the explicit BRVE display mode.
+  function colorProfile(){
+    const second=root.has(50722)&&num(50779,0,root)===21
+    if(root.has(50722)&&!second&&num(50778,0,root)!==21)
+      fail('Pro dvojitý profil vyber DNG s maticí D65.')
+    const index=second?1:0
+    const match=read(50931,root).join()===read(50932,root).join()
+    return {matrix:read(50721+index,root),neutral:read(50728,root),
+      balance:root.has(50727)?read(50727,root):[1,1,1],
+      calibration:match&&root.has(50723+index)?read(50723+index,root):[1,0,0,0,1,0,0,0,1]}
+  }
+  return {identity,w,h,order,black,white,exposure,colorProfile,at(x,y){
     const tileX=tiled?Math.floor(x/columns):0
     const row=starts[Math.floor(y/rows)*across+tileX]+(y%rows)*stride
     x-=tileX*columns

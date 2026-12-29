@@ -27,8 +27,12 @@ export async function sonyGraph(file){
 
 // Keep all four pooling levels aligned. A 224-pixel raw halo covers the
 // receptive field on either side. Replicate complete RGGB cells at odd edges.
-export function* regions(w,h){
-  const core=512,halo=224
+export function sonyCore(memory){
+  return memory>0&&memory<=4?256:512
+}
+export function* regions(w,h,core=512){
+  if(![256,512].includes(core))throw Error('Neplatná velikost dlaždice SID.')
+  const halo=224
   const W=Math.ceil(w/32)*32,H=Math.ceil(h/32)*32
   for(let y=0;y<h;y+=core)for(let x=0;x<w;x+=core){
     const left=Math.max(0,x-halo),top=Math.max(0,y-halo)
@@ -37,36 +41,31 @@ export function* regions(w,h){
   }
 }
 
-export async function runSony(file,raw,ratio,simd,report){
+export async function runSony(file,raw,ratio,simd,report,gpu=false){
   const {w,h}=raw
   if(raw.order.join()!=='0,1,1,2')throw Error('SID Sony vyžaduje RGGB.')
   const bytes=await sonyGraph(file)
   const {packSid}=await import('../lab/sid.js')
-  const {openGraph}=await import('./onnx.js?v=200')
-  const {session,ort}=await openGraph(bytes,'wasm',1)
+  const {checkedGraph}=await import('./checked-graph.js')
+  const graph=await checkedGraph(bytes,gpu)
   const chunks=[]
   let ctx,band,done=0,clipped=0
-  const total=Math.ceil(w/512)*Math.ceil(h/512)
+  const core=sonyCore(globalThis.navigator?.deviceMemory)
+  const total=Math.ceil(w/core)*Math.ceil(h/core)
   try{
     try{ctx=new OffscreenCanvas(w,h).getContext('2d')}catch{}
-    for(const {x,y,left,top,cw,ch,width,height} of regions(w,h)){
+    for(const {x,y,left,top,cw,ch,width,height} of regions(w,h,core)){
       const tile={...raw,w:width,h:height,at(i,j){
         const u=i+left,v=j+top
         return raw.at(u<w?u:w-2+(u%2),v<h?v:h-2+(v%2))
       }}
       const {data,shape}=packSid(tile,ratio,simd)
-      const input=new ort.Tensor('float32',data,shape)
-      let rgb
-      try{
-        ;({rgb}=await session.run({raw:input}))
-        if(rgb.dims.join()!==[1,height,width,3].join()||rgb.type!=='float32'||!rgb.data.every(Number.isFinite))
-          throw Error('Neplatný výstup SID Sony.')
-        if(!x)band=new Float32Array(w*ch*3)
-        for(let row=0;row<ch;row++){
-          const start=((y-top+row)*width+x-left)*3
-          band.set(rgb.data.subarray(start,start+cw*3),(row*w+x)*3)
-        }
-      }finally{rgb?.dispose();input.dispose()}
+      const rgb=await graph.run('raw','rgb',data,shape,[1,height,width,3])
+      if(!x)band=new Float32Array(w*ch*3)
+      for(let row=0;row<ch;row++){
+        const start=((y-top+row)*width+x-left)*3
+        band.set(rgb.subarray(start,start+cw*3),(row*w+x)*3)
+      }
       if(x+cw===w){
         chunks.push(new Blob([band]))
         if(ctx)try{
@@ -85,7 +84,7 @@ export async function runSony(file,raw,ratio,simd,report){
       }
       report(++done+' / '+total)
     }
-  }finally{await session.release()}
+  }finally{await graph.close()}
   const output={name:'sid-sony-rgb',shape:[1,h,w,3],blob:new Blob(chunks),clipped}
   try{output.png=await ctx.canvas.convertToBlob({type:'image/png'})}
   catch{output.previewFailed=true}

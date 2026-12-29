@@ -1,0 +1,49 @@
+import {openGraph} from './onnx.js?v=check95'
+
+// Only used with the built-in, hash-checked graphs. The first tile of
+// each shape is checked against WASM before any GPU data reaches a file.
+export function compareTile(cpu,gpu){
+  if(cpu.length!==gpu.length||!gpu.every((v,i)=>Math.abs(v-cpu[i])<=1/255))
+    throw Error('Výstup WebGPU se liší od CPU.')
+}
+
+export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph){
+  const tested=new Set()
+  let engine
+  const create=backend=>open(bytes,backend,1,undefined,disableFusion)
+  async function predict(runtime,input,output,data,shape,expected){
+    const tensor=new runtime.ort.Tensor('float32',data,shape)
+    let result
+    try{
+      result=(await runtime.session.run({[input]:tensor}))[output]
+      if(result.type!=='float32'||result.dims.join()!==expected.join())throw Error('Chybný tvar výstupu.')
+      runtime.verify(result)
+      const values=await result.getData()
+      if(!values.every(Number.isFinite))throw Error('Neplatné hodnoty výstupu.')
+      return values.slice()
+    }finally{result?.dispose();tensor.dispose()}
+  }
+  async function run(input,output,data,shape,expected){
+    const key=shape.join()
+    const args=[input,output,data,shape,expected]
+    let reference
+    if(gpu&&!tested.has(key)){
+      const cpu=await create('wasm')
+      try{reference=await predict(cpu,...args)}
+      finally{await cpu.session.release()}
+    }
+    try{
+      engine??=await create(gpu?'webgpu':'wasm')
+      const values=await predict(engine,...args)
+      if(reference){
+        compareTile(reference,values)
+        tested.add(key)
+      }
+      return values
+    }catch(error){
+      if(gpu)throw Object.assign(Error(error?.message||'Chyba WebGPU'),{retryCPU:true})
+      throw error
+    }
+  }
+  return {run,close:()=>engine?.session.release()}
+}

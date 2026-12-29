@@ -1,6 +1,6 @@
 import {supported,removeUnused} from './video-store.js'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=video94'
+import {ports,showPorts} from './ports.js?v=check95'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=pair'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -302,12 +302,12 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         signal.throwIfAborted()
         if(outputs[0]?.ext){
           const {blob,ext,info}=outputs[0]
-          deliver(blob,ext,null,info)
-          status('Hotovo · '+info,1)
+          deliver(blob,ext,null,info+' · '+outputs[0].compute)
+          status('Hotovo · '+info+' · '+outputs[0].compute,1)
           return
         }
         showPorts(outputs)
-        status(outputs[0]?.backend?'Hotovo · vstup '+outputs[0].name.toUpperCase()+' · '+outputs[0].backend:'Hotovo · ONNX CPU · výstupy '+outputs.length,1)
+        status(outputs[0]?.backend?'Hotovo · vstup '+outputs[0].name.toUpperCase()+' · '+outputs[0].backend:'Hotovo · '+outputs[0].compute+' · výstupy '+outputs.length,1)
         return
       }
       if(task==='linear'){
@@ -588,7 +588,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     if(kind==='sid'){
       if((await import('../rt/sony-recipe.js')).default.source===hash)return
     }else{
-      const {recipe}=await import('../rt/temporal.js?v=video94')
+      const {recipe}=await import('../rt/temporal.js?v=check95')
       const {weights}=await recipe(kind)
       if(weights[hash]?.family===kind)return
     }
@@ -610,6 +610,12 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     model.files=transfer.files
     model.dispatchEvent(new Event('change'))
   }
+  function adapterOptions(){
+    const kind=portKind()
+    el('gpuRow').hidden=el('gpuNote').hidden=!kind
+    el('colorRow').hidden=kind!=='brve'
+  }
+  adapterOptions()
   const refreshWeights=library(el('portLibrary'),()=>({kind:portKind(),file:model.files[0]}),loadWeight,validateWeight)
   function selectAdapter(kind){
     if(controller)return false
@@ -671,7 +677,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     }
   })
   el('runPorts').onclick=()=>run('ports')
-  for(const id of ['portModel','portManifest','portFiles','sequenceMode','sidMode','sidRatio','sidSIMD'])el(id).onchange=()=>{showPorts();refreshWeights()}
+  for(const id of ['portModel','portManifest','portFiles','sequenceMode','sidMode','sidRatio','sidSIMD','portGPU','portColor'])el(id).onchange=()=>{showPorts();adapterOptions();refreshWeights()}
   el('linearRaw').onclick=()=>run('linear')
   el('halt').onclick=()=>{cancel();report('Zpracování zastaveno.')}
   let queued=[]

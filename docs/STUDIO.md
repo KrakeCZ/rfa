@@ -91,7 +91,7 @@ V Adaptérech ONNX zapni Learning to See in the Dark. Vyber jeden nekomprimovan�
 
 **Přímý výpočet Sony.** Stáhni [datový soubor Sony](https://drive.google.com/file/d/1wmx7AM6XWHjHIvpErmIouQgbQoMxAymG/view) z [odkazu autorů](https://github.com/cchen156/Learning-to-See-in-the-Dark/blob/master/download_models.py). Do pole pro model vlož pouze `model.ckpt.data-00000-of-00001` (87 552 664 bajtů). Profil JSON ponech prázdný a spusť adaptér. Soubor zůstává na zařízení. Po kontrole SHA-256 přečte aplikace jen vybrané úseky a sestaví graf ONNX s druhou kontrolou otisku. Váhy nejsou součástí webu ani ZIPu. Fuji a jiné checkpointy tento postup nepodporuje.
 
-Na CPU běží dlaždice s jádrem 512 × 512 a kontextem až 224 pixelů na každé straně. Na pravém a spodním okraji se podle potřeby opakuje poslední Bayerova buňka. Výstup má původní rozměry. Limit vstupu je 16 Mpx a 72 MiB. Výsledek .f32 zabere 12 bajtů na pixel. Doba, dostupná paměť a možnost vytvořit PNG závisí na zařízení. Po dvou minutách bez dokončené dlaždice se výpočet zastaví. Fotoaparát s jiným snímačem může i při správném pořadí barev dávat odlišné barvy a šum.
+SID Sony používá jádro 512 × 512 a kontext až 224 pixelů na každé straně. Když prohlížeč přes deviceMemory hlásí nejvýše 4 GiB, jádro se zmenší na 256 × 256. Maximální rozměr vstupního tenzoru tak klesne ze 480 na 352 buněk Bayer na stranu. Na pravém a spodním okraji se podle potřeby opakuje poslední Bayerova buňka. Výstup má původní rozměry. Limit vstupu je 16 Mpx a 72 MiB. Výsledek .f32 zabere 12 bajtů na pixel. Doba, dostupná paměť a možnost vytvořit PNG závisí na zařízení. Po dvou minutách bez dokončené dlaždice se výpočet zastaví. Fotoaparát s jiným snímačem může i při správném pořadí barev dávat odlišné barvy a šum.
 
 **Vlastní ONNX nebo příprava dat.** Obě strany musí být dělitelné 32. Bez grafu a profilu vznikne soubor sid.f32 v pořadí NHWC [1, H/2, W/2, 4], pozice vlevo nahoře, vpravo nahoře, vpravo dole a vlevo dole podle [Sony SID](https://github.com/cchen156/Learning-to-See-in-the-Dark/blob/master/test_Sony.py). Vlastní ONNX s JSON vyžaduje jeden vstup sid.f32 a jediný RGB výstup [1, H, W, 3]. Součet těchto dvou tenzorů musí být do 64 MiB.
 
@@ -122,9 +122,19 @@ V části **Adaptéry ONNX** vyber rodinu, do pole pro model vlož odpovídajíc
 | FastLLVE | [FastLLVE_indoor.pth, FastLLVE_outdoor.pth nebo FastLLVE_smid.pth](https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO) | 3, 5 nebo 7 navazujících neprůhledných PNG či JPEG, nejvýše 2 073 600 pixelů na snímek | RGB float32 a PNG v rozměrech vstupu |
 | BRVE LLRVD · experiment | [BRVE_LLRVD.pth](https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view) | 3 nekomprimované DNG RGGB se stejnou kalibrací, časem a ISO, do 16 Mpx na snímek | RAW float32 [1,H/2,W/2,4] v pořadí R,G1,G2,B a orientační PNG |
 
-BRVE normalizuje podle černé a bílé úrovně v DNG. Přímý režim s původními vahami používá pořadí RGGB. Vlastní grafy s profilem JSON zachovávají dřívější pořadí RGBG. Náhled BRVE průměruje zelené kanály a používá gama 2,2 bez vyvážení bílé a matice barev konkrétního snímače. Nejde o kalibrovaný sRGB výstup. Kvůli rozdílům výsledků binární sítě mezi výpočetními prostředími porovnej výsledek s originálem.
+BRVE normalizuje podle černé a bílé úrovně v DNG. Přímý režim s původními vahami používá pořadí RGGB. Vlastní grafy s profilem JSON zachovávají dřívější pořadí RGBG. Výchozí náhled BRVE průměruje zelené kanály a používá gama 2,2 bez vyvážení bílé a matice barev konkrétního snímače. Nejde o kalibrovaný sRGB výstup. Kvůli rozdílům výsledků binární sítě mezi výpočetními prostředími porovnej výsledek s originálem.
 
-Váhy se ověřují přes SHA-256. Studio kopíruje jen známé rozsahy bajtů do předem připravené struktury ONNX, ověří otisk celého grafu a spouští ho na CPU přes WASM. Nevyhodnocuje Python ani pickle. Větší vstupy rozděluje do překrývajících se dlaždic 128 × 128 v souřadnicích tenzoru, menší doplňuje opakováním okraje. Při skládání zeslabuje okraje dlaždic. FastLLVE odhaduje tabulku barev pro každou dlaždici zvlášť. Výsledek se může lišit od výpočtu vcelku, zejména na hranách a v barvách. Začni malými snímky. Limity rozměrů nezaručují dostupnou paměť ani rychlost zařízení.
+Váhy se ověřují přes SHA-256. Studio kopíruje jen známé rozsahy bajtů do předem připravené struktury ONNX, ověří otisk celého grafu a standardně ho spouští na CPU přes WASM. Nevyhodnocuje Python ani pickle. Větší vstupy rozděluje do překrývajících se dlaždic 128 × 128 v souřadnicích tenzoru, menší doplňuje opakováním okraje. Při skládání zeslabuje okraje dlaždic. FastLLVE odhaduje tabulku barev pro každou dlaždici zvlášť. Výsledek se může lišit od výpočtu vcelku, zejména na hranách a v barvách. Začni malými snímky. Limity rozměrů nezaručují dostupnou paměť ani rychlost zařízení.
+
+#### Barvy BRVE z DNG
+
+Volba **BRVE · barvy z profilu DNG pro PNG a video** zachová původní hodnoty .f32. Pro PNG bere informace z prostředního snímku, u videa drží profil a bílou z prvního snímku po celou dobu. Používá AsShotNeutral, AnalogBalance, odpovídající CameraCalibration a ColorMatrix, Bradfordovu adaptaci na D65 a přenosovou funkci sRGB. Pro dvojici matic vybírá D65 bez interpolace. Chybějící nebo neplatnou matici ohlásí. Jde o aproximaci bez úplného zpracování profilu DNG a bez fyzického ověření barevným terčem.
+
+#### Kontrola WebGPU u původních vah
+
+V Adaptérech ONNX lze pro FastLLVE, BRVE, 2-Shots, GLOW-FM-S a SID Sony zapnout experimentální WebGPU. Vlastní grafy s JSON zůstávají na CPU. Při prvním použití každého tvaru se výsledek dlaždice porovná s CPU. Vyžadujeme výstup v GPU bufferu, správné rozměry, konečné hodnoty a absolutní odchylku do 1/255 v každé složce. Další dlaždice téhož tvaru se proti CPU znovu neporovnávají. Stav WebGPU + CPU připouští jednotlivé operace na CPU.
+
+Při chybě GPU, neshodě nebo dvou minutách bez pokroku se úloha jednou zopakuje od začátku na CPU. Pro dlouhé video nejprve ověř krátký klip. Ve zkoušce na softwarovém WebGPU prošel FastLLVE Indoor. U BRVE LLRVD selhalo přiřazení operace Cast a dokončení zajistil CPU. Na telefonu ověř rychlost zvlášť.
 
 #### Souvislé video
 
@@ -137,7 +147,7 @@ Oba režimy mají limit 15 minut a odhad výstupu do 512 MiB. Komprimovaný soub
 
 #### Reprodukce časových modelů
 
-Export ověříš po sestavení webu příkazem `python tests/sequence_video.py /cesta/k/vaham`. Test používá indoor.pth a brve.pth, Playwright s Chromiem, FFmpeg s libx264 a ffprobe. Kontroluje dekódované snímky, zvukovou stopu a pořadí syntetických DNG.
+Export ověříš po sestavení webu příkazem `python tests/sequence_video.py /cesta/k/vaham`. Test používá indoor.pth a brve.pth, Playwright s Chromiem, FFmpeg s libx264 a ffprobe. Kontroluje dekódované snímky, zvukovou stopu a pořadí syntetických DNG. Pro volitelný test nastav CHECK_DNG_COLOR=1 a CHECK_GPU=1. SWIFTSHADER=1 zvolí softwarové WebGPU pro ověření správnosti.
 
 Zdrojové revize jsou [FastLLVE 6ac2629](https://github.com/Wenhao-Li-777/FastLLVE/tree/6ac2629aaafbab87789df2410bb783871dca6b68) a [BRVE 9a79224](https://github.com/ying-fu/BRVE/tree/9a79224b7ccdb5105b47ac887ed7ce272d828e66). Ulož je vedle sebe jako FastLLVE a BRVE do pracovního adresáře mimo projekt a přidej tam příslušné soubory pod názvy indoor.pth, outdoor.pth, smid.pth a brve.pth. Nepřidávej váhy do repozitáře. Popis změn a licence obsahuje [soubor s licencemi](../assets/temporal-licenses.txt).
 

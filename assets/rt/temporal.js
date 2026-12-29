@@ -97,7 +97,7 @@ export function previewRaw(raw){
   return rgb
 }
 
-export async function openTemporal(family,file,ratio=1){
+export async function openTemporal(family,file,ratio=1,gpu=false){
   const shots=family==='two-shots',glow=family==='glow-fm'
   const raw=family==='brve'||shots
   const edge=glow?256:128
@@ -105,27 +105,20 @@ export async function openTemporal(family,file,ratio=1){
   const lrid=name==='lrid_net_final'
   const max=lrid?16:300
   if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
-  const {openGraph}=await import('./onnx.js?v=raw93')
+  const {checkedGraph}=await import('./checked-graph.js')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
-  const {session,ort}=await openGraph(bytes,'wasm',1,undefined,glow)
+  const graph=await checkedGraph(bytes,gpu,glow)
   async function render(packed,report){
     const [,,h,w,c]=packed.shape
-    const values=await blendFrames(packed,async (tile,dims)=>{
-      const frames=new ort.Tensor('float32',tile,dims)
-      let result
-      try{
-        ;({result}=await session.run({frames}))
-        if(result.type!=='float32'||result.dims.join()!==[1,edge,edge,c].join())throw Error('Chybný tvar výstupu.')
-        return result.data.slice()
-      }finally{result?.dispose();frames.dispose()}
-    },report,{edge,ratio:shots?ratio:1,lrid})
+    const values=await blendFrames(packed,(tile,dims)=>
+      graph.run('frames','result',tile,dims,[1,edge,edge,c]),report,{edge,ratio:shots?ratio:1,lrid})
     return {name:shots?(lrid?'two-shots-lrid-rggb':'two-shots-sid-eld-rggb'):glow?'glow-fm-s-generative':raw?'brve-llrvd-rggb':'fastllve-'+name,shape:[1,h,w,c],values,raw}
   }
-  return {render,close:()=>session.release()}
+  return {render,close:graph.close}
 }
 
-export async function runTemporal(family,file,packed,report,ratio=1){
-  const graph=await openTemporal(family,file,ratio)
+export async function runTemporal(family,file,packed,report,ratio=1,gpu=false){
+  const graph=await openTemporal(family,file,ratio,gpu)
   try{return await graph.render(packed,report)}
   finally{await graph.close()}
 }

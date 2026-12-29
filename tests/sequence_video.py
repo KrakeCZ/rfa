@@ -21,7 +21,11 @@ def verify(browser, url, weights, folder, family):
     page.select_option('#sequenceMode', family)
     page.select_option('#sequenceOutput', 'video')
     page.set_input_files('#portModel', weights / ('brve.pth' if raw else 'indoor.pth'))
+    if os.getenv('CHECK_GPU') == '1':
+        page.check('#portGPU')
     if raw:
+        if os.getenv('CHECK_DNG_COLOR') == '1':
+            page.check('#portColor')
         page.set_input_files('#portFiles', [
             dict(name=f'{n}.dng', buffer=dng(10, 200*n), mimeType='image/x-adobe-dng')
             for n in [10, 2, 1, 3]])
@@ -49,7 +53,14 @@ def verify(browser, url, weights, folder, family):
                                           '-f', 'rawvideo', '-'])
         means = [sum(pixels[i:i+3072])/3072 for i in range(0, len(pixels), 3072)]
         assert all(a < b for a, b in zip(means, means[1:])), means
-    print(page.inner_text('#labStatus'), flush=True)
+    status = page.inner_text('#labStatus')
+    print(status, flush=True)
+    if os.getenv('CHECK_GPU') == '1':
+        assert 'WebGPU' in status, status
+        if not raw:
+            assert 'WebGPU + CPU' in status, status
+    if raw and os.getenv('CHECK_DNG_COLOR') == '1':
+        assert 'profil DNG' in status, status
     page.close()
 
 
@@ -57,7 +68,10 @@ if __name__ == '__main__':
     with TestServer(('127.0.0.1', 0), partial(Handler, directory=ROOT/'_site')) as server, \
             sync_playwright() as pw, tempfile.TemporaryDirectory() as folder:
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'))
+        flags = ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
+                 '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface']
+        browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),
+                                     args=flags if os.getenv('SWIFTSHADER') == '1' else [])
         for family in ['fastllve', 'brve']:
             verify(browser, f'http://127.0.0.1:{server.server_port}/', Path(sys.argv[1]), Path(folder), family)
         browser.close()

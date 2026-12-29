@@ -67,24 +67,27 @@ async function rgbPreview(data,[,h,w]){
   ctx.putImageData(rgba,0,0)
   return {png:await canvas.convertToBlob({type:'image/png'}),clipped}
 }
-async function run({file,manifest,inputs,sid,ratio,simd,family,video}){
+async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color}){
   if(video){
     if(!['brve','fastllve'].includes(family)||sid||!file||manifest)
       throw Error('Pro video vyber původní váhy FastLLVE nebo BRVE a nech JSON prázdný.')
-    const {sequenceVideo}=await import('./sequence-video.js')
-    return [await sequenceVideo(family,file,inputs,video,(progress,fraction)=>postMessage({progress,fraction}))]
+    const {sequenceVideo}=await import('./sequence-video.js?v=check95')
+    return [await sequenceVideo(family,file,inputs,{...video,gpu,color},(progress,fraction)=>postMessage({progress,fraction}))]
   }
   let packed
   if(family){
     if(sid)throw Error('Vyber pouze jednu rodinu.')
-    const {packSequence}=await import('./sequences.js?v=raw93')
+    const {packSequence}=await import('./sequences.js?v=check95')
     const native=!!file&&!manifest&&['brve','fastllve','two-shots','glow-fm'].includes(family)
     packed=await packSequence(family,inputs,simd,native)
     if(native){
-      const {runTemporal,previewRaw}=await import('./temporal.js?v=video94')
-      const {name,shape,values,raw}=await runTemporal(family,file,packed,progress=>postMessage({progress,family}),ratio)
-      const output={name,shape,blob:new Blob([values]),raw}
-      try{Object.assign(output,await rgbPreview(raw?previewRaw(values):values,shape))}
+      const {runTemporal,previewRaw}=await import('./temporal.js?v=check95')
+      const calibrated=color&&family==='brve'
+      const colors=calibrated&&await import('./dng-color.js')
+      const matrix=calibrated&&colors.displayMatrix(packed.sensors[1].colorProfile())
+      const {name,shape,values,raw}=await runTemporal(family,file,packed,progress=>postMessage({progress,family}),ratio,gpu)
+      const output={name,shape,blob:new Blob([values]),raw,calibrated}
+      try{Object.assign(output,await rgbPreview(matrix?colors.colorPreview(values,matrix):raw?previewRaw(values):values,shape))}
       catch{output.previewFailed=true}
       return [output]
     }
@@ -97,8 +100,8 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video}){
     const {packSid}=await import('../lab/sid.js')
     const raw=readCFA(await inputs[0].arrayBuffer(),'SID')
     if(file&&!manifest){
-      const {runSony}=await import('./sony.js')
-      return [await runSony(file,raw,ratio,simd,progress=>postMessage({progress}))]
+      const {runSony}=await import('./sony.js?v=check95')
+      return [await runSony(file,raw,ratio,simd,progress=>postMessage({progress}),gpu)]
     }
     packed=packSid(raw,ratio,simd)
     if(!file&&!manifest)return [{name:'sid',shape:packed.shape,blob:new Blob([packed.data]),backend:packed.backend}]
@@ -142,5 +145,5 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video}){
   }finally{await session.release()}
 }
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope)self.onmessage=async({data})=>{
-  try{postMessage({outputs:await run(data)})}catch(e){postMessage({error:e.message})}
+  try{postMessage({outputs:await run(data)})}catch(e){postMessage({error:e.message,retryCPU:e.retryCPU})}
 }

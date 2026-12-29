@@ -12,7 +12,7 @@ export async function openGraph(bytes,accelerator,threads,target,disableFusion=f
   const location=nn?'ml-tensor':gpu?'gpu-buffer':null
   const session=await ort.InferenceSession.create(bytes,nn?
     {executionProviders:[{name:'webnn',deviceType:target==='gpu'?'gpu':'npu'},'wasm'],preferredOutputLocation:location}:gpu?
-    {executionProviders:['webgpu'],preferredOutputLocation:location}:
+    {executionProviders:['webgpu'],preferredOutputLocation:location,...(disableFusion?{graphOptimizationLevel:'disabled'}:{})}:
     {executionProviders:['wasm'],...(disableFusion?{graphOptimizationLevel:'disabled'}:{})})
   const backend=nn?'ONNX · WebNN požadováno / CPU':gpu?'ONNX · WebGPU':'ONNX · CPU'+(count>1?' · limit '+count+' vlákna':'')
   function verify(output){

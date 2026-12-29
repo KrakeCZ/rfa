@@ -187,11 +187,14 @@ def batch_test(browser,url,graph):
     p.select_option('#sequenceMode','fastllve')
     p.select_option('#sequenceOutput','video')
     expect(p.locator('#windowFrames')).to_be_visible()
+    expect(p.locator('#portGPU')).to_be_visible()
+    expect(p.locator('#portColor')).to_be_hidden()
     assert not p.locator('#portFiles').evaluate('(e)=>e.multiple')
     p.select_option('#sequenceMode','brve')
     expect(p.locator('#sequenceOutput')).to_have_value('frame')
     p.select_option('#sequenceOutput','video')
     expect(p.locator('#rawFps')).to_be_visible()
+    expect(p.locator('#portColor')).to_be_visible()
     assert p.locator('#portFiles').evaluate('(e)=>e.multiple')
     p.set_input_files('#portFiles',[file('1.dng',dng(10,200)),file('2.dng',dng(10,300,200))])
     error=p.evaluate('''async () => {
@@ -200,6 +203,13 @@ def batch_test(browser,url,graph):
         catch(e){ return e.message }
     }''')
     assert 'ISO' in error,error
+    color=p.evaluate('''async () => {
+        const {negatives}=await import('./assets/rt/sequence-video.js')
+        const {displayMatrix,colorPreview}=await import('./assets/rt/dng-color.js')
+        const {value}=await negatives([document.querySelector('#portFiles').files[0]],25).next()
+        return [...colorPreview([1,1,1,1],displayMatrix(value.raw.colorProfile()))]
+    }''')
+    assert all(abs(v-1)<1e-5 for v in color),color
     p.click('[data-adapter="sid"]')
     expect(p.locator('#sequenceOutput')).to_be_hidden()
     p.click('#portLibrary summary')

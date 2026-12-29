@@ -1,10 +1,35 @@
 const el=id=>document.getElementById(id)
-export function ports(signal,status){
+export async function ports(signal,status){
+  const gpu=!el('gpuRow').hidden&&el('portGPU').checked&&!!el('portModel').files.length
+  const color=!el('colorRow').hidden&&el('portColor').checked
+  const video=el('sequenceOutput').value==='video'?{
+    count:Number(el('windowFrames').value),limit:Number(el('sequenceLimit').value),fps:el('rawFps').valueAsNumber
+  }:null
+  const job={video,color,family:el('sequenceMode').value,sid:el('sidMode').checked,ratio:el('sidRatio').valueAsNumber,
+    simd:el('sidSIMD').checked,file:el('portModel').files[0],manifest:el('portManifest').files[0],inputs:[...el('portFiles').files]}
+  let outputs,compute='ONNX CPU'
+  if(gpu&&navigator.gpu){
+    try{
+      status('WebGPU · ověřuji výpočet proti CPU…')
+      outputs=await attempt(signal,status,{...job,gpu:true})
+      compute='WebGPU + CPU'
+    }catch(error){
+      if(!error.retryCPU||signal.aborted)throw error
+      compute='CPU · záloha po chybě WebGPU'
+      status('WebGPU neprošlo kontrolou. Spouštím znovu na CPU…')
+    }
+  }else if(gpu)compute='CPU · WebGPU není dostupné'
+  outputs??=await attempt(signal,status,job)
+  outputs[0].compute=compute
+  return outputs
+}
+function attempt(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=video94',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=check95',{type:'module'})
     const stop=()=>finish(signal.reason)
-    const watchdog=()=>setTimeout(()=>finish(Error('Výpočet dvě minuty neohlásil pokrok.')),120000)
+    const fail=message=>finish(Object.assign(Error(message),{retryCPU:!!job.gpu}))
+    const watchdog=()=>setTimeout(()=>fail('Výpočet dvě minuty neohlásil pokrok.'),120000)
     let timer=watchdog()
     function finish(error,outputs){
       clearTimeout(timer)
@@ -14,7 +39,7 @@ export function ports(signal,status){
       else resolve(outputs)
     }
     signal.addEventListener('abort',stop,{once:true})
-    worker.onerror=()=>finish(Error('Nelze spustit adaptér.'))
+    worker.onerror=()=>fail('Nelze spustit adaptér.')
     worker.onmessage=({data})=>{
       if(data.progress){
         clearTimeout(timer)
@@ -23,19 +48,17 @@ export function ports(signal,status){
         el('portResults').textContent=(data.family?.toUpperCase()||'SID Sony')+' · dlaždice '+data.progress
         return
       }
+      if(data.retryCPU)return fail(data.error)
       finish(data.error&&Error(data.error),data.outputs)
     }
-    const video=el('sequenceOutput').value==='video'?{
-      count:Number(el('windowFrames').value),limit:Number(el('sequenceLimit').value),fps:el('rawFps').valueAsNumber
-    }:null
-    worker.postMessage({video,family:el('sequenceMode').value,sid:el('sidMode').checked,ratio:el('sidRatio').valueAsNumber,simd:el('sidSIMD').checked,file:el('portModel').files[0],manifest:el('portManifest').files[0],inputs:[...el('portFiles').files]})
+    worker.postMessage(job)
   })
 }
 export function showPorts(outputs=[]){
   const list=el('portResults')
   for(const a of list.querySelectorAll('a'))URL.revokeObjectURL(a.href)
   list.replaceChildren()
-  outputs.forEach(({name,blob,shape,backend,raw,png,clipped,previewFailed},i)=>{
+  outputs.forEach(({name,blob,shape,backend,raw,calibrated,png,clipped,previewFailed},i)=>{
     const a=document.createElement('a')
     a.href=URL.createObjectURL(blob)
     a.download=backend?name+'.f32':(i+1)+'-'+name.replace(/[^a-zA-Z0-9_-]/g,'_')+'.f32'
@@ -45,7 +68,7 @@ export function showPorts(outputs=[]){
       const save=document.createElement('a'),img=document.createElement('img')
       save.href=URL.createObjectURL(png)
       save.download=a.download.replace(/\.f32$/,raw?'-preview.png':'.png')
-      save.textContent=(raw?'Orientační PNG bez kalibrace barev · ':'Uložit PNG · ')+shape[2]+' × '+shape[1]+' px'
+      save.textContent=(calibrated?'PNG · profil DNG · ':raw?'Orientační PNG bez kalibrace barev · ':'Uložit PNG · ')+shape[2]+' × '+shape[1]+' px'
       img.src=save.href
       img.alt='Výstup modelu '+name
       list.append(save,img)

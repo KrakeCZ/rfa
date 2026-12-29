@@ -301,15 +301,16 @@ assert.throws(()=>resolveProfile(flexible))
 assert.throws(()=>resolveProfile(flexible,{shape:[1,15,4096,4096,3],output:[1,4096,4096,3]},'fastllve'))
 console.log('Dynamic image profiles, fixed axes, family and memory limits passed')
 
-import {regions,sonyGraph} from '../assets/rt/sony.js'
+import {regions,sonyGraph,sonyCore} from '../assets/rt/sony.js'
 import sonyRecipe from '../assets/rt/sony-recipe.js'
-for(const [w,h] of [[128,96],[770,546],[4000,4000],[16384,96]]){
+assert.deepEqual([2,4,8,undefined].map(sonyCore),[256,256,512,512])
+for(const core of [256,512])for(const [w,h] of [[128,96],[770,546],[4000,4000],[16384,96]]){
   let covered=0
-  for(const {x,y,left,top,width,height,cw,ch} of regions(w,h)){
+  for(const {x,y,left,top,width,height,cw,ch} of regions(w,h,core)){
     assert.equal(x,covered%w)
-    assert.equal(y,Math.floor(covered/w/512)*512)
+    assert.equal(y,Math.floor(covered/w/core)*core)
     assert.ok([left,top,width,height].every(n=>n%32===0))
-    assert.ok(width<=960&&height<=960&&left<=x&&top<=y)
+    assert.ok(width<=core+448&&height<=core+448&&left<=x&&top<=y)
     assert.ok(left+width>=x+cw&&top+height>=y+ch)
     covered+=cw
     if(x+cw===w)covered+=w*(ch-1)
@@ -374,3 +375,40 @@ for(const width of [3,5,7])for(const length of [0,1,2,3,5,8,47]){
   assert.equal(centre,length)
 }
 console.log('Temporal video windows verified')
+
+{
+const {displayMatrix,colorPreview}=await import('../assets/rt/dng-color.js')
+const eye=[1,0,0,0,1,0,0,0,1]
+const profile={neutral:[.52,1,.75],matrix:[.8,-.2,.1,-.1,1,.2,.05,.1,.76],balance:[1,1,1],calibration:eye}
+const matrix=displayMatrix(profile)
+const neutral=colorPreview([.52,1,1,.75,.26,.4,.6,.375],matrix)
+assert.ok(neutral.slice(0,3).every(v=>Math.abs(v-1)<1e-5))
+assert.ok(neutral.slice(3).every(v=>Math.abs(v-.735357)<1e-5))
+for(const bad of [{matrix:Array(9).fill(1)},{neutral:[0,1,1]},{balance:[NaN,1,1]}])
+  assert.throws(()=>displayMatrix({...profile,...bad}),/DNG/)
+
+const {checkedGraph,compareTile}=await import('../assets/rt/checked-graph.js')
+assert.throws(()=>compareTile([.3],[NaN]))
+assert.throws(()=>compareTile([.3],[.31]))
+let references=0,releases=0,drift=0
+const checkGraph=await checkedGraph(null,true,false,async(_,backend)=>({
+  ort:{Tensor:class {dispose(){}}},
+  verify(){},
+  session:{
+    async release(){releases++},
+    async run(){
+      if(backend==='wasm')references++
+      return {out:{type:'float32',dims:[1],dispose(){},
+        getData:async()=>Float32Array.of(backend==='wasm'?0:drift)}}
+    }
+  }
+}))
+const infer=n=>checkGraph.run('in','out',new Float32Array(n),[n],[1])
+await infer(3);await infer(3);await infer(5)
+assert.equal(references,2)
+drift=.01
+await assert.rejects(infer(7),e=>e.retryCPU===true)
+await checkGraph.close()
+assert.equal(releases,4)
+console.log('DNG neutral, sRGB, invalid matrices and per-shape GPU checks passed')
+}
