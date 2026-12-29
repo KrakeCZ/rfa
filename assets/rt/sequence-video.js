@@ -1,6 +1,6 @@
-import {openTemporal,previewRaw} from './temporal.js?v=check95'
+import {openTemporal,previewRaw} from './temporal.js?v=brve96'
 import {nativeShape} from './sequences.js?v=raw93'
-import {readCFA} from '../lab/cfa.js?v=check95'
+import {readCFA} from '../lab/cfa.js?v=brve96'
 import {videoSize} from '../lab/video-size.js?v=rate'
 
 // Each real frame becomes the centre exactly once, even for clips shorter than the window.

@@ -7,9 +7,9 @@ export function compareTile(cpu,gpu){
     throw Error('Výstup WebGPU se liší od CPU.')
 }
 
-export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph){
+export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,split=null){
   const tested=new Set()
-  let engine
+  let engine,trunk
   const create=backend=>open(bytes,backend,1,undefined,disableFusion)
   async function predict(runtime,input,output,data,shape,expected){
     const tensor=new runtime.ort.Tensor('float32',data,shape)
@@ -33,7 +33,15 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph)
       finally{await cpu.session.release()}
     }
     try{
-      engine??=await create(gpu?'webgpu':'wasm')
+      if(gpu&&split){
+        trunk??=await open(split.trunk,'wasm',1)
+        const dims=[1,28,128,128]
+        const packed=await predict(trunk,input,'packed',data,shape,dims)
+        args[0]='packed'
+        args[2]=packed
+        args[3]=dims
+        engine??=await open(split.head,'webgpu',1)
+      }else engine??=await create(gpu?'webgpu':'wasm')
       const values=await predict(engine,...args)
       if(reference){
         compareTile(reference,values)
@@ -45,5 +53,5 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph)
       throw error
     }
   }
-  return {run,close:()=>engine?.session.release()}
+  return {run,close:()=>Promise.all([engine?.session.release(),trunk?.session.release()])}
 }

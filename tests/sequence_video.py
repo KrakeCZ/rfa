@@ -56,9 +56,9 @@ def verify(browser, url, weights, folder, family):
     status = page.inner_text('#labStatus')
     print(status, flush=True)
     if os.getenv('CHECK_GPU') == '1':
-        assert 'WebGPU' in status, status
-        if not raw:
-            assert 'WebGPU + CPU' in status, status
+        assert 'WebGPU + CPU' in status, status
+        if raw:
+            assert 'rekonstrukce na GPU' in status, status
     if raw and os.getenv('CHECK_DNG_COLOR') == '1':
         assert 'profil DNG' in status, status
     page.close()
@@ -72,7 +72,11 @@ if __name__ == '__main__':
                  '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface']
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),
                                      args=flags if os.getenv('SWIFTSHADER') == '1' else [])
-        for family in ['fastllve', 'brve']:
+        families = ['fastllve', 'brve']
+        selected = os.getenv('VIDEO_FAMILY')
+        if selected and selected not in families:
+            raise ValueError('VIDEO_FAMILY must be fastllve or brve')
+        for family in ([selected] if selected else families):
             verify(browser, f'http://127.0.0.1:{server.server_port}/', Path(sys.argv[1]), Path(folder), family)
         browser.close()
         server.shutdown()

@@ -412,3 +412,29 @@ await checkGraph.close()
 assert.equal(releases,4)
 console.log('DNG neutral, sRGB, invalid matrices and per-shape GPU checks passed')
 }
+
+{
+  const {splitBrve}=await import('../assets/rt/temporal.js')
+  const {checkedGraph}=await import('../assets/rt/checked-graph.js')
+  await assert.rejects(splitBrve(new Uint8Array(8)),/otisk/)
+  const calls=[],closed=[]
+  const mock=async(name,backend)=>{
+    calls.push([name,backend])
+    const packed=name==='features'
+    const dims=packed?[1,28,128,128]:[1,128,128,4]
+    return {ort:{Tensor:class {dispose(){}}},verify(){},session:{
+      async release(){closed.push(name)},
+      async run(feeds){
+        assert.deepEqual(Object.keys(feeds),[name==='reconstruct'?'packed':'frames'])
+        return {[packed?'packed':'result']:{type:'float32',dims,dispose(){},
+          getData:async()=>new Float32Array(dims.reduce((a,b)=>a*b))}}
+      }
+    }}
+  }
+  const graph=await checkedGraph('full',true,false,mock,{trunk:'features',head:'reconstruct'})
+  for(let i=0;i<2;i++)await graph.run('frames','result',null,[1,3,128,128,4],[1,128,128,4])
+  await graph.close()
+  assert.deepEqual(calls,[['full','wasm'],['features','wasm'],['reconstruct','webgpu']])
+  assert.deepEqual(closed.sort(),['features','full','reconstruct'])
+  console.log('BRVE split integrity, reference, device routing and session reuse passed')
+}

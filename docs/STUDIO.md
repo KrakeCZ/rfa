@@ -134,7 +134,11 @@ Volba **BRVE · barvy z profilu DNG pro PNG a video** zachová původní hodnoty
 
 V Adaptérech ONNX lze pro FastLLVE, BRVE, 2-Shots, GLOW-FM-S a SID Sony zapnout experimentální WebGPU. Vlastní grafy s JSON zůstávají na CPU. Při prvním použití každého tvaru se výsledek dlaždice porovná s CPU. Vyžadujeme výstup v GPU bufferu, správné rozměry, konečné hodnoty a absolutní odchylku do 1/255 v každé složce. Další dlaždice téhož tvaru se proti CPU znovu neporovnávají. Stav WebGPU + CPU připouští jednotlivé operace na CPU.
 
-Při chybě GPU, neshodě nebo dvou minutách bez pokroku se úloha jednou zopakuje od začátku na CPU. Pro dlouhé video nejprve ověř krátký klip. Ve zkoušce na softwarovém WebGPU prošel FastLLVE Indoor. U BRVE LLRVD selhalo přiřazení operace Cast a dokončení zajistil CPU. Na telefonu ověř rychlost zvlášť.
+Při chybě GPU, neshodě nebo dvou minutách bez pokroku se úloha jednou zopakuje od začátku na CPU. Pro dlouhé video nejprve ověř krátký klip. Ve zkoušce na softwarovém WebGPU prošel FastLLVE Indoor. Na telefonu ověř rychlost zvlášť.
+
+**BRVE LLRVD** používá při zapnutém WebGPU dva výpočetní grafy. CPU/WASM zpracuje časové okno a binární vrstvy. Z prostředního snímku předá 24 kanálů příznaků a 4 kanály RAW. WebGPU provede výstupní konvoluci 3 × 3, přičtení vstupu, převod rozsahu a změnu pořadí os. Rekonstrukce sousedních snímků se vynechá. Stav **WebGPU + CPU · rekonstrukce na GPU** označuje tuto kombinaci. Přenos dat a kontrola první dlaždice mohou převážit nad úsporou výpočtu. CPU zůstává výchozí.
+
+Generátor uloží konstantní meze −1 a +1 přímo v přesnosti float32 a odstraní zbytečné převody konstant int64. Obě části se sestaví z ověřeného plného grafu. Každá má vlastní kontrolní otisk. Uložené původní váhy zůstávají stejné.
 
 #### Souvislé video
 
@@ -147,7 +151,7 @@ Oba režimy mají limit 15 minut a odhad výstupu do 512 MiB. Komprimovaný soub
 
 #### Reprodukce časových modelů
 
-Export ověříš po sestavení webu příkazem `python tests/sequence_video.py /cesta/k/vaham`. Test používá indoor.pth a brve.pth, Playwright s Chromiem, FFmpeg s libx264 a ffprobe. Kontroluje dekódované snímky, zvukovou stopu a pořadí syntetických DNG. Pro volitelný test nastav CHECK_DNG_COLOR=1 a CHECK_GPU=1. SWIFTSHADER=1 zvolí softwarové WebGPU pro ověření správnosti.
+Export ověříš po sestavení webu příkazem `python tests/sequence_video.py /cesta/k/vaham`. Test používá indoor.pth a brve.pth, Playwright s Chromiem, FFmpeg s libx264 a ffprobe. Kontroluje dekódované snímky, zvukovou stopu a pořadí syntetických DNG. Pro volitelný test nastav CHECK_DNG_COLOR=1 a CHECK_GPU=1. Pro samostatnou kontrolu BRVE nastav VIDEO_FAMILY=brve. SWIFTSHADER=1 zvolí softwarové WebGPU pro ověření správnosti.
 
 Zdrojové revize jsou [FastLLVE 6ac2629](https://github.com/Wenhao-Li-777/FastLLVE/tree/6ac2629aaafbab87789df2410bb783871dca6b68) a [BRVE 9a79224](https://github.com/ying-fu/BRVE/tree/9a79224b7ccdb5105b47ac887ed7ce272d828e66). Ulož je vedle sebe jako FastLLVE a BRVE do pracovního adresáře mimo projekt a přidej tam příslušné soubory pod názvy indoor.pth, outdoor.pth, smid.pth a brve.pth. Nepřidávej váhy do repozitáře. Popis změn a licence obsahuje [soubor s licencemi](../assets/temporal-licenses.txt).
 

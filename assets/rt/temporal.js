@@ -3,7 +3,7 @@ export async function recipe(family){
   switch(family){
     case 'two-shots':return import('./two-shots-recipe.js')
     case 'glow-fm':return import('./glow-fm-recipe.js')
-    case 'brve':return import('./brve-recipe.js')
+    case 'brve':return import('./brve-recipe.js?v=brve96')
     case 'fastllve':return import('./fastllve-recipe.js')
     default:throw Error('Neznámá rodina modelu.')
   }
@@ -97,6 +97,20 @@ export function previewRaw(raw){
   return rgb
 }
 
+// Reuse spans from the verified full model. Neither split contains
+// independent model weights or accepts a user-supplied graph.
+export async function splitBrve(bytes){
+  const {default:recipe}=await import('./brve-split.js')
+  async function assemble({parts,digest}){
+    const data=new Blob(parts.map(p=>typeof p==='string'?
+      Uint8Array.from(atob(p),c=>c.charCodeAt(0)):bytes.subarray(...p)))
+    const result=new Uint8Array(await data.arrayBuffer())
+    if(await sha(result)!==digest)throw Error('Nesouhlasí otisk části BRVE.')
+    return result
+  }
+  return {trunk:await assemble(recipe.trunk),head:await assemble(recipe.head)}
+}
+
 export async function openTemporal(family,file,ratio=1,gpu=false){
   const shots=family==='two-shots',glow=family==='glow-fm'
   const raw=family==='brve'||shots
@@ -105,9 +119,10 @@ export async function openTemporal(family,file,ratio=1,gpu=false){
   const lrid=name==='lrid_net_final'
   const max=lrid?16:300
   if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
-  const {checkedGraph}=await import('./checked-graph.js')
+  const {checkedGraph}=await import('./checked-graph.js?v=brve96')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
-  const graph=await checkedGraph(bytes,gpu,glow)
+  const split=gpu&&family==='brve'?await splitBrve(bytes):null
+  const graph=await checkedGraph(bytes,gpu,glow,undefined,split)
   async function render(packed,report){
     const [,,h,w,c]=packed.shape
     const values=await blendFrames(packed,(tile,dims)=>

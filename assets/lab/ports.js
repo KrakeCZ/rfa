@@ -12,7 +12,7 @@ export async function ports(signal,status){
     try{
       status('WebGPU · ověřuji výpočet proti CPU…')
       outputs=await attempt(signal,status,{...job,gpu:true})
-      compute='WebGPU + CPU'
+      compute=job.family==='brve'?'WebGPU + CPU · rekonstrukce na GPU':'WebGPU + CPU'
     }catch(error){
       if(!error.retryCPU||signal.aborted)throw error
       compute='CPU · záloha po chybě WebGPU'
@@ -26,7 +26,7 @@ export async function ports(signal,status){
 function attempt(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=check95',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=brve96',{type:'module'})
     const stop=()=>finish(signal.reason)
     const fail=message=>finish(Object.assign(Error(message),{retryCPU:!!job.gpu}))
     const watchdog=()=>setTimeout(()=>fail('Výpočet dvě minuty neohlásil pokrok.'),120000)

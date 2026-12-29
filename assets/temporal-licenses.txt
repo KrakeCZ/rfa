@@ -207,7 +207,8 @@ Apache License
 
 BRVE 9a79224, https://github.com/ying-fu/BRVE
 Changes: exported three-frame LLRVD graph, equivalent shift slices for this
-fixed window, center selection, removal of trained parameters and RAW preview.
+fixed window, center selection, exact folding of literal casts, optional split
+for center-frame reconstruction, removal of trained parameters and RAW preview.
 MIT License
 
 Copyright (c) 2024 zhanggengchen
