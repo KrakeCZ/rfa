@@ -195,7 +195,7 @@ for path in sorted(OUT.rglob('*')):
     size+=path.stat().st_size
     files.append((path.relative_to(OUT).as_posix(),hashlib.sha256(path.read_bytes()).hexdigest()))
 version=hashlib.sha256(json.dumps(files).encode()).hexdigest()[:12]
-(OUT/'offline.json').write_text(json.dumps(dict(version=version,files=files,bytes=size)),encoding='utf-8')
+(OUT/'offline.json').write_text(json.dumps(dict(version=version,ui=ui,files=files,bytes=size)),encoding='utf-8')
 print('Built _site with 19 file previews and six prompts. Internal links verified.')
 
 # Optional portable copy. Package only the audited site, never the workspace.

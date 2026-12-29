@@ -184,8 +184,13 @@ def storage(browser, url, graph, offline):
         assert p.evaluate('''async () => {
           const root=new URL('./', location.href).href
           const index=await caches.open('rfa-v1:'+root)
-          const {cache}=await (await index.match(new URL('offline.json',root))).json()
+          const {cache,ui,storedBytes,bytes}=await (await index.match(new URL('offline.json',root))).json()
           const files=await caches.open(cache)
+          if(ui!==document.getElementById('videoBuild').dataset.build)return false
+          if(window.CompressionStream&&window.DecompressionStream){
+            const wasm=await files.match(new URL('assets/rt/litert_wasm_jspi_internal.wasm',root))
+            if(!(storedBytes<bytes)||wasm?.headers.get('X-Vision-Pack')!=='gzip')return false
+          }
           for(const ext of ['js','wasm']){
             if(!await files.match(new URL('assets/rt/litert_wasm_jspi_internal.'+ext,root)))return false
           }
