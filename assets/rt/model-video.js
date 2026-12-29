@@ -64,7 +64,7 @@ export async function videoModel(device,spec,bind){
   const buffer=(size,usage)=>device.createBuffer({size,usage})
   const U=GPUBufferUsage
   const src=buffer(size,U.STORAGE|U.COPY_SRC|U.COPY_DST)
-  const infer=bind(src)
+  const infer=await bind(src)
   const flag=buffer(4,U.STORAGE|U.COPY_DST|U.COPY_SRC)
   const check=buffer(4,U.COPY_DST|U.MAP_READ)
   const uniform=buffer(48,U.UNIFORM|U.COPY_DST)
@@ -141,15 +141,65 @@ export function liteVideo(run,rt,model,spec){
     }
   })
 }
-export function ortVideo(run,ort,session,spec){
+// Validation uses the same storage and tensor identities as live replay.
+// Reject a stale output even when its values are finite and in range.
+export function compatibleReplay(expected,actual){
+  return expected.length===actual.length&&expected.length>0&&expected.every((v,i)=>
+    Number.isFinite(v)&&Number.isFinite(actual[i])&&Math.abs(v-actual[i])<=.0005)
+}
+export function ortVideo(run,ort,session,spec,graph=null){
   const device=ort.env.webgpu.device
-  return attachVideo(run,device,spec,src=>{
+  return attachVideo(run,device,spec,async src=>{
     const dst=device.createBuffer({size:src.size,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST})
     const tensor=b=>ort.Tensor.fromGpuBuffer(b,{dims:spec.shape,dataType:'float32'})
     const input=tensor(src),output=tensor(dst)
-    return async consume=>{
-      const result=await session.run({input},{output})
+    async function execute(engine){
+      const cmd=device.createCommandEncoder()
+      cmd.clearBuffer(dst)
+      device.queue.submit([cmd.finish()])
+      const result=await engine.run({input},{output})
       if(result.output.location!=='gpu-buffer'||result.output.gpuBuffer!==dst)throw Error('GPU binding')
+    }
+    let candidate
+    async function revert(){
+      run.capture='fallback'
+      try{await candidate?.release()}catch{}
+      candidate=null
+    }
+    if(graph){
+      const n=spec.w*spec.h*3
+      let read
+      try{
+        read=device.createBuffer({size:n*4,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST})
+        candidate=await ort.InferenceSession.create(graph,{executionProviders:['webgpu'],enableGraphCapture:true})
+        const pattern=Float32Array.from({length:n},(_,i)=>(i%251)/512)
+        async function sample(engine){
+          device.queue.writeBuffer(src,0,pattern)
+          await execute(engine)
+          const cmd=device.createCommandEncoder()
+          cmd.copyBufferToBuffer(dst,0,read,0,n*4)
+          device.queue.submit([cmd.finish()])
+          await read.mapAsync(GPUMapMode.READ)
+          try{return new Float32Array(read.getMappedRange()).slice()}finally{read.unmap()}
+        }
+        device.queue.writeBuffer(src,0,pattern)
+        await execute(candidate)
+        await execute(candidate)
+        let previous
+        for(let i=0;i<2;i++){
+          for(let j=0;j<n;j++)pattern[j]=1-pattern[j]
+          const expected=await sample(session)
+          if((previous&&compatibleReplay(previous,expected))||!compatibleReplay(expected,await sample(candidate)))
+            throw Error('Replay mismatch')
+          previous=expected
+        }
+        run.capture='verified'
+      }catch{await revert()}finally{read?.destroy()}
+    }
+    return async consume=>{
+      if(candidate){
+        try{await execute(candidate)}catch{await revert();await execute(session)}
+      }else await execute(session)
       await consume(dst)
     }
   })

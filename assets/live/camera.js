@@ -1,4 +1,4 @@
-import {liveMap} from './correction.js'
+import {liveMap} from './correction.js?v=rgb'
 import {pace,stability,previewBudget,tensorBudget,zeroBudget} from './sustained.js?v=map'
 import {pipeline,describe} from './pipeline.js?v=rgb'
 import {restoreInput,changeInput,showInput,sides} from './input-size.js?v=retinex-sides'
@@ -261,7 +261,7 @@ const auto=controller(liveConfig,()=>!!session,c=>{
   stop('Volba výpočtu je připravená. Spusť kameru.')
 })
 function rate(){
-  const cap=comparison()&&!flowToggle.checked?0:night.rate
+  const cap=comparison()&&!(flowToggle.checked&&mapCompatible())?0:night.rate
   return $('#accelerator').value==='eco'?Math.min(cap||10,10):cap
 }
 const refresh=library($('#library'),()=>({kind:mode,file:files[mode]}),openModel)
@@ -277,8 +277,12 @@ function resetFlow(s){
   flowStats.textContent=''
 }
 flowToggle.onchange=()=>resetFlow(session)
+$('#halfGpu').onchange=()=>{if(session)stop('Volba FP16 se použije po spuštění kamery.')}
+$('#graphCapture').onchange=()=>{
+  if(session)stop('Volba Graph Capture se použije po spuštění kamery.')
+}
 function settings() {
-  $('#mapOptions').hidden=mode!=='zero'
+  $('#mapOptions').hidden=!mapCompatible()
   profile()
   auto.refresh()
   refresh()
@@ -293,6 +297,7 @@ function settings() {
     (customSpec.profile?.name||'Pevný vstup')+' · '+customSpec.input.w+' × '+customSpec.input.h+' px. Velikost náhledu lze měnit.':
     'Vyber vlastní TFLite nebo přesný soubor z nabídky modelů.'):mode==='fast'?'Fast Retinex počítá přímo v rozlišení náhledu.':''
   const lite=custom||mode==='mir'
+  $('#halfBox').hidden=mode!=='zero'
   $('#videoGpuBox').hidden=mode==='zero'
   $('#normalization').hidden=mode==='fast'
   $('#manualBox').hidden=!lite
@@ -674,13 +679,18 @@ function drawCamera(b,s,width,height){
   b.drawImage(video,(vw-cw)/2,(vh-ch)/2,cw,ch,0,0,width,height)
   b.resetTransform()
 }
+function mapCompatible(){
+  if(mode!=='custom')return true
+  const {input,output}=customSpec||{}
+  return input?.c===3&&output?.c===3&&input.w===output.w&&input.h===output.h
+}
 function flowAllowed(s){
-  return mode==='zero'&&flowToggle.checked&&!s.test&&!s.direct&&!night.active&&
+  return mapCompatible()&&flowToggle.checked&&!s.test&&!s.direct&&!night.active&&
     (comparison()||!night.options())&&!s.mapError
 }
 function flowKey(s){
   return JSON.stringify([buffer.width,buffer.height,video.videoWidth,video.videoHeight,
-    s.front,s.camera?.crop,s.camera?.snapshot()?.zoom,comparison(),imageSettings()])
+    s.front,s.camera?.crop,s.camera?.snapshot()?.zoom,comparison(),imageSettings(),mode==='custom'?customOptions():null])
 }
 function flowFailure(s){
   resetFlow(s)
@@ -766,6 +776,7 @@ function sendFrame(s,videoFrame) {
   s.postAt=performance.now()
   s.frameCallbacks=s.callbacks
   if(videoFrame){
+    if(s.flow)resetFlow(s)
     try{
       s.worker.postMessage({type:'frame',videoFrame,w,h,mirror:s.front,crop:s.cameraSettings?.crop||1,number:++s.sent},[videoFrame])
     }catch{fallbackVideo(s)}
@@ -774,7 +785,7 @@ function sendFrame(s,videoFrame) {
   if(flowAllowed(s)&&!options){
     try{
       s.flow??=liveMap()
-      s.flow.begin(rgba,flowKey(s),s.frameAt,s.tuning.strength)
+      s.flow.begin(rgba,flowKey(s),s.frameAt,s.tuning.strength,w,h,width,height)
     }catch{flowFailure(s)}
   }else if(s.flow)resetFlow(s)
   s.worker.postMessage({type:'frame',rgba,w,h,night:options,benchmark:s.benchmark,number:++s.sent,edge:s.edge,tuning:s.tuning},[rgba.buffer])
@@ -806,7 +817,9 @@ function draw(s,data) {
     ctx.drawImage(input,(margin+crop.x)*iw,(margin+crop.y)*ih,iw*(1-2*margin),ih*(1-2*margin),0,0,w,h)
   }
   if(s.flow&&!flowAllowed(s))resetFlow(s)
-  if(s.flow){s.flow.finish(data.pixels);$('#left').textContent='Originál'}
+  if(s.flow){
+    try{s.flow.finish(data.pixels,data.w,data.h)}catch{flowFailure(s)}
+    $('#left').textContent='Originál'}
   // Never paint a late model result over a more recent camera frame.
   const newer=s.flow&&s.mapPaintAt>s.frameAt
   if(data.bitmap){
@@ -822,7 +835,9 @@ function draw(s,data) {
       s.scopeAt=s.frameAt
     }
     $('#left').textContent='Originál'
-    videoStatus('Aktivní · VideoFrame → '+s.backend+' → plátno')
+    if(s.support)s.support.graphCapture=data.capture||'off'
+    videoStatus('Aktivní · VideoFrame → '+s.backend+' → plátno'+
+      (data.capture==='verified'?' · Graph Capture ověřený výstup':data.capture==='fallback'?' · Graph Capture vypnut po kontrole':''))
   }else if(!newer){
     render(context(src),buffer)
     $('#left').textContent=crop?'Výřez':'Originál'
@@ -1045,7 +1060,7 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=rgb',accelerator,mode)
+    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=capture',accelerator,mode)
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
@@ -1119,7 +1134,7 @@ function boot(s,accelerator,reason) {
       }
     }
     worker.onerror=worker.onmessageerror=()=>{fail('Výpočet se přerušil. Zkus jej spustit znovu s menším náhledem.')}
-    worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{side:s.edge,accelerator,power:s.policy.power,target:s.policy.target,threads:s.policy.threads,live:!s.test,hash:customSpec?.hash}})
+    worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{half:!s.test&&mode==='zero'&&$('#halfGpu').checked,capture:!s.test&&$('#graphCapture').checked&&$('#videoGpu').checked,side:s.edge,accelerator,power:s.policy.power,target:s.policy.target,threads:s.policy.threads,live:!s.test,hash:customSpec?.hash}})
   } catch {
     if(accelerator==='wasm')return stop('Prohlížeč nespustil výpočet. Zkus aktuální Chrome nebo Safari.',true)
     boot(s,nextBackend(accelerator,s.policy),transition(reason,accelerator,fallbackReason()))

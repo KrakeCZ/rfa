@@ -36,6 +36,7 @@ def check(page, url, filename):
       new Uint8Array(z.memory.buffer,z.model_ptr(),bytes.byteLength).set(new Uint8Array(bytes))
       z.prepare()
       const zero=await gpuEngine(bytes), fast=await gpuEngine(null)
+      const mixed=await gpuEngine(bytes,null,true)
       const checks=[]
       for(const [w,h,edge] of [[128,96,64],[96,128,64],[97,129,128],[128,96,64]]) {
         const pixels=new Uint8ClampedArray(w*h*4)
@@ -44,6 +45,7 @@ def check(page, url, filename):
         cpu.set(pixels)
         if(!z.preview(w,h,edge)) throw Error('CPU preview failed')
         const result=await zero(pixels.slice(),w,h,edge)
+        const half=await mixed(pixels.slice(),w,h,edge)
         const matrix=await fast(pixels.slice(),w,h)
         const ref=pixels.slice()
         for(let i=0;i<pixels.length;i+=4){
@@ -51,7 +53,7 @@ def check(page, url, filename):
           for(let j=i;j<i+3;j++)ref[j]=1.5*(y+1.3*(ref[j]-y))-23.75
         }
         const diff=(a,b)=>a.reduce((m,v,i)=>Math.max(m,Math.abs(v-b[i])),0)
-        checks.push({w,h,edge,zero:diff(cpu,result.pixels),fast:diff(ref,matrix.pixels)})
+        checks.push({w,h,edge,precision:mixed.precision,mixed:diff(result.pixels,half.pixels),zero:diff(cpu,result.pixels),fast:diff(ref,matrix.pixels)})
       }
       return checks
     }""")
@@ -111,6 +113,7 @@ if __name__ == '__main__':
             else:
                 for row in check(browser.new_page(), url+'kamera/', options.weights):
                     print(row)
+                    assert row['mixed'] <= 3,row
                     assert max(row['zero'], row['fast']) <= 1, row
             browser.close()
         server.shutdown()

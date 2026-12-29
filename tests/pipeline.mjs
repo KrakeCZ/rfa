@@ -59,3 +59,9 @@ const fade=base.slice()
 correct(fade,map,475)
 assert.equal(fade[0],45)
 console.log('Live residual: motion, scene cut, strength and expiration passed')
+
+import {compatibleReplay} from '../assets/rt/model-video.js'
+assert.ok(compatibleReplay([0,.5],[.0001,.5]))
+assert.ok(!compatibleReplay([0],[NaN]))
+assert.ok(!compatibleReplay([1],[0]))
+assert.ok(!compatibleReplay([1],[1,1]))

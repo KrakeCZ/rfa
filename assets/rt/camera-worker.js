@@ -128,8 +128,8 @@ async function customEngine(file,options) {
   if(spec.hash!==options.hash)throw Error('Soubor se změnil. Vyber ho znovu.')
   if(spec.profile?.edge){
     note('Sestavuji profil · '+spec.profile.name)
-    const {familyEngine}=await import('./family.js?v=retinex-sides')
-    const engine=await familyEngine(bytes,spec,options.accelerator,api,options.threads,options.target)
+    const {familyEngine}=await import('./family.js?v=capture')
+    const engine=await familyEngine(bytes,spec,options.accelerator,api,options.threads,options.target,options.capture)
     confirmed=engine.confirmed
     backend=engine.backend
     return engine.run
@@ -186,11 +186,11 @@ async function nn(weights,{target,pageNN,power}) {
   }
   backend='WebNN'+(pageContext?' · přes stránku':'')
 }
-async function gpu(weights) {
+async function gpu(weights,half=false) {
   note('Připravuji WebGPU…')
-  const {gpuEngine}=await import('../live/webgpu.js?v=video1')
-  runner=await gpuEngine(weights,onLost)
-  backend='WebGPU'
+  const {gpuEngine}=await import('../live/webgpu.js?v=mixed')
+  runner=await gpuEngine(weights,onLost,half)
+  backend=!half?'WebGPU':runner.precision.mode==='mixed'?'WebGPU · FP16/32':'WebGPU · návrat FP32'
 }
 async function init({kind,file,edge,options={}}) {
   effects=await import('../live/effects.js?v=studio2')
@@ -225,11 +225,11 @@ async function init({kind,file,edge,options={}}) {
     // Keep the verified model in parent memory while switching modes.
     postMessage({type:'verified',kind,file})
     if(kind==='zero')note(options.accelerator==='webnn'?'Sestavuji graf Zero-DCE ve WebNN…':'Připravuji Zero-DCE…')
-    if(kind==='zero'&&options.accelerator==='webgpu')await gpu(bytes)
+    if(kind==='zero'&&options.accelerator==='webgpu')await gpu(bytes,options.half)
     else if(kind==='zero'&&options.accelerator==='webnn')await nn(bytes,options)
     else runner=kind==='zero'?await zeroEngine(bytes):await mirEngine(bytes,edge,api,options)
   }
-  const support={directVideo:!!runner.video,webgpu:!!navigator.gpu?.requestAdapter,webnn:nnState==='available',nnState,pageContext}
+  const support={precision:runner.precision,directVideo:!!runner.video,webgpu:!!navigator.gpu?.requestAdapter,webnn:nnState==='available',nnState,pageContext}
   postMessage({type:'ready',backend,confirmed,support})
 }
 self.onmessage=async({data})=>{
@@ -242,7 +242,7 @@ self.onmessage=async({data})=>{
         const start=performance.now()
         if(!runner.video||!(w>0&&h>0&&w<=1024&&h<=1024))throw Error('video')
         bitmap=await runner.video(data.videoFrame,w,h,data.mirror,data.crop)
-        postMessage({type:'frame',number,w,h,bitmap,ms:performance.now()-start},[bitmap])
+        postMessage({type:'frame',number,w,h,bitmap,capture:runner.capture,ms:performance.now()-start},[bitmap])
       }catch(e){
         console.warn('VideoFrame',e.name,String(e.message).slice(0,250))
         bitmap?.close()

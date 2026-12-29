@@ -119,7 +119,7 @@ def models(browser,url):
       ort.env.wasm.wasmPaths=new URL('../assets/ort/',location.href).href
       const bytes=Uint8Array.from(atob('CAg6YAoVCgVpbnB1dBIGb3V0cHV0IgRTcXJ0EgR0ZXN0Wh8KBWlucHV0EhYKFAgBEhAKAggBCgIIAwoCCEAKAghgYiAKBm91dHB1dBIWChQIARIQCgIIAQoCCAMKAghACgIIYEIECgAQEQ=='),x=>x.charCodeAt(0))
       const session=await ort.InferenceSession.create(bytes,{executionProviders:['webgpu'],preferredOutputLocation:'gpu-buffer'})
-      const run=ortVideo(()=>{},ort,session,{w:96,h:64,layout:'NCHW',shape:[1,3,64,96]})
+      const run=ortVideo(()=>{},ort,session,{w:96,h:64,layout:'NCHW',shape:[1,3,64,96]},bytes)
       const c=new OffscreenCanvas(160,80),g=c.getContext('2d'),samples=[]
       for(const color of ['#004000','#400000']){
         g.fillStyle=color;g.fillRect(0,0,80,80)
@@ -129,6 +129,8 @@ def models(browser,url):
         g.drawImage(image,0,0);image.close();f.close()
         for(const x of [85,155])samples.push([...g.getImageData(x,20,1,1).data].slice(0,3))
       }
+      console.log('graph capture validation',run.capture)
+      if(!['verified','fallback'].includes(run.capture))throw Error('Missing capture check')
       await session.release()
       return samples
     }""")

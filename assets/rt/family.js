@@ -36,7 +36,7 @@ export function setGraphSize(graph,profile,n){
   graph.set(suffix(n),offset)
 }
 
-export async function familyEngine(bytes,spec,accelerator,api,threads,target){
+export async function familyEngine(bytes,spec,accelerator,api,threads,target,capture=false){
   const gpu=accelerator==='webgpu',nn=accelerator==='webnn'
   if(gpu&&!navigator.gpu)throw Error('WebGPU není k dispozici.')
   const graph=spec.profile.retinex||(spec.profile.hvi&&!gpu&&!nn)?new Uint8Array(bytes):await materialize(bytes,spec.hash)
@@ -68,8 +68,8 @@ export async function familyEngine(bytes,spec,accelerator,api,threads,target){
   }
   if(gpu&&!spec.profile.hvi&&/^MobileIE|^Multinex/.test(spec.profile.name)){
     run.video=async(...args)=>{
-      const {ortVideo}=await import('./model-video.js?v=1')
-      ortVideo(run,ort,session,spec.input)
+      const {ortVideo}=await import('./model-video.js?v=capture')
+      ortVideo(run,ort,session,spec.input,capture?graph:null)
       return run.video(...args)
     }
   }

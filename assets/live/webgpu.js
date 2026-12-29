@@ -113,10 +113,46 @@ function filters(bytes,l) {
   return dst
 }
 
-export async function gpuEngine(weights,onLost) {
+// Only convolution products and intermediate feature maps use f16.
+// Keep accumulation, tanh, resize and final curve application in float32.
+function mixedLayer(){
+  return 'enable f16;\n'+conv.replaceAll('array<vec4f>','array<vec4h>')
+    .replace('var acc=weights[group];','var acc=vec4f(weights[group]);')
+    .replace(/acc\+=(v\.[xyzw]\*weights\[.+?\]);/g,'acc+=vec4f($1);')
+    .replace('=outValue;','=vec4h(outValue);')
+}
+export async function gpuEngine(weights,onLost,requestHalf=false) {
+  if(requestHalf&&weights&&typeof Float16Array==='function'){
+    let trial,reference
+    try{
+      trial=await createEngine(weights,null,true)
+      reference=await createEngine(weights,null,false)
+      const probe=Uint8ClampedArray.from({length:32*32*4},(_,i)=>
+        i%4===3?255:i<2048?(i*17)%64:(i*91)%256)
+      const expected=(await reference(probe.slice(),32,32,32)).pixels
+      const actual=(await trial(probe,32,32,32)).pixels
+      let max=0,total=0
+      for(let i=0;i<actual.length;i++){
+        const d=Math.abs(expected[i]-actual[i])
+        max=Math.max(max,d)
+        total+=d
+      }
+      const mean=total/(32*32*3)
+      if(max>3||mean>.5)throw Error('FP16 RGB')
+      trial.precision={mode:'mixed',max,mean}
+      trial.monitor(onLost)
+      return trial
+    }catch{trial?.close()}finally{reference?.close()}
+  }
+  const run=await createEngine(weights,onLost,false)
+  run.precision={mode:requestHalf?'fallback':'fp32'}
+  return run
+}
+async function createEngine(weights,onLost,half) {
   const adapter=await navigator.gpu?.requestAdapter()
   if(!adapter)throw Error('WebGPU není k dispozici.')
-  const device=await adapter.requestDevice()
+  if(half&&!adapter.features.has('shader-f16'))throw Error('shader-f16')
+  const device=await adapter.requestDevice({requiredFeatures:half?['shader-f16']:[]})
   let failed=false
   device.lost.then(()=>{failed=true;onLost?.()})
   device.onuncapturederror=()=>{failed=true}
@@ -124,13 +160,21 @@ export async function gpuEngine(weights,onLost) {
   const pipeline=code=>device.createComputePipelineAsync({
     layout:'auto',compute:{module:device.createShaderModule({code}),entryPoint:'main'}
   })
-  const [first,layer,last]=await Promise.all((weights?[resize,conv,apply]:[fast]).map(pipeline))
+  const shaders=half?[
+    'enable f16;\n'+resize.replace('array<vec4f>','array<vec4h>').replace('=vec4f(vec3f((sum+n/2u)/n)/255.0,0.0);','=vec4h(vec4f(vec3f((sum+n/2u)/n)/255.0,0.0));'),
+    mixedLayer(),
+    'enable f16;\n'+apply.replace('array<f32>','array<f16>').replace(/curves\[.\+q\]/g,'f32($&)')
+  ]:weights?[resize,conv,apply]:[fast]
+  const [first,layer,last]=await Promise.all(shaders.map(pipeline)).catch(e=>{device.destroy();throw e})
   const upload=(array,usage)=>{
     const buffer=device.createBuffer({size:array.byteLength,usage:usage|U.COPY_DST})
     device.queue.writeBuffer(buffer,0,array)
     return buffer
   }
-  const kernels=weights&&Array.from({length:7},(_,i)=>upload(filters(weights,i),U.STORAGE))
+  const kernels=weights&&Array.from({length:7},(_,i)=>{
+    const data=filters(weights,i)
+    return upload(half?new Float16Array(data):data,U.STORAGE)
+  })
   let cache
   function allocate(w,h,nw,nh) {
     const buffers=[],steps=[]
@@ -147,8 +191,9 @@ export async function gpuEngine(weights,onLost) {
     const dims=shape()
     if(!weights)add(first,[dims,input,output],w,h)
     else {
-      const rgb=alloc(nw*nh*16)
-      const [a,b,c,d,e]=Array.from({length:5},()=>alloc(nw*nh*32*4))
+      const bytes=half?2:4
+      const rgb=alloc(nw*nh*4*bytes)
+      const [a,b,c,d,e]=Array.from({length:5},()=>alloc(nw*nh*32*bytes))
       add(first,[dims,input,rgb],nw,nh)
       const layers=[[rgb,rgb,a],[a,a,b],[b,b,c],[c,c,d],[c,d,e],[b,e,d],[a,d,c]]
       layers.forEach(([left,right,out],i)=>{
@@ -199,5 +244,7 @@ export async function gpuEngine(weights,onLost) {
       return image
     }
   }
+  run.close=()=>{onLost=null;device.destroy()}
+  run.monitor=handler=>{onLost=handler}
   return run
 }

@@ -95,7 +95,7 @@ Pro inferenci přidej vlastní důvěryhodný ONNX a odpovídající JSON s jedn
 
 V Hardware a zálohy výpočtu otevři Zero-DCE · FP16 a FP32 na GPU, stáhni odkázané soubory a vyber oba najednou. Test odmítne neznámou dvojici nebo nepotvrzenou akceleraci. JSON obsahuje první průchod, pět opakování, mediány a rozdíl v RGB. Výsledek porovnává uložené váhy při stejném vstupu, přesnost aritmetiky GPU není zaručena. Pro měření spotřeby zaznamenej na telefonu zvlášť jas, stav nabití, dobu a teplotu.
 
-Volba Ověřit GPU buffery navíc zkusí Graph Capture po dvou zahřívacích průchodech s vymazáním výstupu před každým kontrolním vstupem. Ani úspěch tohoto testu nezapíná Graph Capture v živém obrazu.
+Volba Ověřit GPU buffery navíc zkusí Graph Capture po dvou zahřívacích průchodech s vymazáním výstupu před každým kontrolním vstupem. Pro živý obraz se Graph Capture zapíná samostatně v [kameře](REALTIME.md).
 
 ### Delší video a provoz na baterii
 

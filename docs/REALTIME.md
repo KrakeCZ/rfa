@@ -62,7 +62,7 @@ JSON obsahuje adaptivePreview s aktuálním limitem, stropem a cílem. Velikost 
 
 ## VideoFrame pro modely
 
-V kameře zvol ručně WebGPU, RGB, vstup i výstup 0 až 1, výchozí normalizaci, sílu 100 % a neutrální korekce. Zapni VideoFrame a zkontroluj stav Aktivní. Experiment zahrnuje MIRNet, plně akcelerované RGB TFLite se shodným vstupem a výstupem FP32 a známé profily MobileIE-6Ch a Multinex včetně Nano. Při chybě se znovu připraví běžná cesta. Graph Capture se při snímání nepoužívá.
+V kameře zvol ručně WebGPU, RGB, vstup i výstup 0 až 1, výchozí normalizaci, sílu 100 % a neutrální korekce. Zapni VideoFrame a zkontroluj stav Aktivní. Experiment zahrnuje MIRNet, plně akcelerované RGB TFLite se shodným vstupem a výstupem FP32 a známé profily MobileIE-6Ch a Multinex včetně Nano. Při chybě se znovu připraví běžná cesta. Graph Capture je ve výchozím stavu vypnutý.
 
 WGSL připravuje tenzor na GPU a vykresluje modelový výstup do dvojitého plátna. JavaScript čte čtyřbajtový příznak neplatných hodnot ve vykreslených pixelech. Histogram dál používá zmenšeninu originálu. Přenos ImageBitmap ani interní chování runtime nezaručují nulové kopírování. Testy porovnávají obraz s referencí, nikoli spotřebu. Pro kontrolu s původními vahami spusť po sestavení TEST_TRAINED_VIDEO=1 python tests/video_gpu.py. Test vyžaduje internet, ověřuje otisky a neukládá váhy do webu. Přeskočené stažení nebo nepodporovaný backend neposkytuje výsledek.
 
@@ -78,8 +78,16 @@ Volitelná změna tenzoru platí pro MIRNet a rodiny se seznamem podporovaných 
 
 ### Plynulý náhled Zero-DCE
 
-V Nočním studiu zapni **Plynulý náhled Zero-DCE** a zvol limit 5 nebo 10 úprav za sekundu. Vyzkoušej kameru na 30 snímcích/s. Levá a pravá strana náhledu používají stejný aktuální snímek. Samostatný údaj Náhled měří zápisy do plátna, počitadlo úprav dokončení modelu. Rychlost displeje ani fyzického snímače z toho nelze určit.
+V Nočním studiu zapni **Plynulý náhled · korekční mapa RGB** a zvol limit 5 nebo 10 úprav za sekundu. Vyzkoušej kameru na 30 snímcích/s. Levá a pravá strana náhledu používají stejný aktuální snímek. Samostatný údaj Náhled měří zápisy do plátna, počitadlo úprav dokončení modelu. Rychlost displeje ani fyzického snímače z toho nelze určit.
 
 Experiment používá rozdíl RGB mezi vstupem a dokončeným výstupem po úpravách. Jde o aproximaci, která může způsobit blikání nebo lokální rozdíly v barvě. Při pohybu zeslabí korekci podle změny pixelu. Po 300 ms ji postupně utlumí a po 450 ms či při detekci střihu ukáže originál. Výpočet běží po jednom snímku. Mapa je pouze pro náhled včetně zmrazení. Noční efekty a skládání používají standardní cestu. Vypnutím volby se vrátíš k přesným dvojicím.
 
 V JSON sleduj `correction.canvasFps`, `correction.mapAgeMs`, počty vykreslení s mapou a bez ní (`corrected` a `original`) a `pipeline.completedFps`. Počty mapového náhledu jsou od posledního resetu. Pro srovnání spotřeby zachovej stejný jas displeje, model, rozlišení, scénu i backend a porovnej běh se zapnutou a vypnutou mapou.
+
+### Další modely a volby WebGPU
+
+Plynulý náhled umí také Fast Retinex, MIRNet a vlastní RGB modely se stejnou geometrií vstupu a výstupu. Oba podklady mapy se přepočítají na velikost náhledu při výpočtu modelu. Náhled si zachová aktuální detaily kamery. Přímý VideoFrame má před mapou přednost. Pro srovnání vypni vždy jednu z těchto voleb.
+
+Volitelný Graph Capture v živé kameře platí pro MobileIE-6Ch a Multinex v přímé cestě WebGPU. Před startem zapni VideoFrame a Graph Capture. Po zahřátí se dva různé vstupy porovnají s běžným grafem při stejných GPU bufferech. Neshoda, nerozlišitelné reference nebo selhání spustí zálohu. Stav najdeš v workerSupport.graphCapture při přímém přenosu. Ověřený výstup s touto volbou sám nedokazuje interní použití zachycených příkazů. Druhá relace může zvýšit paměťové nároky.
+
+Pro Zero-DCE lze před spuštěním vybrat WebGPU FP16/32. Na zařízení se shader-f16 a Float16Array se zkusí poloviční přesnost vah, násobení a mezivýsledků. Sčítání a aplikace křivek zůstávají FP32. Porovnání s FP32 na zkušebním obrazu 32 × 32 vyžaduje maximální rozdíl nejvýše 3 a průměr nejvýše 0,5 úrovně RGB z 255. Jinak se použije FP32. V JSON ověř workerSupport.precision. Výsledek malé kontroly nezaručuje stejnou chybu na všech scénách.

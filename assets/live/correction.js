@@ -29,15 +29,32 @@ export function correct(pixels,map,now){
 export function liveMap(){
   const canvas=document.createElement('canvas')
   const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true})
+  // Resample both sides of the residual identically, only at model cadence.
+  // Never resize the live camera frame to match the smaller inference.
+  let scratch
+  function project(pixels,w,h,W,H){
+    if(w===W&&h===H)return pixels
+    scratch??=document.createElement('canvas')
+    if(scratch.width!==w)scratch.width=w
+    if(scratch.height!==h)scratch.height=h
+    scratch.getContext('2d').putImageData(new ImageData(pixels,w,h),0,0)
+    if(canvas.width!==W)canvas.width=W
+    if(canvas.height!==H)canvas.height=H
+    ctx.drawImage(scratch,0,0,W,H)
+    return ctx.getImageData(0,0,W,H).data
+  }
   const times=[]
   let pending,map,geometry,shown=0,corrected=0,lastAge=null
   return {
-    begin(pixels,key,at,strength){
+    begin(pixels,key,at,strength,w,h,W,H){
       if(geometry!==key){geometry=key;map=null}
-      pending={base:pixels.slice(),at,strength}
+      const base=project(pixels,w,h,W,H)
+      pending={base:base===pixels?pixels.slice():base,at,strength,w,h,W,H}
     },
-    finish(result){
-      if(pending&&pending.base.length===result.length)map={...pending,result}
+    finish(result,w,h){
+      if(pending&&pending.w===w&&pending.h===h&&result.length===4*w*h){
+        map={...pending,result:project(result,w,h,pending.W,pending.H)}
+      }else map=null
       pending=null
     },
     render(w,h,key,draw,original,processed,now){
