@@ -151,6 +151,21 @@ def map_preview(browser, url, video):
     p.on('pageerror', lambda e: errors.append(str(e)))
     try:
         p.goto(url+'kamera/?mode=zero')
+        assert p.evaluate('''async()=>{
+          const {liveMap}=await import('../assets/live/correction.js')
+          const map=liveMap()
+          const ctx=()=>new OffscreenCanvas(8,4).getContext('2d')
+          const left=ctx(),right=ctx()
+          const flat=v=>Uint8ClampedArray.from({length:8},(_,i)=>i%4===3?255:v)
+          map.begin(flat(20),'A',0,50,2,1,8,4)
+          map.finish(flat(60),2,1)
+          const draw=g=>{g.fillStyle='rgb(24,24,24)';g.fillRect(0,0,8,4)}
+          const red=g=>g.getImageData(7,3,1,1).data[0]
+          map.render(8,4,'A',draw,left,right,100)
+          if(red(left)!==24||red(right)!==44)return false
+          map.render(8,4,'A',draw,left,right,451)
+          return red(right)===24&&map.report().corrected===1
+        }''')
         p.evaluate(video)
         p.route('**/camera-worker.js*', lambda r: r.fulfill(content_type='application/javascript', body="""
           let busy=false

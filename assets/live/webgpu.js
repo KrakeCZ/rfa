@@ -173,7 +173,8 @@ async function createEngine(weights,onLost,half) {
   }
   const kernels=weights&&Array.from({length:7},(_,i)=>{
     const data=filters(weights,i)
-    return upload(half?new Float16Array(data):data,U.STORAGE)
+    // Use a raw word view for GPU bindings without Float16Array support.
+    return upload(half?new Uint16Array(new Float16Array(data).buffer):data,U.STORAGE)
   })
   let cache
   function allocate(w,h,nw,nh) {

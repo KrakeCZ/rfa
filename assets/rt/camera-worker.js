@@ -188,7 +188,7 @@ async function nn(weights,{target,pageNN,power}) {
 }
 async function gpu(weights,half=false) {
   note('Připravuji WebGPU…')
-  const {gpuEngine}=await import('../live/webgpu.js?v=mixed')
+  const {gpuEngine}=await import('../live/webgpu.js?v=half-words')
   runner=await gpuEngine(weights,onLost,half)
   backend=!half?'WebGPU':runner.precision.mode==='mixed'?'WebGPU · FP16/32':'WebGPU · návrat FP32'
 }

@@ -131,7 +131,12 @@ def exercise(browser, options, url, profile, zero=None):
     p.goto(url)
     expect(p.locator('html')).to_have_attribute('data-theme', 'dark')
     p.evaluate(VIDEO)
-    p.wait_for_selector('#before[data-ready]')
+    try:
+        p.wait_for_selector('#before[data-ready]')
+    except Exception:
+        print('Startup errors',errors,p.evaluate('''() => [...document.images].filter(
+          img=>!img.naturalWidth).map(img=>img.id)'''),flush=True)
+        raise
     p.set_input_files('#photo', str(ROOT/'assets/pred.png'))
     expect(p.locator('#picture')).to_have_text('Vlastní fotografie')
     expect(p.locator('#nativeSize')).to_have_attribute('aria-pressed','true')
@@ -608,9 +613,14 @@ def restored_settings(browser, url):
         p.close()
 
 
+class TestServer(ThreadingHTTPServer):
+    # A cold page opens many module requests in parallel on loopback.
+    request_queue_size = 128
+
+
 def main():
     name = sys.argv[1]
-    with ThreadingHTTPServer(('127.0.0.1', 0), partial(Handler, directory=ROOT/'_site')) as server:
+    with TestServer(('127.0.0.1', 0), partial(Handler, directory=ROOT/'_site')) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f'http://127.0.0.1:{server.server_port}/'
         with sync_playwright() as pw:

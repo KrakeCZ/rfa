@@ -635,7 +635,7 @@ function submit(s) {
   const modelSide=mode==='mir'?s.edge:mode==='custom'?Math.max(s.tensorW,s.tensorH):0
   const ceiling=Math.min(Math.max(vw,vh),selected||Math.max(640,modelSide))
   const fps=Math.min(rate()||30,s.requestedCameraFps||30)
-  const enabled=$('#adaptivePreview').checked
+  const enabled=$('#adaptivePreview').checked||mode==='fast'&&$('#adaptiveTensor').checked
   const budgetKey=[enabled,ceiling,modelSide,fps].join('/')
   if(s.budgetKey!==budgetKey){
     s.budgetKey=budgetKey
@@ -1007,6 +1007,9 @@ function start(test=false,benchmark=false) {
   displayState('loading','Příprava','Spouštím '+config[mode].name+'…')
   selectBackend(s)
 }
+function fastTensorStatus(){
+  return $('#adaptiveTensor').checked?'Fast Retinex · vstup se mění s náhledem.':''
+}
 function configureZero(s){
   const policy=zeroBudget(choices.zero,$('#adaptiveTensor').checked)
   Object.assign(s,policy,{rollback:null})
@@ -1027,7 +1030,8 @@ function selectBackend(s) {
   s.ceiling=s.edge
   s.rollback=null
   s.adjust=!s.test&&$('#adaptiveTensor').checked?tensorBudget(levels,s.edge):null
-  $('#tensorStatus').textContent=s.adjust?'Strop '+s.edge+' px':$('#adaptiveTensor').checked&&!s.test?'Bez změny tenzoru pro tento vstup.':''
+  $('#tensorStatus').textContent=s.adjust?'Strop '+s.edge+' px':$('#adaptiveTensor').checked&&!s.test?'Pevný vstup · pro řízení zátěže zapni Adaptivní tempo úprav.':''
+  if(!s.test&&mode==='fast')$('#tensorStatus').textContent=fastTensorStatus()
   if(!s.test&&mode==='zero')configureZero(s)
   boot(s,s.requested)
 }
@@ -1060,7 +1064,7 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=capture',accelerator,mode)
+    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=half-words',accelerator,mode)
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
@@ -1153,7 +1157,8 @@ for(const button of controls)button.onclick=()=>{if(mode!==button.dataset.mode)c
 $('#previewSize').addEventListener('change',()=>{profile();showPreset()})
 $('#adaptiveTensor').onchange=()=>{
   if(!session||session.test)return
-  if(mode==='zero')configureZero(session)
+  if(mode==='fast')$('#tensorStatus').textContent=fastTensorStatus()
+  else if(mode==='zero')configureZero(session)
   else if(['mir','custom'].includes(mode))selectBackend(session)
 }
 $('#customSize').onchange=()=>{
