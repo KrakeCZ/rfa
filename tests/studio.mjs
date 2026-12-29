@@ -132,7 +132,7 @@ await assert.rejects(stack([fits([3])],{dark:fits([1],2)}),/EXPTIME/)
 await assert.rejects(stack([Object.assign(new Blob(['bad']),{name:'bad.jpg'})],{photos:true}),/JPEG/)
 console.log('Photo bridge, orientation, dark exposure, JPEG gate and portrait video passed')
 
-import {tensorBudget} from '../assets/live/sustained.js'
+import {tensorBudget,zeroBudget} from '../assets/live/sustained.js'
 assert.equal(tensorBudget([],96),null)
 const govern=tensorBudget([64,96,128],96)
 for(let i=0;i<16;i++)assert.equal(govern(96,100,30,i),undefined)
@@ -232,3 +232,21 @@ console.log('SID packer SIMD and JS reference passed')
 assert.throws(()=>videoSize(3840,2160,{size:'native',disk:true},900),/2 GiB/)
 assert.equal(videoSize(3840,2160,{size:'native',disk:true,videoMbps:16},900).bitrate,16000000)
 assert.throws(()=>videoSize(3840,2160,{size:'native',disk:true,videoMbps:0},900))
+
+assert.equal(zeroBudget(256,false).adjust,null)
+assert.equal(zeroBudget(64,true).adjust,null)
+const autoZero=zeroBudget(0,false)
+assert.equal(autoZero.edge,128)
+assert.equal(autoZero.ceiling,192)
+const zeroAdjust=zeroBudget(256,true).adjust
+// At 10 Hz the same 78 ms result fits. At 30 Hz a single spike is insufficient.
+for(let i=0;i<100;i++)assert.equal(zeroAdjust(256,78,10,i),undefined)
+for(let i=0;i<16;i++)assert.equal(zeroAdjust(256,78,30,100+i),undefined)
+assert.equal(zeroAdjust(256,20,30,116),undefined)
+for(let i=0;i<11;i++)assert.equal(zeroAdjust(256,78,30,117+i),undefined)
+assert.equal(zeroAdjust(256,78,30,128),192)
+for(let i=0;i<100;i++)assert.equal(zeroAdjust(192,5,30,200+i),undefined)
+for(let i=0;i<94;i++)assert.equal(zeroAdjust(192,5,30,21000+i),undefined)
+assert.equal(zeroAdjust(192,5,30,21100),256)
+for(let i=0;i<120;i++)assert.equal(zeroAdjust(256,5,30,42000+i),undefined)
+console.log('Zero-DCE target rate, cooldown, recovery and fixed input passed')

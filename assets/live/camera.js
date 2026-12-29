@@ -1,4 +1,4 @@
-import {pace,stability,previewBudget,tensorBudget} from './sustained.js?v=power'
+import {pace,stability,previewBudget,tensorBudget,zeroBudget} from './sustained.js?v=zero-budget'
 import {pipeline,describe} from './pipeline.js?v=percentiles'
 import {restoreInput,changeInput,showInput,sides} from './input-size.js?v=retinex-sides'
 import {computeWorker} from './nn-window.js?v=auto1'
@@ -685,7 +685,10 @@ function sendFrame(s,videoFrame) {
   s.tuning=imageSettings()
   if(mode==='custom')s.tuning.ranges=customOptions()
   s.model={kind:mode}
-  if(mode==='zero')s.model.look=comparison()||'saved'
+  if(mode==='zero'){
+    s.model.look=comparison()||'saved'
+    if(s.adjust)s.model.adaptiveCeiling=s.ceiling
+  }
   if(mode==='custom')Object.assign(s.model,s.tuning.ranges,{shape:s.edge===s.ceiling?customSpec.input.shape:[1,3,s.edge,s.edge],profile:customSpec.profile?.name})
   if(mode==='mir'||mode==='zero'){
     s.model.hash=mode==='mir'?MIR:files.zero.size===336156?LOCAL_FP32:ZERO
@@ -829,26 +832,18 @@ function draw(s,data) {
   }
   s.rollback=null
   const elapsed=performance.now()-s.prepareAt
-  if(s.adjust&&!night.active&&!trace.active){
-    const next=s.adjust(s.edge,data.ms,Math.min(rate()||30,s.requestedCameraFps||30),performance.now())
+  if(s.adjust&&!night.active&&!trace.active&&(mode!=='zero'||s.model.edge===s.edge)){
+    const next=s.adjust(s.edge,mode==='zero'?elapsed:data.ms,Math.min(rate()||30,s.requestedCameraFps||30),performance.now())
     if(next){
       s.rollback=s.edge
       s.edge=next
-      $('#tensorStatus').textContent='Vstup '+next+' × '+next+' px · strop '+s.ceiling+' px'
-      return boot(s,s.activeBackend,s.reason)
+      $('#tensorStatus').textContent=(mode==='zero'?'Zero-DCE · delší strana '+next:'Vstup '+next+' × '+next)+' px · strop '+s.ceiling+' px'
+      if(mode!=='zero')return boot(s,s.activeBackend,s.reason)
     }
   }
   if($('#adaptiveRate').checked)s.pace.record(elapsed)
   if(!night.active&&!trace.active)s.budget?.record(elapsed)
   night.frame(s,dst,config[mode].name,data.tracking)
-  if(mode==='zero'&&!choices.zero&&!night.active&&!trace.active) {
-    s.avg=s.avg===undefined?data.ms:.72*s.avg+.28*data.ms
-    if(s.count-s.changed>=5 && (s.avg>115&&s.edge>64 || s.avg<25&&s.edge<192)) {
-      s.edge+=s.avg>115?-64:64
-      s.changed=s.count
-      s.avg=undefined
-    }
-  }
   if(s.fresh&&s.phase!=='missing')submitLatest(s)
 }
 async function camera(s) {
@@ -933,6 +928,13 @@ function start(test=false,benchmark=false) {
   displayState('loading','Příprava','Spouštím '+config[mode].name+'…')
   selectBackend(s)
 }
+function configureZero(s){
+  const policy=zeroBudget(choices.zero,$('#adaptiveTensor').checked)
+  Object.assign(s,policy,{rollback:null})
+  $('#tensorStatus').textContent=policy.adjust?
+    'Zero-DCE · vstup '+policy.edge+' px · strop '+policy.ceiling+' px':
+    'Zero-DCE · pevný vstup '+policy.edge+' px'
+}
 function selectBackend(s) {
   const config=liveConfig(),strategy=$('#accelerator').value
   s.requested=auto.resolve(config,strategy)
@@ -947,6 +949,7 @@ function selectBackend(s) {
   s.rollback=null
   s.adjust=!s.test&&$('#adaptiveTensor').checked?tensorBudget(levels,s.edge):null
   $('#tensorStatus').textContent=s.adjust?'Strop '+s.edge+' px':$('#adaptiveTensor').checked&&!s.test?'Bez změny tenzoru pro tento vstup.':''
+  if(!s.test&&mode==='zero')configureZero(s)
   boot(s,s.requested)
 }
 // Replace only the compute worker. Keep the stream, camera constraints and
@@ -964,7 +967,7 @@ function boot(s,accelerator,reason) {
   s.worker?.terminate()
   clearMetrics()
   Object.assign(s,{pipeline:pipeline(),path:null,initStart:performance.now(),reason,backend:null,frameAt:null,resultAt:null,
-    lastResult:null,fresh:false,switching:!!s.track,avg:undefined,changed:0,lastStats:-Infinity,
+    lastResult:null,fresh:false,switching:!!s.track,lastStats:-Infinity,
     discarded:0,slowFrames:0,invalidThrough:0,times:[],durations:[],count:0,sent:0,
     callbacks:0,skippedBusy:0,skippedRate:0})
   if(s.track){
@@ -1069,7 +1072,9 @@ function change(next) {
 for(const button of controls)button.onclick=()=>{if(mode!==button.dataset.mode)change(button.dataset.mode)}
 $('#previewSize').addEventListener('change',()=>{profile();showPreset()})
 $('#adaptiveTensor').onchange=()=>{
-  if(session&&!session.test&&['mir','custom'].includes(mode))selectBackend(session)
+  if(!session||session.test)return
+  if(mode==='zero')configureZero(session)
+  else if(['mir','custom'].includes(mode))selectBackend(session)
 }
 $('#customSize').onchange=()=>{
   if(mode!=='custom'||!customSpec)return
@@ -1088,9 +1093,7 @@ select.onchange=()=>{
   if(session?.test)return stop('Rozlišení se změnilo. Spusť zkoušku znovu.')
   if(session&&mode==='zero'){
     showPreset()
-    session.edge=choices.zero||128
-    session.changed=session.count
-    session.avg=undefined
+    configureZero(session)
   }else if(session)selectBackend(session)
   else if(frozen)stop()
   else settings()
