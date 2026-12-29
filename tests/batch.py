@@ -184,6 +184,24 @@ def batch_test(browser,url,graph):
         expect(p.locator('#portLibrary')).to_be_visible()
         assert p.is_checked('#sidMode')==(family=='sid')
         assert p.input_value('#sequenceMode')==('' if family=='sid' else family)
+    p.select_option('#sequenceMode','fastllve')
+    p.select_option('#sequenceOutput','video')
+    expect(p.locator('#windowFrames')).to_be_visible()
+    assert not p.locator('#portFiles').evaluate('(e)=>e.multiple')
+    p.select_option('#sequenceMode','brve')
+    expect(p.locator('#sequenceOutput')).to_have_value('frame')
+    p.select_option('#sequenceOutput','video')
+    expect(p.locator('#rawFps')).to_be_visible()
+    assert p.locator('#portFiles').evaluate('(e)=>e.multiple')
+    p.set_input_files('#portFiles',[file('1.dng',dng(10,200)),file('2.dng',dng(10,300,200))])
+    error=p.evaluate('''async () => {
+        const {negatives}=await import('./assets/rt/sequence-video.js')
+        try { for await(const f of negatives([...document.querySelector('#portFiles').files],25)){} }
+        catch(e){ return e.message }
+    }''')
+    assert 'ISO' in error,error
+    p.click('[data-adapter="sid"]')
+    expect(p.locator('#sequenceOutput')).to_be_hidden()
     p.click('#portLibrary summary')
     p.set_input_files('#portModel',file('wrong.pth',b'invalid'))
     p.click('#portLibrary button:has-text("Uložit model")')

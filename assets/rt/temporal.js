@@ -42,7 +42,7 @@ export function starts(length,edge=128){
   return Array.from({length:steps+1},(_,i)=>steps?Math.round(i*span/steps):0)
 }
 
-export async function blendFrames({data,shape,sensors},predict,report,{edge=128,ratio=1,lrid=false}={}){
+export async function blendFrames({data,shape,sensors,images},predict,report,{edge=128,ratio=1,lrid=false}={}){
   const [,count,h,w,c]=shape
   const xs=starts(w,edge),ys=starts(h,edge)
   const sums=new Float32Array(h*w*c),weights=new Float32Array(w*h)
@@ -63,7 +63,11 @@ export async function blendFrames({data,shape,sensors},predict,report,{edge=128,
           const value=(sample-black)/(raw.white-black)*ratio
           tile[dst+j]=lrid?value:Math.min(1,Math.max(0,value))
         }
-      }else for(let j=0;j<n;j++)tile[dst+j]=data[start+j]/255
+      }else{
+        const pixels=images?images[t]:data
+        const base=images?start-t*h*w*c:start
+        for(let j=0;j<n;j++)tile[dst+j]=pixels[base+j]/255
+      }
       for(let j=n;j<edge*c;j++)tile[dst+j]=tile[dst+j-c]
       dst+=edge*c
     }
@@ -93,11 +97,10 @@ export function previewRaw(raw){
   return rgb
 }
 
-export async function runTemporal(family,file,packed,report,ratio=1){
+export async function openTemporal(family,file,ratio=1){
   const shots=family==='two-shots',glow=family==='glow-fm'
   const raw=family==='brve'||shots
   const edge=glow?256:128
-  const [,,h,w,c]=packed.shape
   const {bytes,name}=await materializeSequence(family,file)
   const lrid=name==='lrid_net_final'
   const max=lrid?16:300
@@ -105,7 +108,8 @@ export async function runTemporal(family,file,packed,report,ratio=1){
   const {openGraph}=await import('./onnx.js?v=raw93')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
   const {session,ort}=await openGraph(bytes,'wasm',1,undefined,glow)
-  try{
+  async function render(packed,report){
+    const [,,h,w,c]=packed.shape
     const values=await blendFrames(packed,async (tile,dims)=>{
       const frames=new ort.Tensor('float32',tile,dims)
       let result
@@ -116,5 +120,12 @@ export async function runTemporal(family,file,packed,report,ratio=1){
       }finally{result?.dispose();frames.dispose()}
     },report,{edge,ratio:shots?ratio:1,lrid})
     return {name:shots?(lrid?'two-shots-lrid-rggb':'two-shots-sid-eld-rggb'):glow?'glow-fm-s-generative':raw?'brve-llrvd-rggb':'fastllve-'+name,shape:[1,h,w,c],values,raw}
-  }finally{await session.release()}
+  }
+  return {render,close:()=>session.release()}
+}
+
+export async function runTemporal(family,file,packed,report,ratio=1){
+  const graph=await openTemporal(family,file,ratio)
+  try{return await graph.render(packed,report)}
+  finally{await graph.close()}
 }

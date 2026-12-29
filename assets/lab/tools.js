@@ -1,6 +1,6 @@
 import {supported,removeUnused} from './video-store.js'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=raw93'
+import {ports,showPorts} from './ports.js?v=video94'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=pair'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -298,8 +298,14 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       const ev=Number(el('rawEV').value),roll=el('rawRoll').checked
       if(task==='ports'){
         showPorts()
-        const outputs=await ports(signal)
+        const outputs=await ports(signal,status)
         signal.throwIfAborted()
+        if(outputs[0]?.ext){
+          const {blob,ext,info}=outputs[0]
+          deliver(blob,ext,null,info)
+          status('Hotovo · '+info,1)
+          return
+        }
         showPorts(outputs)
         status(outputs[0]?.backend?'Hotovo · vstup '+outputs[0].name.toUpperCase()+' · '+outputs[0].backend:'Hotovo · ONNX CPU · výstupy '+outputs.length,1)
         return
@@ -582,7 +588,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     if(kind==='sid'){
       if((await import('../rt/sony-recipe.js')).default.source===hash)return
     }else{
-      const {recipe}=await import('../rt/temporal.js?v=raw93')
+      const {recipe}=await import('../rt/temporal.js?v=video94')
       const {weights}=await recipe(kind)
       if(weights[hash]?.family===kind)return
     }
@@ -628,13 +634,30 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('ports').scrollIntoView({block:'start'})
   }
   refreshWeights()
-  el('sequenceMode').addEventListener('change',()=>{
+  const output=el('sequenceOutput'),files=el('portFiles'),defaultAccept=files.accept
+  function videoOptions(){
+    const raw=sequence.value==='brve',movie=output.value==='video'
+    output.parentElement.hidden=!raw&&sequence.value!=='fastllve'
+    el('sequenceRGB').hidden=!movie||raw
+    el('sequenceRaw').hidden=!movie||!raw
+    el('fastHelp').hidden=movie||sequence.value!=='fastllve'
+    el('brveHelp').hidden=movie||!raw
+    const accept=movie?(raw?'.dng':'video/*'):defaultAccept
+    if(files.accept!==accept)files.value=''
+    files.accept=accept
+    files.multiple=!movie||raw
+    el('portLabel').textContent=movie?(raw?'Série DNG RGGB':'Videoklip'):'Tenzory, DNG nebo obrázky PNG a JPEG'
+    el('runPorts').textContent=movie?'Vytvořit video':'Spustit adaptér'
+    showPorts()
+  }
+  output.onchange=videoOptions
+  sequence.addEventListener('change',()=>{
+    output.value='frame'
+    videoOptions()
     const family=el('sequenceMode').value
     model.multiple=family==='glow-fm'
     el('shotsHelp').hidden=family!=='two-shots'
     el('glowHelp').hidden=family!=='glow-fm'
-    el('fastHelp').hidden=family!=='fastllve'
-    el('brveHelp').hidden=family!=='brve'
     const active=!!family
     if(active)el('sidMode').checked=false
     el('sidMode').disabled=active

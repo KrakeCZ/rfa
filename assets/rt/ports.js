@@ -67,7 +67,13 @@ async function rgbPreview(data,[,h,w]){
   ctx.putImageData(rgba,0,0)
   return {png:await canvas.convertToBlob({type:'image/png'}),clipped}
 }
-async function run({file,manifest,inputs,sid,ratio,simd,family}){
+async function run({file,manifest,inputs,sid,ratio,simd,family,video}){
+  if(video){
+    if(!['brve','fastllve'].includes(family)||sid||!file||manifest)
+      throw Error('Pro video vyber původní váhy FastLLVE nebo BRVE a nech JSON prázdný.')
+    const {sequenceVideo}=await import('./sequence-video.js')
+    return [await sequenceVideo(family,file,inputs,video,(progress,fraction)=>postMessage({progress,fraction}))]
+  }
   let packed
   if(family){
     if(sid)throw Error('Vyber pouze jednu rodinu.')
@@ -75,7 +81,7 @@ async function run({file,manifest,inputs,sid,ratio,simd,family}){
     const native=!!file&&!manifest&&['brve','fastllve','two-shots','glow-fm'].includes(family)
     packed=await packSequence(family,inputs,simd,native)
     if(native){
-      const {runTemporal,previewRaw}=await import('./temporal.js?v=raw93')
+      const {runTemporal,previewRaw}=await import('./temporal.js?v=video94')
       const {name,shape,values,raw}=await runTemporal(family,file,packed,progress=>postMessage({progress,family}),ratio)
       const output={name,shape,blob:new Blob([values]),raw}
       try{Object.assign(output,await rgbPreview(raw?previewRaw(values):values,shape))}

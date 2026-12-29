@@ -1,0 +1,177 @@
+import {openTemporal,previewRaw} from './temporal.js?v=video94'
+import {nativeShape} from './sequences.js?v=raw93'
+import {readCFA} from '../lab/cfa.js?v=tiles'
+import {videoSize} from '../lab/video-size.js?v=rate'
+
+// Each real frame becomes the centre exactly once, even for clips shorter than the window.
+export async function* windows(source,count){
+  if(![3,5,7].includes(count))throw Error('Neplatná délka okna.')
+  const half=count>>1,queue=[]
+  for await(const frame of source){
+    if(!queue.length)queue.push(...Array(half).fill(frame))
+    queue.push(frame)
+    if(queue.length===count){yield queue.slice();queue.shift()}
+  }
+  for(let i=0;queue.length&&i<half;i++){
+    queue.push(queue.at(-1))
+    if(queue.length===count){yield queue.slice();queue.shift()}
+  }
+}
+
+export async function* negatives(files,fps){
+  if(!(fps>=1&&fps<=60)||!files.length||files.length>900*fps||
+    new Set(files.map(f=>f.name)).size!==files.length||
+    files.some(f=>!f.name.toLowerCase().endsWith('.dng')||f.size>42*1048576))
+    throw Error('Vyber různě pojmenované DNG do 42 MiB každý, 1–60 FPS a nejvýše 15 minut.')
+  let identity,exposure,i=0
+  for(const file of [...files].sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))){
+    const raw=readCFA(await file.arrayBuffer(),file.name)
+    nativeShape('brve',3,raw.w,raw.h)
+    if(raw.order.join()!=='0,1,1,2'||raw.w%4||raw.h%4)
+      throw Error('BRVE video vyžaduje RGGB a rozměry dělitelné čtyřmi.')
+    if(i&&(raw.identity!==identity||raw.exposure!==exposure))
+      throw Error(file.name+' · Liší se snímač, rozměry, ISO, expozice nebo kalibrace.')
+    identity=raw.identity
+    exposure=raw.exposure
+    yield {raw,timestamp:i++/fps,duration:1/fps}
+  }
+}
+
+async function* decode(m,track,w,h,origin){
+  const ctx=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true})
+  for await(const sample of new m.VideoSampleSink(track).samples()){
+    const {timestamp,duration}=sample
+    const rgb=new Uint8Array(w*h*3)
+    try{
+      sample.draw(ctx,0,0,w,h)
+      const pixels=ctx.getImageData(0,0,w,h).data
+      for(let i=0,j=0;i<pixels.length;i+=4){
+        rgb[j++]=pixels[i];rgb[j++]=pixels[i+1];rgb[j++]=pixels[i+2]
+      }
+    }finally{sample.close()}
+    yield {rgb,timestamp:timestamp-origin,duration}
+  }
+}
+
+async function encoder(m,width,height,bitrate,ac){
+  for(const codec of ['avc','vp9','vp8']){
+    if(!await m.canEncodeVideo(codec,{width,height,bitrate}))continue
+    for(const format of [new m.WebMOutputFormat(),new m.Mp4OutputFormat()]){
+      if(!format.getSupportedVideoCodecs().includes(codec)||ac&&!format.getSupportedAudioCodecs().includes(ac))continue
+      return {codec,format,ext:format instanceof m.WebMOutputFormat?'webm':'mp4'}
+    }
+  }
+  throw Error('Chybí kompatibilní enkodér pro obraz a původní zvuk. Zkus jiné rozlišení nebo kodek.')
+}
+
+async function verify(m,buffer,frames,audio,track,end){
+  const check=new m.Input({formats:m.ALL_FORMATS,source:new m.BufferSource(buffer)})
+  try{
+    const video=await check.getPrimaryVideoTrack()
+    let count=0
+    for await(const packet of new m.EncodedPacketSink(video).packets())count++
+    if(count!==frames||Math.abs(await video.computeDuration()-end)>.06)
+      throw Error('Nesouhlasí počet nebo délka výstupních snímků.')
+    if(audio){
+      const sound=await check.getPrimaryAudioTrack()
+      if(!sound)throw Error('Chybí zvuková stopa.')
+      for(const method of ['getFirstTimestamp','computeDuration']){
+        const delta=async(a,v)=>await a[method]()-await v[method]()
+        if(Math.abs(await delta(sound,video)-await delta(audio,track))>.06)
+          throw Error('Nesouhlasí synchronizace zvuku.')
+      }
+    }
+  }finally{check.dispose()}
+}
+
+export async function sequenceVideo(family,file,inputs,{fps,count,limit},progress){
+  const raw=family==='brve'
+  if(!globalThis.VideoEncoder||(!raw&&!globalThis.VideoDecoder))throw Error('Pro video potřebuješ WebCodecs.')
+  const m=await import('../media/mediabunny.min.mjs')
+  let input,track,audio,source,size,graph,output,origin=0,duration
+  try{
+    if(raw){
+      count=3
+      const iterator=negatives(inputs,fps)
+      const first=await iterator.next()
+      const {w,h}=first.value.raw
+      duration=inputs.length/fps
+      size=videoSize(w/2,h/2,{size:'native'},duration)
+      source=(async function*(){
+        yield first.value
+        first.value=null
+        yield* iterator
+      })()
+    }else{
+      if(inputs.length!==1||inputs[0].size>512*1048576||![256,512,960,1920].includes(limit))
+        throw Error('Vyber jedno video do 512 MiB a velikost náhledu.')
+      input=new m.Input({formats:m.ALL_FORMATS,source:new m.BlobSource(inputs[0])})
+      track=await input.getPrimaryVideoTrack()
+      audio=await input.getPrimaryAudioTrack()
+      if(!track||!await track.canDecode())throw Error('Nelze přečíst videostopu.')
+      const tracks=audio?[track,audio]:[track]
+      origin=await input.getFirstTimestamp(tracks)
+      duration=await input.computeDuration(tracks)-origin
+      if(!(duration>0&&duration<=900))throw Error('Vyber klip do 15 minut.')
+      size=videoSize(await track.getDisplayWidth(),await track.getDisplayHeight(),
+        limit===1920?{size:'1080'}:{bounds:{w:limit,h:limit}},duration)
+      source=decode(m,track,size.w,size.h,origin)
+    }
+    const {w,h,bitrate}=size
+    const shape=nativeShape(family,count,raw?w*2:w,raw?h*2:h).input
+    const ac=await audio?.getCodec()
+    if(audio&&!ac)throw Error('Neznámý zvukový kodek.')
+    const {format,codec,ext}=await encoder(m,w,h,bitrate,ac)
+    progress('Ověřuji váhy a načítám model…',0)
+    graph=await openTemporal(family,file)
+    const target=new m.BufferTarget()
+    output=new m.Output({format,target})
+    const canvas=new OffscreenCanvas(w,h),ctx=canvas.getContext('2d')
+    const image=ctx.createImageData(w,h)
+    const video=new m.CanvasSource(canvas,{codec,bitrate})
+    output.addVideoTrack(video)
+    const sound=audio&&new m.EncodedAudioPacketSource(ac)
+    if(sound)output.addAudioTrack(sound)
+    await output.start()
+    let frames=0,end=0,last=-Infinity
+    async function pictures(){
+      for await(const group of windows(source,count)){
+        const {timestamp,duration:dt}=group[count>>1]
+        if(!(timestamp>last&&dt>0))throw Error('Neplatné časování videa.')
+        last=timestamp
+        const packed=raw?{shape,sensors:group.map(f=>f.raw)}:{shape,images:group.map(f=>f.rgb)}
+        const {values}=await graph.render(packed,tile=>progress('Snímek '+(frames+1)+' · dlaždice '+tile,timestamp/duration))
+        const pixels=raw?previewRaw(values):values
+        for(let i=0,j=0;i<pixels.length;){
+          image.data[j++]=255*pixels[i++];image.data[j++]=255*pixels[i++]
+          image.data[j++]=255*pixels[i++];image.data[j++]=255
+        }
+        ctx.putImageData(image,0,0)
+        await video.add(timestamp,dt)
+        end=timestamp+dt
+        frames++
+      }
+      video.close()
+      if(!frames||Math.abs(end-(raw?duration:await track.computeDuration()-origin))>.06)
+        throw Error('Nelze přečíst celé video.')
+    }
+    async function music(){
+      if(!sound)return
+      const decoderConfig=await audio.getDecoderConfig()
+      for await(const packet of new m.EncodedPacketSink(audio).packets()){
+        await sound.add(packet.clone({timestamp:packet.timestamp-origin}),{decoderConfig})
+      }
+      sound.close()
+    }
+    await Promise.all([pictures(),music()])
+    progress('Kontroluji export…',.99)
+    await output.finalize()
+    await verify(m,target.buffer,frames,audio,track,end)
+    const info=family.toUpperCase()+' · '+frames+' snímků · '+w+' × '+h+' · '+codec+' · '+(ac||'bez zvuku')
+    return {blob:new Blob([target.buffer],{type:'video/'+ext}),ext,info}
+  }finally{
+    if(output?.state==='started')await output.cancel().catch(()=>{})
+    input?.dispose()
+    await graph?.close()
+  }
+}

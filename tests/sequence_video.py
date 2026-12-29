@@ -1,0 +1,64 @@
+"""Opt-in real inference. Run with a directory containing indoor.pth and brve.pth."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+from functools import partial
+from pathlib import Path
+
+from batch import dng
+from browser import ROOT, Handler, TestServer, sync_playwright
+
+
+def verify(browser, url, weights, folder, family):
+    raw = family == 'brve'
+    page = browser.new_page(viewport={'width': 390, 'height': 820})
+    page.goto(url)
+    page.wait_for_selector('#before[data-ready]')
+    page.click('#ports > summary')
+    page.select_option('#sequenceMode', family)
+    page.select_option('#sequenceOutput', 'video')
+    page.set_input_files('#portModel', weights / ('brve.pth' if raw else 'indoor.pth'))
+    if raw:
+        page.set_input_files('#portFiles', [
+            dict(name=f'{n}.dng', buffer=dng(10, 200*n), mimeType='image/x-adobe-dng')
+            for n in [10, 2, 1, 3]])
+    else:
+        page.select_option('#windowFrames', '7')
+        clip = folder / 'clip.mp4'
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=96x64:r=10:d=0.6',
+                        '-f', 'lavfi', '-i', 'sine=d=0.6', '-c:v', 'libx264', '-c:a', 'aac', clip], check=True)
+        page.set_input_files('#portFiles', clip)
+    page.click('#runPorts')
+    page.wait_for_selector('#labJob', state='hidden', timeout=240000)
+    assert page.is_visible('#labDownload'), page.inner_text('#labStatus')
+    with page.expect_download() as save:
+        page.click('#labDownload')
+    result = folder / family
+    save.value.save_as(result)
+    streams = json.loads(subprocess.check_output([
+        'ffprobe', '-v', 'error', '-count_frames', '-show_streams', '-of', 'json', result]))['streams']
+    video, = [s for s in streams if s['codec_type'] == 'video']
+    assert int(video['nb_read_frames']) == (4 if raw else 6)
+    assert (video['width'], video['height']) == ((64, 48) if raw else (96, 64))
+    assert [s['codec_name'] for s in streams if s['codec_type'] == 'audio'] == ([] if raw else ['aac'])
+    if raw:
+        pixels = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', result, '-pix_fmt', 'gray',
+                                          '-f', 'rawvideo', '-'])
+        means = [sum(pixels[i:i+3072])/3072 for i in range(0, len(pixels), 3072)]
+        assert all(a < b for a, b in zip(means, means[1:])), means
+    print(page.inner_text('#labStatus'), flush=True)
+    page.close()
+
+
+if __name__ == '__main__':
+    with TestServer(('127.0.0.1', 0), partial(Handler, directory=ROOT/'_site')) as server, \
+            sync_playwright() as pw, tempfile.TemporaryDirectory() as folder:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'))
+        for family in ['fastllve', 'brve']:
+            verify(browser, f'http://127.0.0.1:{server.server_port}/', Path(sys.argv[1]), Path(folder), family)
+        browser.close()
+        server.shutdown()

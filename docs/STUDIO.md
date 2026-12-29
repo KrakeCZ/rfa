@@ -115,7 +115,7 @@ Vývojářský test dlouhého exportu lze spustit po sestavení webu s FFmpeg a 
 
 Ve **Vlastní model → Modely od autorů a převodníků** vyber variantu v roletce. Pro FastLLVE, BRVE LLRVD nebo SID Sony otevře **Vybrat model** stažené váhy v odpovídajícím adaptéru. Dříve uložené soubory stejné rodiny načteš přes **Místní knihovnu modelů**. Stejné odkazy na váhy a autory jsou v tabulce **Modely ke stažení**. V adaptéru můžeš bez profilu JSON uložit ověřené váhy FastLLVE, BRVE LLRVD nebo SID Sony do místní knihovny. Po návratu vyber stejný adaptér a použij **Načíst**. Kopie zůstává v tomto prohlížeči do smazání nebo vyčištění úložiště. Snímky se do knihovny neukládají.
 
-V části **Adaptéry ONNX** vyber rodinu, do pole pro model vlož odpovídající soubor .pth a **nech profil JSON prázdný**. Přidej snímky v jednom rozlišení se jmény 01, 02, … podle času. Součet velikostí vstupních snímků je omezen na 128 MiB. Výstupem je prostřední snímek. V tomto režimu se neexportuje celý videoklip a nelze ho zvolit pro živou kameru.
+V části **Adaptéry ONNX** vyber rodinu, do pole pro model vlož odpovídající soubor .pth a **nech profil JSON prázdný**. Pro volbu **Jeden výstup ze série** přidej snímky v jednom rozlišení se jmény 01, 02, … podle času. Součet velikostí vstupních snímků je omezen na 128 MiB. Výstupem je prostřední snímek. V tomto režimu se neexportuje celý videoklip a nelze ho zvolit pro živou kameru.
 
 | Rodina | Váhy od autorů | Vstupy | Výstup |
 |---|---|---|---|
@@ -126,7 +126,18 @@ BRVE normalizuje podle černé a bílé úrovně v DNG. Přímý režim s původ
 
 Váhy se ověřují přes SHA-256. Studio kopíruje jen známé rozsahy bajtů do předem připravené struktury ONNX, ověří otisk celého grafu a spouští ho na CPU přes WASM. Nevyhodnocuje Python ani pickle. Větší vstupy rozděluje do překrývajících se dlaždic 128 × 128 v souřadnicích tenzoru, menší doplňuje opakováním okraje. Při skládání zeslabuje okraje dlaždic. FastLLVE odhaduje tabulku barev pro každou dlaždici zvlášť. Výsledek se může lišit od výpočtu vcelku, zejména na hranách a v barvách. Začni malými snímky. Limity rozměrů nezaručují dostupnou paměť ani rychlost zařízení.
 
+#### Souvislé video
+
+Vyber **Výstup adaptéru → Souvislé video** a po výběru vstupu stiskni **Vytvořit video**. Začni krátkou ukázkou. Prohlížeč potřebuje WebCodecs. Výpočet běží lokálně v samostatném vlákně na CPU. Každý snímek se dostane do středu okna právě jednou. Na hranicích se opakuje krajní snímek.
+
+- FastLLVE používá klip do 512 MiB, okno 3, 5 nebo 7 snímků a nejvýše Full HD. Zachová časování a kopíruje hlavní zvukovou stopu bez překódování. Pokud zvuk nelze uložit s dostupným videokodekem, export skončí chybou.
+- BRVE LLRVD používá okno 3 snímků ze série nekomprimovaných DNG RGGB se stejnou kalibrací, ISO a expozicí. Pořadí je číselné podle názvu. Každý soubor může mít až 42 MiB a 16 Mpx, obě strany musí být dělitelné čtyřmi. Nastav 1–60 FPS. Výsledkem je orientační video bez zvuku s poloviční šířkou a výškou a stejným barevným převodem jako PNG.
+
+Oba režimy mají limit 15 minut a odhad výstupu do 512 MiB. Komprimovaný soubor MP4 nebo WebM vzniká v paměti. Zastavení zahodí rozpracovaný výstup. Před stažením Studio kontroluje počet snímků, délku a případnou synchronizaci zvuku. Rychlost exportu závisí na zařízení a počtu dlaždic. Nejde o živou kameru.
+
 #### Reprodukce časových modelů
+
+Export ověříš po sestavení webu příkazem `python tests/sequence_video.py /cesta/k/vaham`. Test používá indoor.pth a brve.pth, Playwright s Chromiem, FFmpeg s libx264 a ffprobe. Kontroluje dekódované snímky, zvukovou stopu a pořadí syntetických DNG.
 
 Zdrojové revize jsou [FastLLVE 6ac2629](https://github.com/Wenhao-Li-777/FastLLVE/tree/6ac2629aaafbab87789df2410bb783871dca6b68) a [BRVE 9a79224](https://github.com/ying-fu/BRVE/tree/9a79224b7ccdb5105b47ac887ed7ce272d828e66). Ulož je vedle sebe jako FastLLVE a BRVE do pracovního adresáře mimo projekt a přidej tam příslušné soubory pod názvy indoor.pth, outdoor.pth, smid.pth a brve.pth. Nepřidávej váhy do repozitáře. Popis změn a licence obsahuje [soubor s licencemi](../assets/temporal-licenses.txt).
 

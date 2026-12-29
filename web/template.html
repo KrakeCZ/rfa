@@ -184,6 +184,16 @@
        <option value="glow-fm">GLOW-FM · 1 RGB, generativní výstup</option>
       </select></label>
       <details class="library" id="portLibrary" hidden></details>
+      <label hidden>Výstup adaptéru<select id="sequenceOutput"><option value="frame">Jeden výstup ze série</option><option value="video">Souvislé video</option></select></label>
+      <div id="sequenceRGB" hidden>
+       <label>Časové okno<select id="windowFrames"><option value="3">3 snímky</option><option value="5">5 snímků</option><option value="7">7 snímků</option></select></label>
+       <label>Maximální delší strana<select id="sequenceLimit"><option value="256">256 px</option><option value="512">512 px</option><option value="960">960 px</option><option value="1920">Full HD</option></select></label>
+       <small>FastLLVE · vyber původní PTH bez JSON a klip do 512 MiB a 15 minut. Zachováme časování a hlavní zvukovou stopu. Výpočet na CPU může trvat dlouho.</small>
+      </div>
+      <div id="sequenceRaw" hidden>
+       <label>Snímky za sekundu<input type="number" id="rawFps" value="25" min="1" max="60" step="any"></label>
+       <small>BRVE LLRVD · původní PTH bez JSON. Vyber číslované nekomprimované DNG RGGB se stejnou expozicí a ISO do 16 Mpx a 42 MiB každý. Rozměry musí být dělitelné čtyřmi. Okno 3 snímků, orientační barvy, poloviční rozměry, bez zvuku. Nejvýše 15 minut.</small>
+      </div>
       <small id="fastHelp" hidden>Pro váhy <a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener">FastLLVE od autorů</a> vyber soubor .pth (indoor, outdoor nebo smid), nech JSON prázdný a načti 3, 5 nebo 7 navazujících PNG nebo JPEG do 2 073 600 pixelů na snímek. Výsledkem je prostřední snímek. U velkých fotografií se mohou lišit barvy sousedních dlaždic.</small>
       <small id="shotsHelp" hidden>2-Shots · experiment. Rozbal pretrained_ckpts.zip a vyber sid_eld_net_final.pth (poměr 1–300) nebo lrid_net_final.pth (1–16). Přidej jeden nekomprimovaný DNG RGGB do 16 Mpx, JSON nech prázdný. Výstup RAW, PNG bez kalibrace barev. Vlastní ONNX s JSON používá dvě zarovnané RGB expozice.</small>
       <small id="glowHelp" hidden>GLOW-FM-S · experiment. V jednom výběru označ glow_fm_dll_s.ckpt i diffusion_pytorch_model.safetensors (TAESD3). Přidej jeden PNG nebo JPEG do 2 073 600 pixelů, bez JSON. Výsledek může obsahovat smyšlené detaily a viditelné přechody dlaždic. Nepoužívej pro měření. Vlastní ONNX vyžaduje JSON.</small>
@@ -193,7 +203,7 @@
       <small>Experimentální příprava dat podle profilu Sony. Pro vlastní ONNX a export tenzoru musí být obě strany dělitelné 32. Vyber jeden nekomprimovaný Bayer DNG. Bez modelu a profilu uložíš pouze vstup sid.f32. Pro dlaždicový výpočet do 16 Mpx vyber nahoře <a href="https://drive.google.com/file/d/1wmx7AM6XWHjHIvpErmIouQgbQoMxAymG/view" target="_blank" rel="noopener">váhy Sony od autorů (84 MiB)</a> a nech JSON prázdný. Podporován je také vlastní ONNX s JSON.</small>
       <label>Poměr expozic · SID a 2-Shots<input type="number" id="sidRatio" min="1" max="300" step="any" value="1"></label>
       <label class="check"><input type="checkbox" id="sidSIMD" checked> Připravit SID přes WASM SIMD · záloha JS</label>
-      <label>Tenzory, DNG nebo obrázky PNG a JPEG<input id="portFiles" type="file" multiple accept=".f32,.dng,.jpg,.jpeg,.png"></label>
+      <label><span id="portLabel">Tenzory, DNG nebo obrázky PNG a JPEG</span><input id="portFiles" type="file" multiple accept=".f32,.dng,.jpg,.jpeg,.png"></label>
       <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/STUDIO.md">Formát profilu a příklad ↗</a>
       <button id="runPorts">Spustit adaptér</button><div id="portResults"></div>
      </details>
@@ -248,6 +258,7 @@
        <details class="library" id="srLibrary"></details>
      </details>
      <details id="movie"><summary>Video se zvukem <svg><use href="#plus"/></svg></summary>
+      <small>Pro FastLLVE nebo BRVE z DNG vyber v <a href="#ports">adaptéru</a> Souvislé video.</small>
        <p><a href="#foto">Model a rozlišení</a> · <a href="#studio">Nastavení obrazu</a></p>
        <label>Výstup videa<select id="videoSize"><option value="512">Podle modelu · nejvýše 512 px</option><option value="480">480 px</option><option value="360">360 px</option><option value="256">256 px</option><option value="128">128 px</option><option value="native">Původní rozlišení do 4K</option><option value="1080">Do Full HD · bez zvětšení</option><option value="2160">Do 4K · bez zvětšení</option><option value="fill1080">Přizpůsobit Full HD · i zvětšit</option><option value="fill2160">Přizpůsobit 4K · i zvětšit</option><option value="custom">Vlastní rozlišení</option><option value="sr">Real-ESRGAN ×4 · experiment</option></select></label>
        <div id="videoCustom" hidden><label>Šířka <input type="number" id="videoWidth" min="2" max="3840" step="2" value="1920"></label>

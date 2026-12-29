@@ -361,3 +361,16 @@ const merged=await blendFrames({data:rgb,shape:[1,1,175,271,3]},async (tile,dims
 },()=>{},{edge:256})
 assert.ok(merged.every((v,i)=>Math.abs(v-rgb[i]/255)<1e-6))
 console.log('2-Shots RAW exposure, GLOW-FM overlap and input constraints passed')
+
+const {windows}=await import('../assets/rt/sequence-video.js')
+for(const width of [3,5,7])for(const length of [0,1,2,3,5,8,47]){
+  const frames=Array.from({length},(_,i)=>i)
+  let centre=0
+  for await(const group of windows(frames,width)){
+    assert.deepEqual(group,Array.from({length:width},(_,i)=>
+      Math.min(length-1,Math.max(0,centre+i-(width>>1)))))
+    centre++
+  }
+  assert.equal(centre,length)
+}
+console.log('Temporal video windows verified')
