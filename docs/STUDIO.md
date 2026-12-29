@@ -71,7 +71,7 @@ Volba Uložit nebo obnovit výpočet videa umožňuje zachovat vypočítané sn�
 
 ### Kalibrace Bayer DNG před převodem
 
-Po zapnutí importu fotografií zvol Kalibrovat Bayer DNG. Změna režimu vymaže výběr vstupů a kalibračních souborů. Experiment vyžaduje klasický DNG obou pořadí bajtů s nekomprimovanými 10/12/14/16bitovými řádky v proužcích v hlavním IFD nebo v jednom Bayer SubIFD, Bayer 2 × 2, orientaci 1, černou úroveň společnou nebo po pozicích masky 2 × 2, jednu bílou úroveň, sudé rozměry do 16 Mpx a 72 MiB. Komprimované, dlaždicové, vícesložkové a složitěji vnořené RAW použij v běžném importu bez kalibrace.
+Po zapnutí importu fotografií zvol Kalibrovat Bayer DNG. Změna režimu vymaže výběr vstupů a kalibračních souborů. Experiment vyžaduje klasický DNG obou pořadí bajtů s nekomprimovanými 10/12/14/16bitovými řádky v proužcích nebo v plných dlaždicích s výplní okrajů v hlavním IFD nebo v jednom Bayer SubIFD, Bayer 2 × 2, orientaci 1, černou úroveň společnou nebo po pozicích masky 2 × 2, jednu bílou úroveň, sudé rozměry do 16 Mpx a 72 MiB. Dlaždice mají rozměry v násobcích 16 px. Kalibrační data mohou používat jiné rozložení bloků při zachování shodných parametrů snímače. Komprimované, vícesložkové a složitěji vnořené RAW použij v běžném importu bez kalibrace.
 
 Vyber hlavní snímky a podle potřeby samostatný Bias, Dark včetně biasu a Flat. Kontroluje se označení fotoaparátu, ISO, rozměry, vzor masky, úrovně a čas. Ověř také shodný fyzický snímač, nastavení optiky a teplotu. Z hlavního snímku se odečte Dark, při jeho absenci Bias nebo černá úroveň. Flat po odečtu biasu nebo černé úrovně se normalizuje pro každou ze čtyř poloh zvlášť. Neplatné a nasycené bloky se nezapočítají.
 

@@ -38,7 +38,7 @@ async function run({file,manifest,inputs,sid,ratio,simd}){
   if(sid){
     if(inputs.length!==1||!inputs[0].name.toLowerCase().endsWith('.dng')||inputs[0].size>72*1048576)
       throw Error('SID vyžaduje jeden Bayer DNG do 72 MiB.')
-    const {readCFA}=await import('../lab/cfa.js?v=packed')
+    const {readCFA}=await import('../lab/cfa.js?v=tiles')
     const {packSid}=await import('../lab/sid.js')
     packed=packSid(readCFA(await inputs[0].arrayBuffer(),'SID'),ratio,simd)
     if(!file&&!manifest)return [{name:'sid',shape:packed.shape,blob:new Blob([packed.data]),backend:packed.backend}]

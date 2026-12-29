@@ -172,8 +172,8 @@ for(const simd of [true,false]){
 }
 
 import {readCFA,calibrateCFA} from '../assets/lab/cfa.js'
-function sensorFixture(bits,le,nested){
-  const buf=new ArrayBuffer(1100),d=new DataView(buf)
+function sensorFixture(bits,le,nested,tiled=false){
+  const buf=new ArrayBuffer(tiled?3072:1100),d=new DataView(buf)
   const put=(p,n,size)=>d['setUint'+size*8](p,n,le)
   put(0,le?0x4949:0x4d4d,2);put(2,42,2);put(4,8,4)
   let extra=720
@@ -195,12 +195,18 @@ function sensorFixture(bits,le,nested){
   const tags=[[50706,1,1,4,0,0],[50708,2,65,66,0],[34855,3,200],[33434,5,1,50]]
   const image=[[256,4,6],[257,4,2],[258,3,bits],[262,3,32803],[273,4,1024,1060],
     [278,4,1],[279,4,stride,stride],[33421,3,2,2],[33422,1,0,1,1,2],[50713,3,2,2],[50714,3,10,20,30,40]]
+  if(tiled){
+    const len=16*16*bits/8
+    image[0][2]=18;image[1][2]=18
+    image.splice(4,3,[322,4,16],[323,4,16],[324,4,2048,1024,2560,1536],[325,4,len,len,len,len])
+  }
   directory(8,tags.concat(nested?[[330,4,360],[262,3,2]]:image))
   if(nested)directory(360,image)
-  for(let y=0;y<2;y++){
-    const row=1024+36*y
-    for(let x=0;x<6;x++){
-      const v=2**(bits-1)+10*(1+2*y+x%2)
+  for(let y=0;y<(tiled?18:2);y++){
+    for(let col=0;col<(tiled?18:6);col++){
+      const row=tiled?[2048,1024,2560,1536][(y>>4)*2+(col>>4)]+y%16*2*bits:1024+36*y
+      const x=col%16
+      const v=tiled?100+18*y+col:2**(bits-1)+10*(1+2*y+x%2)
       if(bits===16)put(row+2*x,v,2)
       else for(let j=0;j<bits;j++){
         const bit=x*bits+j,p=row+(bit>>3)
@@ -250,3 +256,19 @@ for(let i=0;i<94;i++)assert.equal(zeroAdjust(192,5,30,21000+i),undefined)
 assert.equal(zeroAdjust(192,5,30,21100),256)
 for(let i=0;i<120;i++)assert.equal(zeroAdjust(256,5,30,42000+i),undefined)
 console.log('Zero-DCE target rate, cooldown, recovery and fixed input passed')
+
+for(const bits of [10,12,14,16])for(const le of [true,false])for(const nested of [true,false]){
+  const buf=sensorFixture(bits,le,nested,true)
+  const raw=readCFA(buf,'Light')
+  for(let y=0;y<18;y++)for(let x=0;x<18;x++)assert.equal(raw.at(x,y),100+18*y+x)
+  const dark=readCFA(buf,'Dark')
+  for(const channel of calibrateCFA(raw,{dark},true).channels)assert.ok(channel.every(v=>v===0))
+  assert.throws(()=>readCFA(buf.slice(0,2560),'Flat'),/Flat/)
+  const d=new DataView(buf)
+  // TileOffsets is the first external array in the image directory.
+  const off=(nested?360:8)+2+(nested?6:10)*12
+  assert.equal(d.getUint16(off,le),324)
+  d.setUint32(d.getUint32(off+8,le),1024,le)
+  assert.throws(()=>readCFA(buf,'Dark'),/překrývají/)
+}
+console.log('16 tiled DNG profiles: borders, shuffled tiles, dark, overlap and truncation passed')

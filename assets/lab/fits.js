@@ -88,7 +88,7 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   let rgb,loadSensor
   if(opt.cfa){
     if(!opt.photos||opt.hdr)throw Error('Kalibrace DNG vyžaduje import fotografií bez expozičního HDR.')
-    const {readCFA,calibrateCFA}=await import('./cfa.js?v=packed')
+    const {readCFA,calibrateCFA}=await import('./cfa.js?v=tiles')
     async function read(file,role){
       if(!file?.name?.toLowerCase().endsWith('.dng')||file.size>72*1048576)
         throw Error(role+' · Vyber DNG do 72 MiB.')
