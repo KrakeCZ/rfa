@@ -167,8 +167,18 @@ def batch_test(browser,url,graph):
         with zipfile.ZipFile(io.BytesIO(base64.b64decode(archive))) as z:
             assert z.testzip() is None and z.read(f'snímek{i}.png')==b'abc'
     print('Split ZIPs verified',flush=True)
-    p.click('#ports summary')
-    p.check('#sidMode')
+    p.click('#modely summary')
+    for family in ['fastllve','brve','sid']:
+        p.click(f'[data-adapter="{family}"]')
+        expect(p.locator('#portLibrary')).to_be_visible()
+        assert p.is_checked('#sidMode')==(family=='sid')
+        assert p.input_value('#sequenceMode')==('' if family=='sid' else family)
+    p.click('#portLibrary summary')
+    p.set_input_files('#portModel',file('wrong.pth',b'invalid'))
+    p.click('#portLibrary button:has-text("Uložit model")')
+    expect(p.locator('#portLibrary small')).to_contain_text('SHA-256')
+    p.set_input_files('#portModel',[])
+    p.click('#portLibrary summary')
     p.fill('#sidRatio','2')
     p.set_input_files('#portFiles',file('sid.dng',dng(10,1000)))
     p.click('#runPorts')

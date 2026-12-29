@@ -44,7 +44,7 @@ async function fingerprint(bytes){
   const digest=await crypto.subtle.digest('SHA-256',bytes)
   return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
 }
-async function save(kind,file){
+async function save(kind,file,validate){
   if(!file&&kind==='zero'){
     file=await downloadZero()
     if((await readWeights(file)).name!=='zero')throw Error('Chybí Zero-DCE.')
@@ -53,6 +53,7 @@ async function save(kind,file){
   if(file.size>(['astro','sr'].includes(kind)?20:140)*1024*1024)throw Error('Soubor je příliš velký.')
   const bytes=await file.arrayBuffer()
   const hash=await fingerprint(bytes)
+  if(validate)await validate(kind,hash)
   if(kind==='astro'||kind==='sr'){
     checkONNX(hash,kind==='sr')
   }
@@ -74,7 +75,7 @@ function compatible(item,kind){
   return kind==='sr'&&hash===SR
 }
 
-export function library(box,context,load){
+export function library(box,context,load,validate){
   const node=tag=>document.createElement(tag)
   const title=node('summary'),pick=node('select'),help=node('p'),state=node('small'),row=node('div')
   const button=text=>{const b=node('button');b.type='button';b.textContent=text;row.append(b);return b}
@@ -87,7 +88,7 @@ export function library(box,context,load){
   let version=0,active,working=false
   async function refresh(selected){
     const {kind,file}=context()
-    box.hidden=kind==='fast'
+    box.hidden=!kind||kind==='fast'
     if(active!==kind)state.textContent=''
     active=kind
     const id=++version
@@ -123,7 +124,7 @@ export function library(box,context,load){
     let selected
     try{
       if(which===keep){
-        selected=(await save(kind,file)).hash
+        selected=(await save(kind,file,validate)).hash
         if(context().kind===kind)state.textContent='Uloženo v tomto prohlížeči.'
       }else if(which===del){
         await remove(hash)

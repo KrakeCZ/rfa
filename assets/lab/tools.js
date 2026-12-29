@@ -5,7 +5,7 @@ import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=pair'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
 import {threadLimit,policy} from './policy.js?v=auto1'
-import {library} from '../live/library.js?v=1'
+import {library} from '../live/library.js?v=weights'
 import {setupSR} from '../live/controls.js?v=auto1'
 import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=140'
 import {layout,render} from './large.js?v=140'
@@ -572,6 +572,43 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   }
   preference(el('quickFits'),'fits:preview')
   el('quickFits').onchange=()=>{if(!el('quickFits').checked)clearDraft()}
+  const sequence=el('sequenceMode'),sid=el('sidMode'),model=el('portModel'),manifest=el('portManifest')
+  function portKind(){
+    if(manifest.files.length)return ''
+    if(sid.checked)return 'sid'
+    return ['fastllve','brve'].includes(sequence.value)?sequence.value:''
+  }
+  async function validateWeight(kind,hash){
+    if(kind==='sid'){
+      if((await import('../rt/sony-recipe.js')).default.source===hash)return
+    }else{
+      const {weights}=kind==='brve'?await import('../rt/brve-recipe.js'):await import('../rt/fastllve-recipe.js')
+      if(weights[hash]?.family===kind)return
+    }
+    throw Error('SHA-256 nesouhlasí. Vyber původní váhy pro tento adaptér.')
+  }
+  const refreshWeights=library(el('portLibrary'),()=>({kind:portKind(),file:model.files[0]}),file=>{
+    if(controller)return
+    const transfer=new DataTransfer()
+    transfer.items.add(file)
+    model.files=transfer.files
+    model.dispatchEvent(new Event('change'))
+  },validateWeight)
+  for(const link of document.querySelectorAll('[data-adapter]'))link.onclick=event=>{
+    if(controller){event.preventDefault();return}
+    const kind=link.dataset.adapter
+    if(portKind()===kind)return
+    if((model.files.length||manifest.files.length||el('portResults').children.length)&&
+      !confirm('Přepnout adaptér a zrušit výběr modelu, profilu a výsledku? Uložené kopie zůstanou.')){
+      event.preventDefault()
+      return
+    }
+    model.value=manifest.value=''
+    sequence.value=kind==='sid'?'':kind
+    sid.checked=kind==='sid'
+    sequence.dispatchEvent(new Event('change'))
+  }
+  refreshWeights()
   el('sequenceMode').addEventListener('change',()=>{
     const family=el('sequenceMode').value
     el('fastHelp').hidden=family!=='fastllve'
@@ -582,7 +619,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('sidRatio').disabled=active
   })
   el('runPorts').onclick=()=>run('ports')
-  for(const id of ['portModel','portManifest','portFiles','sequenceMode','sidMode','sidRatio','sidSIMD'])el(id).onchange=()=>showPorts()
+  for(const id of ['portModel','portManifest','portFiles','sequenceMode','sidMode','sidRatio','sidSIMD'])el(id).onchange=()=>{showPorts();refreshWeights()}
   el('linearRaw').onclick=()=>run('linear')
   el('halt').onclick=()=>{cancel();report('Zpracování zastaveno.')}
   let queued=[]

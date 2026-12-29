@@ -113,6 +113,8 @@ Vývojářský test dlouhého exportu lze spustit po sestavení webu s FFmpeg a 
 
 ### FastLLVE a BRVE s původními vahami
 
+V katalogu **Modely ke stažení** najdeš odkazy na autory, původní váhy a volbu adaptéru. V adaptéru můžeš bez profilu JSON uložit ověřené váhy FastLLVE, BRVE LLRVD nebo SID Sony do místní knihovny. Po návratu vyber stejný adaptér a použij **Načíst**. Kopie zůstává v tomto prohlížeči do smazání nebo vyčištění úložiště. Snímky se do knihovny neukládají.
+
 V části **Adaptéry ONNX** vyber rodinu, do pole pro model vlož odpovídající soubor .pth a **nech profil JSON prázdný**. Přidej snímky v jednom rozlišení se jmény 01, 02, … podle času. Součet velikostí vstupních snímků je omezen na 128 MiB. Výstupem je prostřední snímek. V tomto režimu se neexportuje celý videoklip a nelze ho zvolit pro živou kameru.
 
 | Rodina | Váhy od autorů | Vstupy | Výstup |

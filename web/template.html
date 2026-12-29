@@ -174,6 +174,7 @@
      <!-- HARDWARE -->
      <details id="ports"><summary>Adaptéry ONNX · více vstupů a výstupů <svg><use href="#plus"/></svg></summary>
       <p>Expertní režim pro důvěryhodné lokální exporty. Výpočet na CPU přijímá až osm pojmenovaných tenzorů float32 v každém směru. Profil určuje jejich tvary a SHA-256 modelu. Shoda s vlastním profilem nepotvrzuje původ souboru.</p>
+      <a href="#modely">Stáhnout podporované váhy od autorů</a>
       <label>Model ONNX, FastLLVE, BRVE nebo SID Sony<input type="file" id="portModel"></label>
       <label>Profil JSON<input type="file" id="portManifest" accept=".json"></label>
       <label>Rodina modelu<select id="sequenceMode">
@@ -183,6 +184,7 @@
        <option value="two-shots">2-Shots in the Dark · 2 zarovnané RGB expozice</option>
        <option value="glow-fm">GLOW-FM · 1 RGB, generativní výstup</option>
       </select></label>
+      <details class="library" id="portLibrary" hidden></details>
       <small id="fastHelp" hidden>Pro váhy <a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener">FastLLVE od autorů</a> vyber soubor .pth (indoor, outdoor nebo smid), nech JSON prázdný a načti 3, 5 nebo 7 navazujících PNG nebo JPEG do 2 073 600 pixelů na snímek. Výsledkem je prostřední snímek. U velkých fotografií se mohou lišit barvy sousedních dlaždic.</small>
       <small id="brveHelp" hidden>Experiment · vyber <a href="https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view" target="_blank" rel="noopener">BRVE LLRVD od autorů</a>, nech JSON prázdný a načti tři nekomprimované DNG RGGB se stejnou expozicí. Prostřední snímek se uloží jako čtyřkanálový RAW .f32. PNG má poloviční šířku a výšku a slouží k orientaci.</small>
       <small>Vlastní ONNX s profilem vytvoří výstup .f32 a náhled PNG z RGB v rozsahu 0–1. U vlastní časové řady FastLLVE nebo BRVE použij 3 až 15 snímků, lichý počet. V profilu lze pro proměnlivé rozměry snímků a počet snímků použít *. Pojmenuj soubory 01, 02, … podle pořadí. Bez grafu a profilu získáš pouze tenzor. GLOW-FM může domýšlet detaily, nepoužívej pro vědecká data.</small>
@@ -345,17 +347,24 @@
 <div class="wrap"><aside class="note"><b>Co znamená světlejší místo?</b><p>Zesvětlení může zvýraznit odraz, šum i barvu povrchu. Samo o sobě neprokazuje, že předmět svítí. Z obrázku nelze určit radioaktivitu ani dávku. Na zkoušku stačí obyčejné oranžové víčko pod bílým a modrým světlem.</p></aside></div>
 <details class="wrap catalog" id="researchModels">
  <summary>Výzkumné modely · zdroje a stažení</summary>
- <p>Odkazy vedou k autorům. Dostupnost vah a podmínky použití ověř na stránce projektu. RetinexNet lze načíst v nabídce Vlastní model → Modely od autorů a převodníků. Pro SID lze připravit tenzor v adaptérech ONNX. Odkazy níže vedou i na trénovací formáty, které prohlížeč přímo nespustí.</p>
+ <p>Odkazy vedou k autorům. Dostupnost vah a podmínky použití ověř na stránce projektu. RetinexNet lze načíst v nabídce Vlastní model → Modely od autorů a převodníků. Pro přímé spuštění SID Sony, FastLLVE a BRVE LLRVD použij <a href="#modely">výběr adaptéru a vah</a>. Odkazy níže vedou i na trénovací formáty, které prohlížeč přímo nespustí.</p>
  <ul><li><a href="https://github.com/weichen582/RetinexNet" target="_blank" rel="noopener noreferrer">RetinexNet ↗</a> · rozklad osvětlení</li>
 <li><a href="https://github.com/cchen156/Learning-to-See-in-the-Dark" target="_blank" rel="noopener noreferrer">Learning to See in the Dark ↗</a> · <a href="https://github.com/cchen156/Learning-to-See-in-the-Dark/blob/master/download_models.py">Sony a Fuji · stažení checkpointů</a></li>
 <li><a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">FastLLVE ↗</a> · <a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO?usp=sharing">Váhy FastLLVE</a></li>
-<li><a href="https://github.com/zhanggengchen/BRVE" target="_blank" rel="noopener noreferrer">BRVE ↗</a> · <a href="https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view?usp=sharing">BRVE LLRVD</a> · <a href="https://drive.google.com/file/d/1FWbj0_XZCAjVHk0t9yez6Mamai3tiBnC/view?usp=sharing">BRVE SMOID</a></li>
+<li><a href="https://github.com/zhanggengchen/BRVE" target="_blank" rel="noopener noreferrer">BRVE ↗</a> · <a href="https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view?usp=sharing">BRVE LLRVD</a> · <a href="https://drive.google.com/file/d/1FWbj0_XZCAjVHk0t9yez6Mamai3tiBnC/view?usp=sharing">BRVE SMOID (bez přímé podpory)</a></li>
 <li><a href="https://github.com/IVRL/2-Shots-in-the-Dark" target="_blank" rel="noopener noreferrer">2-Shots in the Dark ↗</a> · <a href="https://drive.google.com/drive/folders/1Hz4rzV8578lHCTzQkwCHE2nrphQy1QYG?usp=sharing">Váhy a kalibrační data</a></li>
 <li><a href="https://arm-research.github.io/AAIR-GLOW-FM/" target="_blank" rel="noopener noreferrer">GLOW-FM ↗</a> · <a href="https://github.com/arm-research/AAIR-GLOW-FM/releases/tag/v1.0.0">Generativní checkpointy</a> · mimo vědecký výstup</li>
 </ul>
 </details>
 <details class="wrap catalog" id="modely">
  <summary>Modely ke stažení přímo od autorů a převodníků <svg><use href="#plus"/></svg></summary>
+ <p><b>Adaptéry pro série a RAW</b> · Stáhni váhy, otevři adaptér a vyber stažený soubor. Profil JSON nech prázdný. Ověřenou kopii si můžeš uložit v místní knihovně. <a href="#researchModels">Všechny výzkumné projekty</a></p>
+ <ul>
+  <li><a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">FastLLVE ↗</a> · <a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener noreferrer">Indoor, Outdoor nebo SMID (.pth) ↗</a> · 3, 5 nebo 7 PNG/JPEG · <a href="#ports" data-adapter="fastllve">Otevřít FastLLVE</a></li>
+  <li><a href="https://github.com/ying-fu/BRVE" target="_blank" rel="noopener noreferrer">BRVE ↗</a> · <a href="https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view" target="_blank" rel="noopener noreferrer">LLRVD (.pth) ↗</a> · 3 nekomprimované DNG RGGB · <a href="#ports" data-adapter="brve">Otevřít BRVE</a></li>
+  <li><a href="https://github.com/cchen156/Learning-to-See-in-the-Dark" target="_blank" rel="noopener noreferrer">Learning to See in the Dark ↗</a> · <a href="https://drive.google.com/file/d/1wmx7AM6XWHjHIvpErmIouQgbQoMxAymG/view" target="_blank" rel="noopener noreferrer">Sony (84 MiB) ↗</a> · 1 nekomprimovaný DNG · <a href="#ports" data-adapter="sid">Otevřít SID Sony</a></li>
+ </ul>
+ <p><b>Fotografie a kamera</b></p>
  <p>Stáhni soubor, vrať se k <a href="#foto">fotce</a> a zvol uvedený režim. Soubory zůstávají u tebe. Kamera podporuje také profily z nabídky Vlastní model. Video používá stejný výběr jako fotka.</p>
  <table><thead><tr><th>Úprava</th><th>Režim</th><th>Stáhnout</th></tr></thead><tbody>
 <tr><th scope="row">Zero-DCE · originál</th><td>Zero-DCE</td><td><a href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth" target="_blank" rel="noopener noreferrer">Epoch99.pth ↗</a></td></tr>
