@@ -95,6 +95,7 @@ def check(browser, url):
     results=json.loads(save.value.path().read_text())['results']
     print('GPU buffer results', results, flush=True)
     assert results['onnx']['ok'] and results['lite']['ok'], results
+    assert 'warm' in results
     capture=results['capture']
     if capture.get('reason')=='mismatch':
         assert 1<=capture['pass']<=3 and capture['maxError']>=0.002

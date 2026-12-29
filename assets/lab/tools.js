@@ -21,7 +21,7 @@ function clearDraft(){
 }
 function fits(files,signal,status) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=simd',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=packed',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()

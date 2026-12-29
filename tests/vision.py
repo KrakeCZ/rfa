@@ -238,9 +238,9 @@ def vision(browser, url, video=False):
         print('Video recovery',resume,flush=True)
         assert resume[0]==7 and 'obnoveno 3' in resume[1] and 'se zvukem' in resume[1]
         # Exercise the actual tiled codec path separately from trained-model speed.
-        for mode,seconds,source,expected in [('fill2160',60,'128x72','3840,2160'),('native',910,'128x72','128,72')]:
+        for mode,seconds,source,expected in [('fill2160',10,'128x72','3840,2160'),('native',910,'128x72','128,72')]:
             path=Path(d)/(mode+'.webm')
-            subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size='+source+':rate=1',
+            subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size='+source+':rate='+('30' if mode=='fill2160' else '1'),
                 '-f','lavfi','-i','sine=frequency=440','-t',str(seconds),'-c:v','libvpx','-c:a','libopus',str(path)],check=True)
             p.set_input_files('#clip',str(path))
             info=p.evaluate("""async size=>{
@@ -257,6 +257,10 @@ def vision(browser, url, video=False):
             dims=subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0',
                 '-show_entries','stream=width,height','-of','csv=p=0',str(save.value.path())])
             assert dims.strip().decode()==expected and 'se zvukem' in info,info
+            if mode=='fill2160':
+                count=subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0',
+                    '-count_packets','-show_entries','stream=nb_read_packets','-of','csv=p=0',str(save.value.path())])
+                assert int(count)==seconds*30,count
             assert p.evaluate('''async()=>{
               const {removeUnused}=await import('./assets/lab/video-store.js')
               const dir=await (await navigator.storage.getDirectory()).getDirectoryHandle('vision-video-temp')

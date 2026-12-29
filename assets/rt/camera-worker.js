@@ -121,14 +121,14 @@ async function mirEngine(weights,n,api,options) {
   return withLiteVideo(run,options,rt,model,{shape:[1,n,n,3],layout:'NHWC',w:n,h:n,c:3,dtype:'float32'})
 }
 async function customEngine(file,options) {
-  const api=await import('../live/custom.js?v=retinex')
+  const api=await import('../live/custom.js?v=retinex-sides')
   const {bytes,spec:original}=await api.readCustom(file)
   const spec=options.side==null||options.side===original.input.w?original:
-    (await import('../live/input-size.js?v=size1')).sized(original,options.side)
+    (await import('../live/input-size.js?v=retinex-sides')).sized(original,options.side)
   if(spec.hash!==options.hash)throw Error('Soubor se změnil. Vyber ho znovu.')
   if(spec.profile?.edge){
     note('Sestavuji profil · '+spec.profile.name)
-    const {familyEngine}=await import('./family.js?v=retinex')
+    const {familyEngine}=await import('./family.js?v=retinex-sides')
     const engine=await familyEngine(bytes,spec,options.accelerator,api,options.threads,options.target)
     confirmed=engine.confirmed
     backend=engine.backend

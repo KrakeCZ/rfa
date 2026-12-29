@@ -1,10 +1,10 @@
 import {pace,stability,previewBudget,tensorBudget} from './sustained.js?v=tensors'
 import {pipeline,describe} from './pipeline.js?v=percentiles'
-import {restoreInput,changeInput,showInput,sides} from './input-size.js?v=size1'
+import {restoreInput,changeInput,showInput,sides} from './input-size.js?v=retinex-sides'
 import {computeWorker} from './nn-window.js?v=auto1'
 import {nnReasons,nnStatus} from './nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from '../lab/policy.js?v=auto1'
-import {mountHardware,cancelHardware} from '../lab/hardware.js?v=buffers'
+import {mountHardware,cancelHardware} from '../lab/hardware.js?v=pair'
 import {catalog} from './catalog.js?v=retinex'
 catalog(document.querySelector('#families'),file=>{
   if(mode!=='custom')throw Error('Nejdřív zvol Vlastní model.')
@@ -1111,7 +1111,7 @@ async function openModel(file){
   $('#modelState').textContent='Čtu soubor…'
   try {
     if(custom) {
-      const {readCustom}=await import('./custom.js?v=retinex')
+      const {readCustom}=await import('./custom.js?v=retinex-sides')
       const {spec}=await readCustom(file)
       if(ticket!==verification)return
       files.custom=file

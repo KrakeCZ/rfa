@@ -47,6 +47,15 @@
   <button type="button" id="precisionTest">Porovnat FP16 a FP32 ve WebGPU</button>
   <small>Testovací křivka na 65 536 hodnotách, medián pěti běhů včetně čtení. Přesnost modelů se nemění.</small>
   <p id="precisionNote" role="status"></p>
+  <details><summary>Zero-DCE · FP16 a FP32 na GPU</summary>
+   <small>Stáhni oba exporty a vyber je najednou. Test porovná dva modely na stejném obrazci 512 × 512 včetně přenosu. FP16 označuje uložení vah. Přesnost aritmetiky GPU nelze z výsledku určit.</small>
+   <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true" rel="noopener noreferrer" target="_blank">Váhy FP32 ↗</a>
+   <a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512_fp16.tflite?download=true" rel="noopener noreferrer" target="_blank">Váhy FP16 ↗</a>
+   <label>Obě varianty <input type="file" id="pairModels" accept=".tflite" multiple></label>
+   <button type="button" id="pairStart">Změřit oba modely</button>
+   <p role="status" id="pairNote"></p>
+   <a id="pairDownload" download="Vision-Zero-DCE-GPU.json" hidden>Uložit měření modelů JSON</a>
+  </details>
   <button type="button" id="bufferTest">Ověřit GPU buffery LiteRT a ONNX</button>
   <small>Tři vstupy pro odmocninu 96 × 64 RGB. Ověřuje přenos a správnost na malém grafu včetně čtení zpět. Modely ani volbu akcelerace nemění.</small>
   <p id="bufferNote" role="status"></p>

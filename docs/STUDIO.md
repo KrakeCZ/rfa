@@ -71,7 +71,7 @@ Volba Uložit nebo obnovit výpočet videa umožňuje zachovat vypočítané sn�
 
 ### Kalibrace Bayer DNG před převodem
 
-Po zapnutí importu fotografií zvol Kalibrovat Bayer DNG. Změna režimu vymaže výběr vstupů a kalibračních souborů. Experiment vyžaduje klasický little-endian DNG s nekomprimovanými 16bitovými řádky v proužcích v hlavním IFD, Bayer 2 × 2, orientaci 1, jedinou černou a bílou úroveň, sudé rozměry do 16 Mpx a 72 MiB. Komprimované, dlaždicové, vícesložkové a vnořené RAW použij v běžném importu bez kalibrace.
+Po zapnutí importu fotografií zvol Kalibrovat Bayer DNG. Změna režimu vymaže výběr vstupů a kalibračních souborů. Experiment vyžaduje klasický DNG obou pořadí bajtů s nekomprimovanými 10/12/14/16bitovými řádky v proužcích v hlavním IFD nebo v jednom Bayer SubIFD, Bayer 2 × 2, orientaci 1, černou úroveň společnou nebo po pozicích masky 2 × 2, jednu bílou úroveň, sudé rozměry do 16 Mpx a 72 MiB. Komprimované, dlaždicové, vícesložkové a složitěji vnořené RAW použij v běžném importu bez kalibrace.
 
 Vyber hlavní snímky a podle potřeby samostatný Bias, Dark včetně biasu a Flat. Kontroluje se označení fotoaparátu, ISO, rozměry, vzor masky, úrovně a čas. Ověř také shodný fyzický snímač, nastavení optiky a teplotu. Z hlavního snímku se odečte Dark, při jeho absenci Bias nebo černá úroveň. Flat po odečtu biasu nebo černé úrovně se normalizuje pro každou ze čtyř poloh zvlášť. Neplatné a nasycené bloky se nezapočítají.
 
@@ -83,4 +83,4 @@ Při dostupnosti výběru adresáře lze dávku uložit do nové podsložky jako
 
 ### RetinexNet
 
-V režimu Vlastní model otevři Modely od autorů a převodníků. Tlačítko RetinexNet stáhne dva původní checkpointy z [projektu autorů](https://github.com/weichen582/RetinexNet/tree/fdc15ebc179209d17c77371a825df351a5be3ff5), zkontroluje SHA-256 a sestaví graf RGB 128 × 128. Pro další práci offline zvol Uložit model. Váhy nejsou součástí webu. Ověř si podmínky autorů pro zamýšlené použití. Experiment používá DecomNet a RelightNet s pevným rozlišením. Barvy a okraje dlaždic zkontroluj na vlastní scéně.
+V režimu Vlastní model otevři Modely od autorů a převodníků. Tlačítko RetinexNet stáhne dva původní checkpointy z [projektu autorů](https://github.com/weichen582/RetinexNet/tree/fdc15ebc179209d17c77371a825df351a5be3ff5), zkontroluje SHA-256 a sestaví graf RGB 128 × 128. Pro další práci offline zvol Uložit model. Váhy nejsou součástí webu. Ověř si podmínky autorů pro zamýšlené použití. Experiment používá DecomNet a RelightNet. Velikost vstupu je 128 až 256 px po 32 px. V kameře zvol vyšší strop a zapni adaptivní vstup pro automatické snížení při zátěži. Barvy a okraje dlaždic zkontroluj na vlastní scéně.
