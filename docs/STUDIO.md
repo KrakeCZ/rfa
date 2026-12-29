@@ -87,9 +87,15 @@ V režimu Vlastní model otevři Modely od autorů a převodníků. Tlačítko R
 
 ### SID · příprava Bayerových dat
 
-V Adaptérech ONNX zapni Learning to See in the Dark. Vyber jediný nekomprimovaný RGGB DNG se stejnými omezeními jako kalibrace a oběma rozměry dělitelnými 32. Nastav poměr cílového a zdrojového času expozice v rozmezí 1 až 300. Bez grafu a profilu tlačítko Spustit adaptér připraví pouze soubor sid.f32. Výstup je float32 NHWC [1, H/2, W/2, 4], pozice vlevo nahoře, vpravo nahoře, vpravo dole a vlevo dole podle [Sony SID](https://github.com/cchen156/Learning-to-See-in-the-Dark/blob/master/test_Sony.py). Studio používá černou a bílou z metadat DNG. Součástí této cesty není odečet kalibračních snímků.
+V Adaptérech ONNX zapni Learning to See in the Dark. Vyber jeden nekomprimovaný RGGB DNG se stejnými omezeními jako kalibrace. Nastav poměr cílového a zdrojového času expozice v rozmezí 1 až 300. Studio čte černou a bílou z metadat DNG. Tato cesta neodečítá kalibrační snímky.
 
-Pro inferenci přidej vlastní důvěryhodný ONNX a odpovídající JSON s jedním vstupem sid.f32 a jediným RGB výstupem [1, H, W, 3]. Součet vstupu a výstupu musí být do 64 MiB. Původní TensorFlow checkpoint se přímo nespustí. Test přípravy dat nedokládá kvalitu sítě na konkrétním snímači.
+**Přímý výpočet Sony.** Stáhni [datový soubor Sony](https://drive.google.com/file/d/1wmx7AM6XWHjHIvpErmIouQgbQoMxAymG/view) z [odkazu autorů](https://github.com/cchen156/Learning-to-See-in-the-Dark/blob/master/download_models.py). Do pole pro model vlož pouze `model.ckpt.data-00000-of-00001` (87 552 664 bajtů). Profil JSON ponech prázdný a spusť adaptér. Soubor zůstává na zařízení. Po kontrole SHA-256 přečte aplikace jen vybrané úseky a sestaví graf ONNX s druhou kontrolou otisku. Váhy nejsou součástí webu ani ZIPu. Fuji a jiné checkpointy tento postup nepodporuje.
+
+Na CPU běží dlaždice s jádrem 512 × 512 a kontextem až 224 pixelů na každé straně. Na pravém a spodním okraji se podle potřeby opakuje poslední Bayerova buňka. Výstup má původní rozměry. Limit vstupu je 16 Mpx a 72 MiB. Výsledek .f32 zabere 12 bajtů na pixel. Doba, dostupná paměť a možnost vytvořit PNG závisí na zařízení. Po dvou minutách bez dokončené dlaždice se výpočet zastaví. Fotoaparát s jiným snímačem může i při správném pořadí barev dávat odlišné barvy a šum.
+
+**Vlastní ONNX nebo příprava dat.** Obě strany musí být dělitelné 32. Bez grafu a profilu vznikne soubor sid.f32 v pořadí NHWC [1, H/2, W/2, 4], pozice vlevo nahoře, vpravo nahoře, vpravo dole a vlevo dole podle [Sony SID](https://github.com/cchen156/Learning-to-See-in-the-Dark/blob/master/test_Sony.py). Vlastní ONNX s JSON vyžaduje jeden vstup sid.f32 a jediný RGB výstup [1, H, W, 3]. Součet těchto dvou tenzorů musí být do 64 MiB.
+
+**Ověření vývojářem.** Pro Python 3.12 s tensorflow-cpu 2.20.0, numpy 2.3.5 a onnx 1.24.0 ulož vedle datového souboru také [index](https://github.com/cchen156/Learning-to-See-in-the-Dark/blob/master/checkpoint/Sony/model.ckpt.index). Příkaz `python scripts/sony_graph.py /cesta/model.ckpt` znovu vytvoří soubor s popisem grafu bez parametrů sítě. Po sestavení webu a instalaci testovacích závislostí pro Chromium spusť `python tests/sony.py /cesta/model.ckpt`. Test porovná celý výstup včetně přechodů mezi dlaždicemi proti operacím TensorFlow se stejnými váhami. Používá syntetická data.
 
 ### Test modelů na WebGPU
 

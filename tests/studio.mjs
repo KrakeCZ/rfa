@@ -300,3 +300,23 @@ for(const [count,w,h] of [[3,96,64],[5,128,96]]){
 assert.throws(()=>resolveProfile(flexible))
 assert.throws(()=>resolveProfile(flexible,{shape:[1,15,4096,4096,3],output:[1,4096,4096,3]},'fastllve'))
 console.log('Dynamic image profiles, fixed axes, family and memory limits passed')
+
+import {regions,sonyGraph} from '../assets/rt/sony.js'
+import sonyRecipe from '../assets/rt/sony-recipe.js'
+for(const [w,h] of [[128,96],[770,546],[4000,4000],[16384,96]]){
+  let covered=0
+  for(const {x,y,left,top,width,height,cw,ch} of regions(w,h)){
+    assert.equal(x,covered%w)
+    assert.equal(y,Math.floor(covered/w/512)*512)
+    assert.ok([left,top,width,height].every(n=>n%32===0))
+    assert.ok(width<=960&&height<=960&&left<=x&&top<=y)
+    assert.ok(left+width>=x+cw&&top+height>=y+ch)
+    covered+=cw
+    if(x+cw===w)covered+=w*(ch-1)
+  }
+  assert.equal(covered,w*h)
+}
+assert.equal(sonyRecipe.parts.reduce((n,[literal,,bytes])=>n+atob(literal).length+bytes,0),sonyRecipe.size)
+await assert.rejects(sonyGraph({size:1}),/Sony/)
+await assert.rejects(sonyGraph({size:87552664,arrayBuffer:async()=>new ArrayBuffer(16)}),/SHA-256/)
+console.log('Sony graph integrity and tile coverage through 16 MP passed')

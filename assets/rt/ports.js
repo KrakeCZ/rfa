@@ -80,7 +80,12 @@ async function run({file,manifest,inputs,sid,ratio,simd,family}){
       throw Error('SID vyžaduje jeden Bayer DNG do 72 MiB.')
     const {readCFA}=await import('../lab/cfa.js?v=tiles')
     const {packSid}=await import('../lab/sid.js')
-    packed=packSid(readCFA(await inputs[0].arrayBuffer(),'SID'),ratio,simd)
+    const raw=readCFA(await inputs[0].arrayBuffer(),'SID')
+    if(file&&!manifest){
+      const {runSony}=await import('./sony.js')
+      return [await runSony(file,raw,ratio,simd,progress=>postMessage({progress}))]
+    }
+    packed=packSid(raw,ratio,simd)
     if(!file&&!manifest)return [{name:'sid',shape:packed.shape,blob:new Blob([packed.data]),backend:packed.backend}]
   }
   if(!file?.size||file.size>128*1048576||!manifest?.size||manifest.size>16384)throw Error('Vyber ONNX do 128 MiB a profil JSON do 16 KiB.')

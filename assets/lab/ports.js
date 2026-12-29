@@ -2,19 +2,28 @@ const el=id=>document.getElementById(id)
 export function ports(signal){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=rgb-output',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=sony-sid',{type:'module'})
     const stop=()=>finish(signal.reason)
-    const timer=setTimeout(()=>finish(Error('Výpočet překročil dvě minuty.')),120000)
+    const watchdog=()=>setTimeout(()=>finish(Error('Výpočet dvě minuty neohlásil pokrok.')),120000)
+    let timer=watchdog()
     function finish(error,outputs){
       clearTimeout(timer)
       worker.terminate()
       signal.removeEventListener('abort',stop)
-      if(error)reject(error)
+      if(error){showPorts();reject(error)}
       else resolve(outputs)
     }
     signal.addEventListener('abort',stop,{once:true})
     worker.onerror=()=>finish(Error('Nelze spustit adaptér.'))
-    worker.onmessage=({data})=>finish(data.error&&Error(data.error),data.outputs)
+    worker.onmessage=({data})=>{
+      if(data.progress){
+        clearTimeout(timer)
+        timer=watchdog()
+        el('portResults').textContent='SID Sony · dlaždice '+data.progress
+        return
+      }
+      finish(data.error&&Error(data.error),data.outputs)
+    }
     worker.postMessage({family:el('sequenceMode').value,sid:el('sidMode').checked,ratio:el('sidRatio').valueAsNumber,simd:el('sidSIMD').checked,file:el('portModel').files[0],manifest:el('portManifest').files[0],inputs:[...el('portFiles').files]})
   })
 }
