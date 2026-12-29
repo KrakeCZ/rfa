@@ -41,6 +41,7 @@
  <div class="intro">
   <p class="eyebrow"><i></i> Lokální zpracování obrazu</p>
   <h1>Vision<br> <span>Studio</span></h1>
+  <small><a class="underline" id="webBuild" href="#offline">Sestavení <!-- UI --></a> · V1.0 ve vývoji</small>
   <p class="lead">Co se skrývá ve stínech? Vyber fotku a porovnej originál s úpravou. Posuvníkem si prohlédneš stejné místo před výpočtem i po něm.</p>
   <div class="buttons">
     <a class="btn dark" href="kamera/"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11q0 1-1 1H3q-1 0-1-1V8q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg> Živá kamera</a>
@@ -284,11 +285,11 @@
        <small id="batchName"></small><small id="queueBudget"></small><ol id="batchList"></ol>
      </details>
      <details id="offline"><summary>Offline balíček · V1.0 · vývoj <svg><use href="#plus"/></svg></summary>
-       <p>Pro uložení souboru do telefonu zvol ZIP. Pro spuštění bez sítě na tomto zařízení ulož web do prohlížeče. Modely, fotky a videa zůstávají mimo balíček.</p>
+       <p>Web <!-- UI --> · Pro uložení souboru do telefonu zvol ZIP. Pro spuštění bez sítě na tomto zařízení ulož web do prohlížeče. Modely, fotky a videa zůstávají mimo balíček.</p>
        <div class="labbuttons"><a class="btn" id="portable" download="AiChat-Vision-Lab-V1.zip">Stáhnout ZIP · asi 30 MB</a></div>
        <small>Na počítači rozbal ZIP a ve složce spusť <code>python spustit.py</code> (Python 3.9+). Otevři http://127.0.0.1:8080/. Pokud stažení nezačne, otevři stránku přímo v prohlížeči.</small>
        <label><input id="alsoZip" type="checkbox"> Po uložení do prohlížeče stáhnout také ZIP</label>
-       <div class="labbuttons"><button id="prepareOffline">Uložit do prohlížeče nebo aktualizovat · 114 MB</button><button id="removeOffline" hidden>Odstranit balíček</button></div>
+       <div class="labbuttons"><button id="prepareOffline">Uložit do prohlížeče nebo aktualizovat</button><button id="removeOffline" hidden>Odstranit balíček</button></div>
        <p id="offlineState" role="status"></p>
        <small>Po uložení do prohlížeče vyzkoušej novou kartu bez připojení. Web můžeš přidat na plochu. Po vydání nové verze balíček aktualizuj.</small>
      </details>

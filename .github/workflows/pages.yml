@@ -17,6 +17,7 @@ jobs:
     timeout-minutes: 8
     outputs:
       release_tag: ${{ steps.package.outputs.tag }}
+      manifest_sha256: ${{ steps.package.outputs.manifest }}
       zip_sha256: ${{ steps.package.outputs.digest }}
     steps:
       - name: Načíst repozitář
@@ -44,14 +45,15 @@ jobs:
           test -s _site/assets/rt/litert_wasm_jspi_internal.wasm
       - name: Zkontrolovat označení vydání a otisk ZIPu
         id: package
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
+          echo "digest=$(sha256sum AiChat-Vision-Lab-V1.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "manifest=$(sha256sum _site/offline.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           subject=$(head -n 1 <<< "$MESSAGE")
           if [[ "$subject" =~ ^Release\ (v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
             echo "tag=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
-            echo "digest=$(sha256sum AiChat-Vision-Lab-V1.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           fi
       - name: Uložit přenosnou verzi bez modelů
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -93,6 +95,38 @@ jobs:
       - name: Nasadit ověřený web
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+      - name: Porovnat veřejný web, kameru a ZIP se sestavením
+        env:
+          SITE: ${{ steps.deployment.outputs.page_url }}
+          MANIFEST_SHA: ${{ needs.build.outputs.manifest_sha256 }}
+          ZIP_SHA: ${{ needs.build.outputs.zip_sha256 }}
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, time, urllib.request
+          root = os.environ['SITE'].rstrip('/') + '/'
+          def verify(path, expected):
+              url = root + path + '?build=' + os.environ['GITHUB_SHA'] + '-' + str(attempt)
+              with urllib.request.urlopen(url, timeout=45) as response:
+                  data = response.read()
+              if hashlib.sha256(data).hexdigest() != expected:
+                  raise ValueError(f'{path} se liší od sestavení')
+              return data
+          for attempt in range(8):
+              try:
+                  manifest = json.loads(verify('offline.json', os.environ['MANIFEST_SHA']))
+                  files = dict(manifest['files'])
+                  for path in ('index.html', 'kamera/index.html', 'assets/lab/offline.js'):
+                      verify(path, files[path])
+                  verify('AiChat-Vision-Lab-V1.zip', os.environ['ZIP_SHA'])
+                  print('Pages verified', root, manifest['ui'], os.environ['ZIP_SHA'])
+                  break
+              except (OSError, ValueError) as error:
+                  if attempt == 7:
+                      raise
+                  print(error, flush=True)
+                  time.sleep(10)
+          PY
 
   release:
     name: Vydání offline ZIPu na GitHubu
