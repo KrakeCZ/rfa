@@ -96,3 +96,11 @@ Pro inferenci přidej vlastní důvěryhodný ONNX a odpovídající JSON s jedn
 V Hardware a zálohy výpočtu otevři Zero-DCE · FP16 a FP32 na GPU, stáhni odkázané soubory a vyber oba najednou. Test odmítne neznámou dvojici nebo nepotvrzenou akceleraci. JSON obsahuje první průchod, pět opakování, mediány a rozdíl v RGB. Výsledek porovnává uložené váhy při stejném vstupu, přesnost aritmetiky GPU není zaručena. Pro měření spotřeby zaznamenej na telefonu zvlášť jas, stav nabití, dobu a teplotu.
 
 Volba Ověřit GPU buffery navíc zkusí Graph Capture po dvou zahřívacích průchodech s vymazáním výstupu před každým kontrolním vstupem. Ani úspěch tohoto testu nezapíná Graph Capture v živém obrazu.
+
+### Delší video a provoz na baterii
+
+Volba stropu datového toku 8 až 32 Mb/s omezuje cílový tok obrazu při zachování rozlišení. U 4K dlouhého 15 minut lze při 16 Mb/s a rozpočtu zvuku 256 kb/s odhadnout přibližně 1,70 GiB. Skutečná velikost se může lišit. Pro tuto délku zapni zápis na disk. Po dokončení rozlišuj počet snímků za sekundu média od rychlosti zpracování. Studio zachovává časování vstupu. Nepřidává umělé mezisnímky.
+
+V kameře ve Stabilitě živé kamery lze volitelně připojit stav baterie a nabíjení, pokud ho prohlížeč poskytuje. Údaj je v procentech celého zařízení. Rozdíl v procentních bodech se zapíše jen při průběhu bez zaznamenaného nabíjení a se všemi vzorky. Krátká měření mohou kvůli zaokrouhlení skončit nulou. Výsledek nemusí odrážet spotřebu samotného modelu.
+
+Vývojářský test dlouhého exportu lze spustit po sestavení webu s FFmpeg a Playwright příkazem `VISION_LONG_4K=1 python tests/browser.py chromium`. Tato volba místo krátké kontroly požaduje 900 sekund a 27 000 snímků výstupu 3840 × 2160 se zvukem při 30 sn./s a cíli 16 Mb/s. Zdroj je syntetický 128 × 72, model nahrazuje identická operace. Jde o kontrolu dlaždic, časování, kodeku a disku. Vyhraď dostatek místa i času.

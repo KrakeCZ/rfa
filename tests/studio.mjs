@@ -79,8 +79,10 @@ console.log('Preview latency thresholds, shape floor and manual ceiling passed')
   Object.assign(node('stabilityGraph'),{width:600,height:128,getContext:()=>({clearRect(){},fillRect(){}})})
   node('stabilityDuration').value='28800'
   node('backupTrace').checked=true
+  node('batteryTrace').checked=true
+  const battery={level:.85,charging:false}
   const mocks={
-    document:{getElementById:node},performance:{now:()=>now},
+    navigator:{getBattery:()=>battery},document:{getElementById:node},performance:{now:()=>now},
     localStorage:{getItem:()=>stored,setItem:(key,v)=>stored=JSON.parse(v),removeItem:()=>stored=null},
     setInterval:fn=>tick=fn,clearInterval:()=>tick=null
   }
@@ -91,8 +93,10 @@ console.log('Preview latency thresholds, shape floor and manual ceiling passed')
     const s={count:0,discarded:0,skippedBusy:0,skippedRate:0,gaps:0,lastResult:{path:'videoFrame'},
       pipeline:{report:()=>({totalMs:{p95:22,p99:34,max:35}})}}
     t.start(s)
+    await new Promise(resolve=>setTimeout(resolve,0))
     for(let i=0;i<28800;i++){
       now+=1000
+      if(i===14400)battery.level=.50
       s.count+=i<14400?20:10
       tick()
       if(i===60)assert.equal(stored.partial,true)
@@ -101,6 +105,8 @@ console.log('Preview latency thresholds, shape floor and manual ceiling passed')
     assert.equal(stored.partial,false)
     assert.equal(stored.minutes.length,480)
     assert.equal(stored.info.changePercent,-50)
+    assert.equal(stored.info.batteryDropPoints,35)
+    assert.equal(stored.minutes.at(-1).battery.percent,50)
     node('saveStability').onclick()
     const result=JSON.parse(await data.text())
     assert.equal(result.rows.length,28800)
@@ -223,3 +229,6 @@ assert.deepEqual(sid.data,packSid(sidPlane,2,false).data)
 assert.throws(()=>packSid({...sidPlane,order:[2,1,1,0]},1))
 assert.throws(()=>packSid(sidPlane,301))
 console.log('SID packer SIMD and JS reference passed')
+assert.throws(()=>videoSize(3840,2160,{size:'native',disk:true},900),/2 GiB/)
+assert.equal(videoSize(3840,2160,{size:'native',disk:true,videoMbps:16},900).bitrate,16000000)
+assert.throws(()=>videoSize(3840,2160,{size:'native',disk:true,videoMbps:0},900))

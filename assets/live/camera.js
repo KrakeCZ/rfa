@@ -1,4 +1,4 @@
-import {pace,stability,previewBudget,tensorBudget} from './sustained.js?v=tensors'
+import {pace,stability,previewBudget,tensorBudget} from './sustained.js?v=power'
 import {pipeline,describe} from './pipeline.js?v=percentiles'
 import {restoreInput,changeInput,showInput,sides} from './input-size.js?v=retinex-sides'
 import {computeWorker} from './nn-window.js?v=auto1'

@@ -1,5 +1,6 @@
 """Local integration fixtures for Vision Lab V1. No network or trained weights."""
 import json
+import os
 import struct
 import subprocess
 from pathlib import Path
@@ -238,20 +239,21 @@ def vision(browser, url, video=False):
         print('Video recovery',resume,flush=True)
         assert resume[0]==7 and 'obnoveno 3' in resume[1] and 'se zvukem' in resume[1]
         # Exercise the actual tiled codec path separately from trained-model speed.
-        for mode,seconds,source,expected in [('fill2160',10,'128x72','3840,2160'),('native',910,'128x72','128,72')]:
+        long_4k=os.getenv('VISION_LONG_4K')=='1'
+        for mode,seconds,source,expected in [('fill2160',900 if long_4k else 10,'128x72','3840,2160'),('native',910,'128x72','128,72')]:
             path=Path(d)/(mode+'.webm')
             subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size='+source+':rate='+('30' if mode=='fill2160' else '1'),
                 '-f','lavfi','-i','sine=frequency=440','-t',str(seconds),'-c:v','libvpx','-c:a','libopus',str(path)],check=True)
             p.set_input_files('#clip',str(path))
-            info=p.evaluate("""async size=>{
+            info=p.evaluate("""async ([size,long4k])=>{
               const {video}=await import('./assets/lab/video.js')
-              const config={size,disk:true,scale:1,w:512,h:512,tuning:{strength:100}}
+              const config={size,videoMbps:long4k?16:32,disk:true,scale:1,w:512,h:512,tuning:{strength:100}}
               const result=await video(document.querySelector('#clip').files[0],config,
                 async(pixels,w,h)=>({pixels,w,h}),new AbortController().signal,()=>{})
               const a=document.createElement('a');a.href=URL.createObjectURL(result.blob)
               a.download='check.webm';window.downloadTest=a;window.cleanupTest=result.dispose
               return result.info
-            }""",mode)
+            }""",[mode,long_4k])
             with p.expect_download() as save:
                 p.evaluate('window.downloadTest.click()')
             dims=subprocess.check_output(['ffprobe','-v','error','-select_streams','v:0',

@@ -457,9 +457,9 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
       engine=session({...c,transferFrames:true},signal,status)
       if(task==='video'){
-        const {video}=await import('./video.js?v=resume')
+        const {video}=await import('./video.js?v=rate')
         signal.throwIfAborted()
-        Object.assign(c,{resume:el('resumeVideo').checked,build:el('videoBuild').dataset.build,disk:el('videoDisk').checked,bounds:videoBounds(c),size:el('videoSize').value,customWidth:el('videoWidth').valueAsNumber,
+        Object.assign(c,{videoMbps:Number(el('videoMbps').value),resume:el('resumeVideo').checked,build:el('videoBuild').dataset.build,disk:el('videoDisk').checked,bounds:videoBounds(c),size:el('videoSize').value,customWidth:el('videoWidth').valueAsNumber,
           customHeight:el('videoHeight').valueAsNumber,lock:el('videoLock').checked,motion:el('videoMotion').value})
         const data=await video(el('clip').files[0],c,engine.process,signal,(n,p,full)=>
           status((full?'Další snímky se už neukládají · ':'')+c.title+' · snímek '+n+' · '+Math.floor(100*p)+' % · '+engine.backend,p))

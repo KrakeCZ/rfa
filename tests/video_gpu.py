@@ -163,14 +163,16 @@ if __name__ == '__main__':
     with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=ROOT/'_site')) as server:
         threading.Thread(target=server.serve_forever,daemon=True).start()
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(executable_path=os.getenv('BROWSER_PATH'),args=[
-                '--enable-unsafe-webgpu','--enable-features=Vulkan','--use-vulkan=swiftshader',
-                '--disable-vulkan-surface','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-            check(browser, f'http://127.0.0.1:{server.server_port}/')
-            models(browser, f'http://127.0.0.1:{server.server_port}/')
+            cases=[check,models]
             if os.getenv('GITHUB_EVENT_NAME')=='pull_request' or os.getenv('TEST_TRAINED_VIDEO')=='1':
                 from trained_video import trained, precision_pair, portrait_sr
-                trained(browser, f'http://127.0.0.1:{server.server_port}/')
-                precision_pair(browser, f'http://127.0.0.1:{server.server_port}/')
-                portrait_sr(browser, f'http://127.0.0.1:{server.server_port}/')
-            browser.close()
+                cases.extend([precision_pair,trained,portrait_sr])
+            # Release the software GPU and WASM heaps between heavy model suites.
+            for test in cases:
+                browser=pw.chromium.launch(executable_path=os.getenv('BROWSER_PATH'),args=[
+                    '--enable-unsafe-webgpu','--enable-features=Vulkan','--use-vulkan=swiftshader',
+                    '--disable-vulkan-surface','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
+                try:
+                    test(browser, f'http://127.0.0.1:{server.server_port}/')
+                finally:
+                    browser.close()
