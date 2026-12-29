@@ -8,7 +8,7 @@ export async function openGraph(bytes,accelerator,threads,target,disableFusion=f
   const ort=nn?await import('../ort/ort.all.min.mjs'):gpu?await import('../ort/ort.webgpu.min.mjs'):await import('../ort/ort.wasm.min.mjs')
   const count=!gpu&&!nn&&[2,4].includes(threads)&&threads<=threadLimit()?threads:1
   ort.env.wasm.numThreads=count
-  ort.env.wasm.wasmPaths=new URL('../ort/',self.location.href).href
+  ort.env.wasm.wasmPaths=new URL('../ort/',import.meta.url).href
   const location=nn?'ml-tensor':gpu?'gpu-buffer':null
   const session=await ort.InferenceSession.create(bytes,nn?
     {executionProviders:[{name:'webnn',deviceType:target==='gpu'?'gpu':'npu'},'wasm'],preferredOutputLocation:location}:gpu?
