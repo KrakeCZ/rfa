@@ -184,10 +184,16 @@ export function previewBudget(ceiling,floor,fps){
 export function tensorBudget(levels,ceiling){
   const sizes=levels.filter(n=>n<=ceiling)
   if(sizes.length<2||sizes.at(-1)!==ceiling)return null
-  let warm=5,slow=0,fast=0,after=0,changes=0
+  let warm=5,slow=0,fast=0,after=0,changes=0,target
   return (edge,ms,fps,now)=>{
     const i=sizes.indexOf(edge)
     if(i<0||now<after||changes>=6)return
+    if(!Number.isFinite(ms)||ms<=0||!Number.isFinite(fps)||fps<=0)return
+    if(target!==fps){
+      target=fps
+      slow=fast=0
+      warm=5
+    }
     if(warm>0){warm--;return}
     const ratio=ms*Math.min(30,Math.max(1,fps))/1000
     slow=ratio>1.3?slow+1:0
@@ -201,4 +207,12 @@ export function tensorBudget(levels,ceiling){
       return next
     }
   }
+}
+
+// Zero-DCE accepts a new long edge on each frame without restarting the worker.
+// Only raise quality after sustained headroom for the larger input area.
+export function zeroBudget(selected,enabled){
+  const ceiling=selected||192
+  const adjust=(!selected||enabled)?tensorBudget([64,128,192,256,512],ceiling):null
+  return {edge:selected||128,ceiling,adjust}
 }
