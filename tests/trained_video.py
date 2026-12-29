@@ -164,7 +164,15 @@ def precision_pair(browser,url):
           const signal=new AbortController().signal
           try{await comparePair([files[0],files[0]],signal,()=>{});throw Error('duplicate accepted')}
           catch(e){if(!e.message.includes('SHA-256'))throw e}
-          try{return await comparePair(files.reverse(),signal,()=>{})}
+          const updates=[]
+          try{
+            const pair=await comparePair(files.reverse(),signal,msg=>updates.push(msg))
+            for(const type of ['FP32','FP16']){
+              const steps=updates.filter(m=>m.includes(type)&&m.includes('opakování ')&&m.includes(' / 5'))
+              if(steps.length!==5||steps.some((m,i)=>!m.endsWith((i+1)+' / 5')))throw Error('Missing progress: '+updates)
+            }
+            return pair
+          }
           catch(e){if(e.message.includes('Nepotvrzená GPU'))return {unsupported:e.message};throw e}
         }""")
         print('FP16 vs FP32 trained WebGPU',pair,flush=True)
