@@ -272,7 +272,7 @@ function profile(){
 }
 const flowToggle=$('#liveMap'),flowStats=$('#mapStats')
 function resetFlow(s){
-  if(s){s.flow=null;s.mapUpdate=null;if(s.lastResult)s.lastResult.flow=null}
+  if(s){s.flow=null;s.mapUpdate=s.mapPaintAt=null;if(s.lastResult)s.lastResult.flow=null}
   flowStats.hidden=true
   flowStats.textContent=''
 }
@@ -689,14 +689,19 @@ function flowFailure(s){
   flowStats.textContent='Mapa není dostupná · běžné zpracování'
 }
 function previewFrame(s){
-  if(!s.flow||s.switching)return
+  if(!s.flow)return
   if(!flowAllowed(s)){resetFlow(s);return}
   try{
     const w=buffer.width,h=buffer.height
+    if(src.width!==w||src.height!==h)layout(w,h)
     if(!s.flow.render(w,h,flowKey(s),ctx=>drawCamera(ctx,s,w,h),context(src),context(dst),s.sourceAt)){
       resetFlow(s)
       return
     }
+    s.mapPaintAt=s.sourceAt
+    // Keep the first frame in direct mode until the initial inference
+    // publishes its input levels, model metadata and freeze/export state.
+    if(!s.lastResult||s.resultAt==null)return
     s.resultAt=s.displayedAt=s.sourceAt
     if(!s.mapUpdate||s.sourceAt-s.mapUpdate>=250){
       const r=s.flow.report()
@@ -801,12 +806,10 @@ function draw(s,data) {
     ctx.drawImage(input,(margin+crop.x)*iw,(margin+crop.y)*ih,iw*(1-2*margin),ih*(1-2*margin),0,0,w,h)
   }
   if(s.flow&&!flowAllowed(s))resetFlow(s)
-  if(s.flow)s.flow.finish(data.pixels)
+  if(s.flow){s.flow.finish(data.pixels);$('#left').textContent='Originál'}
   // Never paint a late model result over a more recent camera frame.
-  const newer=s.flow&&s.displayedAt>s.frameAt
-  if(newer){
-    // Use this map on the next delivered camera frame.
-  }else if(data.bitmap){
+  const newer=s.flow&&s.mapPaintAt>s.frameAt
+  if(data.bitmap){
     context(src).drawImage(data.bitmap,0,0,w,h,0,0,w,h)
     context(dst).drawImage(data.bitmap,w,0,w,h,0,0,w,h)
     if(s.scopeAt==null||s.frameAt-s.scopeAt>=200){
@@ -820,7 +823,7 @@ function draw(s,data) {
     }
     $('#left').textContent='Originál'
     videoStatus('Aktivní · VideoFrame → '+s.backend+' → plátno')
-  }else{
+  }else if(!newer){
     render(context(src),buffer)
     $('#left').textContent=crop?'Výřez':'Originál'
     const image=new ImageData(data.pixels,data.w,data.h)
@@ -850,7 +853,7 @@ function draw(s,data) {
     if(mode==='custom')$('#modelInfo').textContent='Model právě zpracovává obraz z kamery.'
   }
   if(!s.test){
-    if(!newer)s.displayedAt=s.resultAt=s.frameAt
+    s.displayedAt=s.resultAt=newer?s.mapPaintAt:s.frameAt
     s.displayedLevels=s.levels
     if(now-s.frameAt>=RESULT_LIMIT)s.slowFrames++
   }
