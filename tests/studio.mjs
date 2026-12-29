@@ -320,3 +320,25 @@ assert.equal(sonyRecipe.parts.reduce((n,[literal,,bytes])=>n+atob(literal).lengt
 await assert.rejects(sonyGraph({size:1}),/Sony/)
 await assert.rejects(sonyGraph({size:87552664,arrayBuffer:async()=>new ArrayBuffer(16)}),/SHA-256/)
 console.log('Sony graph integrity and tile coverage through 16 MP passed')
+
+import {nativeShape} from '../assets/rt/sequences.js'
+import {blendFrames,materializeSequence,previewRaw} from '../assets/rt/temporal.js'
+assert.deepEqual(nativeShape('fastllve',7,1920,1080).input,[1,7,1080,1920,3])
+assert.deepEqual(nativeShape('brve',3,4000,3000).input,[1,3,1500,2000,4])
+assert.throws(()=>nativeShape('brve',5,128,128))
+assert.throws(()=>nativeShape('brve',3,127,128))
+assert.throws(()=>nativeShape('fastllve',3,1921,1080))
+assert.throws(()=>nativeShape('fastllve',9,128,128))
+assert.deepEqual([...previewRaw([0,1,1,0])],[0,1,0])
+await assert.rejects(materializeSequence('brve',{size:2}),/váhy/)
+await assert.rejects(materializeSequence('fastllve',{size:44450470,arrayBuffer:async()=>new ArrayBuffer(16)}),/SHA-256/)
+for(const [w,h] of [[15,29],[128,128],[259,141]]){
+  const frame=w*h*3
+  const data=Uint8Array.from({length:frame*3},(_,i)=>(i*31)%251)
+  const result=await blendFrames({data,shape:[1,3,h,w,3]},async tile=>tile.slice(128*128*3,128*128*6),()=>{})
+  assert.ok(result.every((v,i)=>Math.abs(v-data[i+frame]/255)<1e-6))
+}
+const sensors=[0,1,2].map(t=>({white:110,black:[10,10,10,10],at:(x,y)=>10+10*t+2*y+x}))
+const mosaic=await blendFrames({sensors,shape:[1,3,1,1,4]},async tile=>tile.slice(65536,131072),()=>{})
+assert.deepEqual([...mosaic].map(v=>Math.round(100*v)),[10,11,12,13])
+console.log('Temporal RGB / RGGB order, padding, overlap, geometry and rejection passed')

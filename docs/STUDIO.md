@@ -111,6 +111,25 @@ V kameře ve Stabilitě živé kamery lze volitelně připojit stav baterie a na
 
 Vývojářský test dlouhého exportu lze spustit po sestavení webu s FFmpeg a Playwright příkazem `VISION_LONG_4K=1 python tests/browser.py chromium`. Tato volba místo krátké kontroly požaduje 900 sekund a 27 000 snímků výstupu 3840 × 2160 se zvukem při 30 sn./s a cíli 16 Mb/s. Zdroj je syntetický 128 × 72, model nahrazuje identická operace. Jde o kontrolu dlaždic, časování, kodeku a disku. Vyhraď dostatek místa i času.
 
+### FastLLVE a BRVE s původními vahami
+
+V části **Adaptéry ONNX** vyber rodinu, do pole pro model vlož odpovídající soubor .pth a **nech profil JSON prázdný**. Přidej snímky v jednom rozlišení se jmény 01, 02, … podle času. Součet velikostí vstupních snímků je omezen na 128 MiB. Výstupem je prostřední snímek. V tomto režimu se neexportuje celý videoklip a nelze ho zvolit pro živou kameru.
+
+| Rodina | Váhy od autorů | Vstupy | Výstup |
+|---|---|---|---|
+| FastLLVE | [FastLLVE_indoor.pth, FastLLVE_outdoor.pth nebo FastLLVE_smid.pth](https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO) | 3, 5 nebo 7 navazujících neprůhledných PNG či JPEG, nejvýše 2 073 600 pixelů na snímek | RGB float32 a PNG v rozměrech vstupu |
+| BRVE LLRVD · experiment | [BRVE_LLRVD.pth](https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view) | 3 nekomprimované DNG RGGB se stejnou kalibrací, časem a ISO, do 16 Mpx na snímek | RAW float32 [1,H/2,W/2,4] v pořadí R,G1,G2,B a orientační PNG |
+
+BRVE normalizuje podle černé a bílé úrovně v DNG. Přímý režim s původními vahami používá pořadí RGGB. Vlastní grafy s profilem JSON zachovávají dřívější pořadí RGBG. Náhled BRVE průměruje zelené kanály a používá gama 2,2 bez vyvážení bílé a matice barev konkrétního snímače. Nejde o kalibrovaný sRGB výstup. Kvůli rozdílům výsledků binární sítě mezi výpočetními prostředími porovnej výsledek s originálem.
+
+Váhy se ověřují přes SHA-256. Studio kopíruje jen známé rozsahy bajtů do předem připravené struktury ONNX, ověří otisk celého grafu a spouští ho na CPU přes WASM. Nevyhodnocuje Python ani pickle. Větší vstupy rozděluje do překrývajících se dlaždic 128 × 128 v souřadnicích tenzoru, menší doplňuje opakováním okraje. Při skládání zeslabuje okraje dlaždic. FastLLVE odhaduje tabulku barev pro každou dlaždici zvlášť. Výsledek se může lišit od výpočtu vcelku, zejména na hranách a v barvách. Začni malými snímky. Limity rozměrů nezaručují dostupnou paměť ani rychlost zařízení.
+
+#### Reprodukce časových modelů
+
+Zdrojové revize jsou [FastLLVE 6ac2629](https://github.com/Wenhao-Li-777/FastLLVE/tree/6ac2629aaafbab87789df2410bb783871dca6b68) a [BRVE 9a79224](https://github.com/ying-fu/BRVE/tree/9a79224b7ccdb5105b47ac887ed7ce272d828e66). Ulož je vedle sebe jako FastLLVE a BRVE do pracovního adresáře mimo projekt a přidej tam příslušné soubory pod názvy indoor.pth, outdoor.pth, smid.pth a brve.pth. Nepřidávej váhy do repozitáře. Popis změn a licence obsahuje [soubor s licencemi](../assets/temporal-licenses.txt).
+
+Použij Python 3.12, torch 2.8.0+cpu, numpy 2.3.5, onnx 1.24.0 a onnxruntime 1.23.2. Spusť z kořene projektu `python scripts/sequence_graphs.py /cesta/k/adresari`. Po sestavení webu vyžaduje `python tests/temporal.py /cesta/k/adresari` také Pillow, g++, Chromium a závislosti testu browser.py. Kontrola používá syntetické vstupy, skutečné váhy, původní C++ interpolaci FastLLVE a referenční výpočet PyTorch. Pokrývá jednu dlaždici na model. Skládání dlaždic se testuje zvlášť v tests/studio.mjs.
+
 ### Výzkumné vstupy a vlastní koncové grafy
 
 V Adaptérech ONNX vyber rodinu a očíslované soubory 01, 02, … ve stejném rozlišení. Pořadí je lexikografické. Bez grafu a JSON vznikne pouze vstupní soubor float32. Pro výpočet je nutný vlastní důvěryhodný ONNX se všemi kroky modelu. Použij běžný profil verze 1 s SHA-256, polem `family` podle tabulky, jedním vstupem s `file` ve tvaru `family.f32` (například `brve.f32`) a jediným výstupem [1,H,W,3]. Názvy portů a číselné rozměry musí odpovídat grafu.

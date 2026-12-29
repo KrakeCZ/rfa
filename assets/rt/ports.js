@@ -71,8 +71,17 @@ async function run({file,manifest,inputs,sid,ratio,simd,family}){
   let packed
   if(family){
     if(sid)throw Error('Vyber pouze jednu rodinu.')
-    const {packSequence}=await import('./sequences.js')
-    packed=await packSequence(family,inputs,simd)
+    const {packSequence}=await import('./sequences.js?v=native')
+    const native=!!file&&!manifest&&['brve','fastllve'].includes(family)
+    packed=await packSequence(family,inputs,simd,native)
+    if(native){
+      const {runTemporal,previewRaw}=await import('./temporal.js')
+      const {name,shape,values,raw}=await runTemporal(family,file,packed,progress=>postMessage({progress,family}))
+      const output={name,shape,blob:new Blob([values]),raw}
+      try{Object.assign(output,await rgbPreview(raw?previewRaw(values):values,shape))}
+      catch{output.previewFailed=true}
+      return [output]
+    }
     if(!file&&!manifest)return [{name:family,shape:packed.shape,blob:new Blob([packed.data]),backend:family}]
   }
   if(sid){

@@ -11,7 +11,20 @@ export function sequenceShape(family,count,w,h){
   const frame=raw?[h/2,w/2,4]:[h,w,3]
   return {input:count===1?[1,...frame]:[1,count,...frame],output:[1,h,w,3]}
 }
-export async function packSequence(family,files,simd){
+// The built-in tiled path stores input samples at their native bit depth.
+// The generic float32 export retains its original tensor limit and order.
+export function nativeShape(family,count,w,h){
+  const raw=family==='brve'
+  if(raw?count!==3:family!=='fastllve'||![3,5,7].includes(count))
+    throw Error(raw?'BRVE LLRVD používá přesně tři DNG.':'FastLLVE používá 3, 5 nebo 7 obrázků.')
+  if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>16384||h>16384||
+     (raw?(w%2||h%2||w*h>16000000):w*h>2073600))
+    throw Error(raw?'Vyber sudé rozměry do 16 Mpx.':'Vyber RGB do 2 073 600 pixelů na snímek.')
+  return {input:raw?[1,count,h/2,w/2,4]:[1,count,h,w,3]}
+}
+export async function packSequence(family,files,simd,native=false){
+  const dimensions=native?nativeShape:sequenceShape
+  const sensors=[]
   if(!files.length||files.length>15||new Set(files.map(f=>f.name)).size!==files.length||
       files.reduce((s,f)=>s+f.size,0)>128*1048576)throw Error('Vyber různé snímky do 128 MiB celkem.')
   const ordered=[...files].sort((a,b)=>a.name<b.name?-1:1)
@@ -28,19 +41,26 @@ export async function packSequence(family,files,simd){
         identity=raw.identity
         exposure=raw.exposure
         w=raw.w;h=raw.h
-        sequenceShape(family,files.length,w,h)
-        frame=packSid(raw,1,simd).data
+        dimensions(family,files.length,w,h)
+        if(native){
+          if(raw.order.join()!=='0,1,1,2')throw Error('BRVE LLRVD vyžaduje RGGB.')
+          sensors.push(raw)
+        }else frame=packSid(raw,1,simd).data
       }else{
         if(!/\.(png|jpe?g)$/i.test(file.name))throw Error('Vyber PNG nebo JPEG.')
         bitmap=await createImageBitmap(file)
         w=bitmap.width;h=bitmap.height
       }
-      const next=sequenceShape(family,files.length,w,h)
-      if(!data){
+      const next=dimensions(family,files.length,w,h)
+      if(!shapes){
         shapes=next
-        data=new Float32Array(next.input.reduce((a,b)=>a*b))
+        if(!sensors.length){
+          const ArrayType=native?Uint8Array:Float32Array
+          data=new ArrayType(next.input.reduce((a,b)=>a*b))
+        }
       }
       if(next.input.join()!==shapes.input.join())throw Error('Rozměry snímků se liší.')
+      if(sensors.length)continue
       if(frame){
         data.set(frame,offset)
         offset+=frame.length
@@ -50,10 +70,10 @@ export async function packSequence(family,files,simd){
         const pixels=ctx.getImageData(0,0,w,h).data
         for(let i=0;i<pixels.length;i+=4){
           if(pixels[i+3]!==255)throw Error('Použij neprůhledné RGB snímky.')
-          for(let c=0;c<3;c++)data[offset++]=pixels[i+c]/255
+          for(let c=0;c<3;c++)data[offset++]=native?pixels[i+c]:pixels[i+c]/255
         }
       }
     }finally{bitmap?.close()}
   }
-  return {data,shape:shapes.input,output:shapes.output}
+  return {data,sensors,shape:shapes.input,output:shapes.output}
 }

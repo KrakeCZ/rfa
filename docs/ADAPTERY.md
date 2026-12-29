@@ -41,9 +41,9 @@ Pracovní kopie ONNX dostane po kontrole otisku grafu a přesné koncové strukt
 - RAW a DNG mají volitelné měkké omezení jasů v lineárních datech před převodem na 8bitové RGB. Platí také pro dávky. HDR zachovává vlastní převod.
 - U předem zarovnaných 2D FITS můžeš od tří expozic do 4 Mpx vynechat nejnižší a nejvyšší hodnotu každého pixelu. S méně než třemi platnými vzorky se používá běžný průměr. Náhled při načítání ukazuje průběžný průměr. Výsledný FITS obsahuje ořezaný průměr a značku COMBINE. Původní režim do 8 Mpx zůstává výchozí. Krátké jevy se mohou ztratit, proto uchovej originály.
 
-## Další rodiny bez podpory vah v tomto vydání
+## Výzkumné modely
 
-RetinexNet potřebuje převod obou fází. FastLLVE vyžaduje interpolaci naučené tabulky. Learning to See in the Dark a 2-Shots in the Dark potřebují vstup a kalibraci pro konkrétní senzor, BRVE navíc posloupnost RAW. Pro GLOW-FM by byl nutný samostatný generativní režim s označením rekonstruovaných detailů. Obrazová detekce není součástí tohoto katalogu.
+[Adaptéry ve Studiu](STUDIO.md) podporují původní váhy Sony SID, FastLLVE (Indoor, Outdoor, SMID) a experimentálně BRVE LLRVD. Z jedné časové řady vznikne jeden prostřední snímek. Pro 2-Shots in the Dark a GLOW-FM potřebuješ vlastní koncový graf a profil. Generativní zpracování může vytvářet nové detaily.
 
 ## Reprodukce pro vývojáře
 

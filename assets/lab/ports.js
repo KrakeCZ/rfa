@@ -2,7 +2,7 @@ const el=id=>document.getElementById(id)
 export function ports(signal){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=sony-sid',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=temporal',{type:'module'})
     const stop=()=>finish(signal.reason)
     const watchdog=()=>setTimeout(()=>finish(Error('Výpočet dvě minuty neohlásil pokrok.')),120000)
     let timer=watchdog()
@@ -19,7 +19,7 @@ export function ports(signal){
       if(data.progress){
         clearTimeout(timer)
         timer=watchdog()
-        el('portResults').textContent='SID Sony · dlaždice '+data.progress
+        el('portResults').textContent=(data.family?.toUpperCase()||'SID Sony')+' · dlaždice '+data.progress
         return
       }
       finish(data.error&&Error(data.error),data.outputs)
@@ -31,7 +31,7 @@ export function showPorts(outputs=[]){
   const list=el('portResults')
   for(const a of list.querySelectorAll('a'))URL.revokeObjectURL(a.href)
   list.replaceChildren()
-  outputs.forEach(({name,blob,shape,backend,png,clipped,previewFailed},i)=>{
+  outputs.forEach(({name,blob,shape,backend,raw,png,clipped,previewFailed},i)=>{
     const a=document.createElement('a')
     a.href=URL.createObjectURL(blob)
     a.download=backend?name+'.f32':(i+1)+'-'+name.replace(/[^a-zA-Z0-9_-]/g,'_')+'.f32'
@@ -40,8 +40,8 @@ export function showPorts(outputs=[]){
     if(png){
       const save=document.createElement('a'),img=document.createElement('img')
       save.href=URL.createObjectURL(png)
-      save.download=a.download.replace(/\.f32$/,'.png')
-      save.textContent='Uložit PNG · '+shape[2]+' × '+shape[1]+' px'
+      save.download=a.download.replace(/\.f32$/,raw?'-preview.png':'.png')
+      save.textContent=(raw?'Orientační PNG bez kalibrace barev · ':'Uložit PNG · ')+shape[2]+' × '+shape[1]+' px'
       img.src=save.href
       img.alt='Výstup modelu '+name
       list.append(save,img)

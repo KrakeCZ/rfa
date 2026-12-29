@@ -174,16 +174,18 @@
      <!-- HARDWARE -->
      <details id="ports"><summary>Adaptéry ONNX · více vstupů a výstupů <svg><use href="#plus"/></svg></summary>
       <p>Expertní režim pro důvěryhodné lokální exporty. Výpočet na CPU přijímá až osm pojmenovaných tenzorů float32 v každém směru. Profil určuje jejich tvary a SHA-256 modelu. Shoda s vlastním profilem nepotvrzuje původ souboru.</p>
-      <label>Graf ONNX nebo váhy SID Sony<input type="file" id="portModel"></label>
+      <label>Model ONNX, FastLLVE, BRVE nebo SID Sony<input type="file" id="portModel"></label>
       <label>Profil JSON<input type="file" id="portManifest" accept=".json"></label>
-      <label>Rodina vlastního ONNX exportu<select id="sequenceMode">
+      <label>Rodina modelu<select id="sequenceMode">
        <option value="">Obecné tenzory nebo SID</option>
-       <option value="fastllve">FastLLVE · 3 až 15 RGB snímků, lichý počet</option>
-       <option value="brve">BRVE · 3 až 15 RGGB DNG, lichý počet</option>
+       <option value="fastllve">FastLLVE · RGB série</option>
+       <option value="brve">BRVE · série RGGB DNG</option>
        <option value="two-shots">2-Shots in the Dark · 2 zarovnané RGB expozice</option>
        <option value="glow-fm">GLOW-FM · 1 RGB, generativní výstup</option>
       </select></label>
-      <small>Vlastní ONNX s profilem vytvoří výstup .f32 a náhled PNG z RGB v rozsahu 0–1. V profilu lze pro proměnlivé rozměry snímků a počet snímků použít *. Pojmenuj soubory 01, 02, … podle pořadí. Bez grafu a profilu získáš pouze tenzor. GLOW-FM může domýšlet detaily, nepoužívej pro vědecká data.</small>
+      <small id="fastHelp" hidden>Pro váhy <a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener">FastLLVE od autorů</a> vyber soubor .pth (indoor, outdoor nebo smid), nech JSON prázdný a načti 3, 5 nebo 7 navazujících PNG nebo JPEG do 2 073 600 pixelů na snímek. Výsledkem je prostřední snímek. U velkých fotografií se mohou lišit barvy sousedních dlaždic.</small>
+      <small id="brveHelp" hidden>Experiment · vyber <a href="https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view" target="_blank" rel="noopener">BRVE LLRVD od autorů</a>, nech JSON prázdný a načti tři nekomprimované DNG RGGB se stejnou expozicí. Prostřední snímek se uloží jako čtyřkanálový RAW .f32. PNG má poloviční šířku a výšku a slouží k orientaci.</small>
+      <small>Vlastní ONNX s profilem vytvoří výstup .f32 a náhled PNG z RGB v rozsahu 0–1. U vlastní časové řady FastLLVE nebo BRVE použij 3 až 15 snímků, lichý počet. V profilu lze pro proměnlivé rozměry snímků a počet snímků použít *. Pojmenuj soubory 01, 02, … podle pořadí. Bez grafu a profilu získáš pouze tenzor. GLOW-FM může domýšlet detaily, nepoužívej pro vědecká data.</small>
       <label class="check"><input type="checkbox" id="sidMode"> Learning to See in the Dark · vstup RGGB DNG</label>
       <small>Experimentální příprava dat podle profilu Sony. Pro vlastní ONNX a export tenzoru musí být obě strany dělitelné 32. Vyber jeden nekomprimovaný Bayer DNG. Bez modelu a profilu uložíš pouze vstup sid.f32. Pro dlaždicový výpočet do 16 Mpx vyber nahoře <a href="https://drive.google.com/file/d/1wmx7AM6XWHjHIvpErmIouQgbQoMxAymG/view" target="_blank" rel="noopener">váhy Sony od autorů (84 MiB)</a> a nech JSON prázdný. Podporován je také vlastní ONNX s JSON.</small>
       <label>Poměr cílové a zdrojové expozice SID<input type="number" id="sidRatio" min="1" max="300" step="any" value="1"></label>
