@@ -307,3 +307,33 @@ console.log('Live recommendations, CPU margin and uncertain backend rejection OK
   assert.match(test.rows[2].error,/Odchylka/)
   assert.equal(test.winner,undefined)
 }
+
+import {rgbInputs} from '../assets/live/webnn.js'
+function referenceRGB(pixels,w,h,nw,nh,rgb,reduced){
+    for(let i=0,j=0;i<pixels.length;i+=4)for(let k=0;k<3;k++)rgb[j++]=pixels[i+k]/255
+    if(reduced!==rgb) {
+      const data=reduced
+      for(let y=0;y<nh;y++)for(let x=0;x<nw;x++) {
+        const l=Math.floor(x*w/nw),r=Math.max(l+1,Math.floor((x+1)*w/nw))
+        const t=Math.floor(y*h/nh),d=Math.max(t+1,Math.floor((y+1)*h/nh))
+        for(let c=0;c<3;c++) {
+          let sum=0
+          for(let j=t;j<d;j++)for(let i=l;i<r;i++)sum+=pixels[4*(j*w+i)+c]
+          data[3*(y*nw+x)+c]=Math.round(sum/((r-l)*(d-t)))/255
+        }
+      }
+    }
+}
+for(const [w,h,nw,nh] of [[1,1,1,1],[9,17,4,8],[9,13,16,24],[360,640,144,256],[640,360,512,288],[360,640,72,128]]){
+  const pixels=new Uint8ClampedArray(w*h*4)
+  const inputs=rgbInputs(w,h,nw,nh)
+  const rgb=new Float32Array(w*h*3),reduced=nw===w&&nh===h?rgb:new Float32Array(nw*nh*3)
+  for(const seed of [13,237]){
+    for(let i=0;i<pixels.length;i++)pixels[i]=(i*71+(i>>7)+seed)%256
+    referenceRGB(pixels,w,h,nw,nh,rgb,reduced)
+    inputs.fill(pixels)
+    assert.deepEqual(inputs.rgb,rgb)
+    assert.deepEqual(inputs.reduced,reduced)
+  }
+}
+console.log('WebNN RGB packing matched both reference tensors across 12 frames')

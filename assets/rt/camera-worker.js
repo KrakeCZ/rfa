@@ -170,7 +170,7 @@ async function customEngine(file,options) {
 let pageContext=false, liteNN
 async function nn(weights,{target,pageNN,power}) {
   if(!pageContext){
-    const {nnEngine}=await import('../live/webnn.js?v=auto1')
+    const {nnEngine}=await import('../live/webnn.js?v=rgb')
     const {nnReasons}=await import('../live/nn-support.js?v=auto1')
     try{runner=await nnEngine(weights,onLost,target,power)}
     catch(e){
@@ -181,7 +181,7 @@ async function nn(weights,{target,pageNN,power}) {
     }
   }
   if(pageContext){
-    const {windowEngine}=await import('../live/nn-window.js?v=auto1')
+    const {windowEngine}=await import('../live/nn-window.js?v=rgb')
     runner=await windowEngine(weights,onLost,target,power)
   }
   backend='WebNN'+(pageContext?' · přes stránku':'')

@@ -31,3 +31,13 @@ for(const [request,expected] of [[undefined,24],[0,undefined],[5,5],[10,10],[15,
   assert.equal(hint,expected)
 }
 console.log('Camera pipeline timing and frame rate hints passed')
+
+meter.reset()
+for(let i=1;i<=3;i++)meter.record({frameAt:0,prepareAt:0,postAt:0,frameCallbacks:i},10,12,10,
+  {packMs:i,writeMs:0,dispatchReadMs:8-i,unpackMs:1})
+assert.equal(meter.report().webnn.packMs.median,2)
+assert.equal(meter.report().webnn.dispatchReadMs.p95,7)
+assert.match(describe(meter.report()),/WebNN · mediány/)
+meter.reset()
+meter.record({frameAt:1,prepareAt:2,postAt:2,frameCallbacks:1},5,6,3)
+assert.equal(meter.report().webnn,undefined)

@@ -1,7 +1,7 @@
 import {pace,stability,previewBudget,tensorBudget,zeroBudget} from './sustained.js?v=zero-budget'
-import {pipeline,describe} from './pipeline.js?v=percentiles'
+import {pipeline,describe} from './pipeline.js?v=rgb'
 import {restoreInput,changeInput,showInput,sides} from './input-size.js?v=retinex-sides'
-import {computeWorker} from './nn-window.js?v=auto1'
+import {computeWorker} from './nn-window.js?v=rgb'
 import {nnReasons,nnStatus} from './nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from '../lab/policy.js?v=auto1'
 import {mountHardware,cancelHardware} from '../lab/hardware.js?v=pair'
@@ -774,7 +774,7 @@ function draw(s,data) {
       out.globalAlpha=1
     }
   }
-  if(!s.test)s.pipeline.record(s,now,performance.now(),data.ms)
+  if(!s.test)s.pipeline.record(s,now,performance.now(),data.ms,data.nnTiming)
   s.count++
   s.switching=false
   if(mode==='zero'){
@@ -980,7 +980,7 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=tensor',accelerator,mode)
+    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=rgb',accelerator,mode)
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
