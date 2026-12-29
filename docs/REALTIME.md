@@ -91,3 +91,9 @@ Plynulý náhled umí také Fast Retinex, MIRNet a vlastní RGB modely se stejno
 Volitelný Graph Capture v živé kameře platí pro MobileIE-6Ch a Multinex v přímé cestě WebGPU. Před startem zapni VideoFrame a Graph Capture. Po zahřátí se dva různé vstupy porovnají s běžným grafem při stejných GPU bufferech. Neshoda, nerozlišitelné reference nebo selhání spustí zálohu. Stav najdeš v workerSupport.graphCapture při přímém přenosu. Ověřený výstup s touto volbou sám nedokazuje interní použití zachycených příkazů. Druhá relace může zvýšit paměťové nároky.
 
 Pro Zero-DCE lze před spuštěním vybrat WebGPU FP16/32. Na zařízení se shader-f16 a Float16Array se zkusí poloviční přesnost vah, násobení a mezivýsledků. Sčítání a aplikace křivek zůstávají FP32. Porovnání s FP32 na zkušebním obrazu 32 × 32 vyžaduje maximální rozdíl nejvýše 3 a průměr nejvýše 0,5 úrovně RGB z 255. Jinak se použije FP32. V JSON ověř workerSupport.precision. Výsledek malé kontroly nezaručuje stejnou chybu na všech scénách.
+
+#### Životnost bufferů při Graph Capture
+
+Při sestavení se v `scripts/astro.py` po kontrole balíčku a přesného otisku modulu WebGPU upravuje ONNX Runtime Web 1.31.1. Každý vstup a výstup zachycené relace drží jednu dodatečnou registraci GPU bufferu až do uvolnění relace. Běžný úklid po snímku tak nezneplatní uložené odkazy. Změna bufferu na stejném portu vyžaduje novou relaci. Při změně verze knihovny sestavení zastaví kontrola otisku. Nejdříve ověř chování původní knihovny a případně úpravu odstraň.
+
+`tests/video_gpu.py` kontroluje tři měnící se vstupy před a po zahřátí, přímé zobrazení a návrat při úmyslně vadném výstupu. Pro test s vahami nastav `TEST_TRAINED_VIDEO=1` a ověř v logu u MobileIE-6Ch a obou variant Multinex stav `verified` a rozdíly proti běžné inferenci. Přeskočené stažení není úspěšný test vah. Rychlost ani přesnost na fyzickém telefonu z těchto kontrol nevyplývá.

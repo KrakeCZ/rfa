@@ -95,11 +95,9 @@ def check(browser, url):
     results=json.loads(save.value.path().read_text())['results']
     print('GPU buffer results', results, flush=True)
     assert results['onnx']['ok'] and results['lite']['ok'], results
-    assert 'warm' in results
-    capture=results['capture']
-    if capture.get('reason')=='mismatch':
-        assert 1<=capture['pass']<=3 and capture['maxError']>=0.002
-        assert type(capture['matchesPrevious']) is bool
+    # CI runs a known software GPU. Neither stale replay nor falling back
+    # to the ordinary session is a pass for this fixed control graph.
+    assert results['capture']['ok'] and results['warm']['ok'], results
     for result in results.values():
         if result['ok']:
             assert len(result['times'])==3 and result['maxError']<0.002
@@ -130,7 +128,24 @@ def models(browser,url):
         for(const x of [85,155])samples.push([...g.getImageData(x,20,1,1).data].slice(0,3))
       }
       console.log('graph capture validation',run.capture)
-      if(!['verified','fallback'].includes(run.capture))throw Error('Missing capture check')
+      if(run.capture!=='verified')throw Error('Capture control failed')
+      // A broken candidate returns a valid buffer without writing any output.
+      // Its zeroes must never reach the canvas, and it must be released once.
+      let released=0
+      const broken={env:ort.env,Tensor:ort.Tensor,InferenceSession:{create:async()=>({
+        run:async(_,outputs)=>outputs,release:async()=>{released++}
+      })}}
+      const fallback=ortVideo(()=>{},broken,session,{w:96,h:64,layout:'NCHW',shape:[1,3,64,96]},bytes)
+      for(const color of ['#004000','#400000']){
+        g.fillStyle=color;g.fillRect(0,0,160,80)
+        const frame=new VideoFrame(c,{timestamp:0})
+        const image=await fallback.video(frame,80,40,false,1)
+        g.drawImage(image,0,0);image.close();frame.close()
+        const actual=[...g.getImageData(120,20,1,1).data].slice(0,3)
+        if(actual.join()!==(color==='#004000'?'0,128,0':'128,0,0'))throw Error('Stale output')
+      }
+      if(fallback.capture!=='fallback'||released!==1)throw Error('Invalid capture cleanup')
+      console.log('Invalid capture rejected, two fresh frames passed')
       await session.release()
       return samples
     }""")

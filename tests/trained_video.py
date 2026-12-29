@@ -12,7 +12,7 @@ COMPARE = """async ({kind,hash,side})=>{
   const worker=new Worker('../assets/rt/camera-worker.js')
   function ask(msg,transfer=[]){
     return new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>reject(Error('worker timeout')),60000)
+      const timer=setTimeout(()=>reject(Error('worker timeout')),kind==='custom'?180000:60000)
       worker.onmessage=({data})=>{
         if(['ready','frame','error','lost','videoFallback'].includes(data.type)){
           clearTimeout(timer)
@@ -24,7 +24,7 @@ COMPARE = """async ({kind,hash,side})=>{
     })
   }
   try{
-    const options={live:true,accelerator:'webgpu',threads:1,hash,side}
+    const options={live:true,capture:kind==='custom',accelerator:'webgpu',threads:1,hash,side}
     const ready=await ask({type:'init',kind,file,edge:side,options})
     if(!ready.support.directVideo)return {unsupported:ready.backend}
     const {w,h}=side?{w:side,h:side}:(await (await import('../assets/live/custom.js')).readCustom(file)).spec.input
@@ -37,7 +37,7 @@ COMPARE = """async ({kind,hash,side})=>{
       const msg={type:'frame',edge:side,w,h,tuning,mirror:false,crop:1}
       const ref=await ask({...msg,rgba},[rgba.buffer])
       const videoFrame=new VideoFrame(c,{timestamp:0})
-      const {bitmap}=await ask({...msg,videoFrame},[videoFrame])
+      const {bitmap,capture}=await ask({...msg,videoFrame},[videoFrame])
       g.drawImage(bitmap,-w,0)
       bitmap.close()
       const out=g.getImageData(0,0,w,h).data
@@ -46,7 +46,7 @@ COMPARE = """async ({kind,hash,side})=>{
         const d=Math.abs(out[i]-ref.pixels[i])
         max=Math.max(max,d);sum+=d
       }
-      errors.push({max,mean:sum/(w*h*3)})
+      errors.push({capture,max,mean:sum/(w*h*3)})
     }
     return {backend:ready.backend,errors}
   }finally{worker.terminate()}
@@ -86,6 +86,10 @@ def trained(browser,url):
             result=p.evaluate(COMPARE,dict(kind='mir' if mir else 'custom',hash=case['hash'],
                                            side=64 if mir else 128 if case.get('sizes') else None))
             print('direct trained',name,result,flush=True)
+            if name.startswith(('MobileIE-6Ch','Multinex')):
+                if not result.get('errors') or any(row.get('capture')!='verified' for row in result['errors']):
+                    failures.append(name)
+                    continue
             if 'errors' in result:
                 if not all(row['max']<=4 and row['mean']<1 for row in result['errors']):
                     failures.append(name)
