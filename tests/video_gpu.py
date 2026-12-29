@@ -17,6 +17,46 @@ def report(page, path):
     print(path, data['pipeline'], flush=True)
 
 
+def split_transfer(browser, url):
+    """Two tiny ONNX ReLUs exercise the BRVE handoff without trained weights."""
+    def varint(n):
+        return bytes([n]) if n < 128 else bytes([128 + n % 128]) + varint(n >> 7)
+
+    def field(key, value):
+        if isinstance(value, int):
+            return varint(8 * key) + varint(value)
+        return varint(8 * key + 2) + varint(len(value)) + value
+
+    def tensor(name):
+        shape = b''.join(field(1, field(1, d)) for d in [1, 28, 128, 128])
+        dtype = field(1, 1) + field(2, shape)
+        return field(1, name) + field(2, field(1, dtype))
+
+    def model(x, y):
+        node = field(1, x) + field(2, y) + field(4, b'Relu')
+        graph = field(1, node) + field(2, b'check') + field(11, tensor(x)) + field(12, tensor(y))
+        return list(field(1, 8) + field(7, graph) + field(8, field(2, 17)))
+
+    page = browser.new_page()
+    page.goto(url + 'kamera/?mode=fast')
+    page.evaluate("""async graphs=>{
+      const {checkedGraph}=await import('../assets/rt/checked-graph.js')
+      const [full,trunk,head]=graphs.map(b=>new Uint8Array(b))
+      const graph=await checkedGraph(full,true,false,undefined,{trunk,head})
+      const dims=[1,28,128,128],a=new Float32Array(28*128*128)
+      try{
+        for(let k=0;k<8;k++){
+          for(let i=0;i<a.length;i++)a[i]=(i%17)-k
+          const out=await graph.run('frames','result',a,dims,dims)
+          if(out.length!==a.length||!out.every((x,i)=>x===Math.max(0,a[i])))
+            throw Error('Split handoff mismatch at step '+k)
+        }
+      }finally{await graph.close()}
+    }""", [model(b'frames', b'result'), model(b'frames', b'packed'), model(b'packed', b'result')])
+    page.close()
+    print('8/8 ONNX WASM -> WebGPU split handoffs passed', flush=True)
+
+
 def check(browser, url):
     page = browser.new_page(viewport={'width': 390, 'height': 820})
     errors = []
@@ -180,7 +220,7 @@ if __name__ == '__main__':
     with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=ROOT/'_site')) as server:
         threading.Thread(target=server.serve_forever,daemon=True).start()
         with sync_playwright() as pw:
-            cases=[check,models]
+            cases=[check,models,split_transfer]
             if os.getenv('GITHUB_EVENT_NAME')=='pull_request' or os.getenv('TEST_TRAINED_VIDEO')=='1':
                 from trained_video import trained, precision_pair, portrait_sr
                 cases.extend([precision_pair,trained,portrait_sr])

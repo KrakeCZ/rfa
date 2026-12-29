@@ -74,7 +74,7 @@ Po skončení ulož úplný JSON ještě před zavřením stránky. Obsahuje po�
 
 ## Změna velikosti vstupu při běhu
 
-Volitelná změna tenzoru platí pro MIRNet a rodiny se seznamem podporovaných velikostí. Vybraný rozměr je horní mez. Po pěti zahřívacích snímcích vyžaduje snížení 12 pomalých výpočtů za sebou nad 130 % rozpočtu. Návrat vyžaduje 90 rychlých vzorků s rezervou i pro větší počet pixelů. Mezi změnami uplyne nejméně 20 sekund. Během jedné konfigurace proběhne nejvýše šest změn. Při chybě přípravy grafu se obnoví předchozí vstup. Změny jsou pozastavené při měření stability a skládání. Automatickou změnu lze vypnout a vrátit se k ruční velikosti.
+Volitelná změna tenzoru platí pro MIRNet a rodiny se seznamem podporovaných velikostí. Vybraný rozměr je horní mez. Po pěti zahřívacích snímcích vyžaduje snížení 12 pomalých výpočtů za sebou nad 130 % rozpočtu. Návrat vyžaduje 90 rychlých vzorků s rezervou i pro větší počet pixelů. Mezi změnami uplyne nejméně 20 sekund. V každém klouzavém okně pěti minut proběhne nejvýše šest změn. Jakmile nejstarší změna z okna vypadne, regulace může znovu reagovat. Při chybě přípravy grafu se obnoví předchozí vstup. Změny jsou pozastavené při měření stability a skládání. Automatickou změnu lze vypnout a vrátit se k ruční velikosti.
 
 ### Plynulý náhled Zero-DCE
 

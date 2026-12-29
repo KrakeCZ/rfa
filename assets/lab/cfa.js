@@ -60,8 +60,29 @@ export function readCFA(buffer,role){
     num(277,1)===1&&num(339,1)===1&&num(274,1)===1&&num(266,1)===1&&num(50711,1)===1)
   check(w>0&&h>0&&w%2===0&&h%2===0&&w<=16384&&h<=16384&&w*h<=16000000,
     'Pro kalibraci použij sudé rozměry do 16 Mpx a 16 384 px na straně.')
-  check(![50712,50715,50716,50830,51008].some(tag=>main.has(tag))&&
-    (!main.has(50829)||read(50829).join()=== [0,0,h,w].join()))
+  check(![50712,50715,50716,51008].some(tag=>main.has(tag)))
+  // DNG defines the CFA pattern and repeating black levels relative to
+  // ActiveArea. Apply the offset only when addressing the stored pixels.
+  const rect=(id,defaults)=>{
+    if(!main.has(id))return defaults
+    check([3,4].includes(u16(main.get(id)+2)))
+    const values=read(id)
+    check(values.length%4===0)
+    for(let i=0;i<values.length;i+=4){
+      const [t,l,b,r]=values.slice(i,i+4)
+      check(t<b&&l<r&&b<=h&&r<=w,'Neplatná oblast snímače DNG.')
+    }
+    return values
+  }
+  const area=rect(50829,[0,0,h,w])
+  const [top,left,bottom,right]=area
+  check(area.length===4&&(bottom-top)%2===0&&(right-left)%2===0,'Aktivní oblast DNG vyžaduje sudé rozměry.')
+  const masks=rect(50830,[])
+  check(!masks.length||main.has(50714),'Maskované oblasti vyžadují uvedenou černou úroveň.')
+  for(let i=0;i<masks.length;i+=4){
+    const [t,l,b,r]=masks.slice(i,i+4)
+    check(b<=top||r<=left||t>=bottom||l>=right,'Maska zasahuje do aktivní oblasti DNG.')
+  }
   const order=read(33422)
   check(read(33421).join()==='2,2'&&['0112','1021','1201','2110'].includes(order.join(''))&&
     (!main.has(50710)||read(50710).join()==='0,1,2'))
@@ -90,7 +111,7 @@ export function readCFA(buffer,role){
   const white=num(50717,2**bits-1)
   check(white<=2**bits-1&&blacks.every(b=>b>=0&&white>b))
   const black=blacks.length===1?blacks[0]:blacks
-  const identity=JSON.stringify([camera,iso,w,h,order,black,white,bits])
+  const identity=JSON.stringify([camera,iso,w,h,order,black,white,bits,area])
   // Read optional profile tags only for the explicit BRVE display mode.
   function colorProfile(){
     const second=root.has(50722)&&num(50779,0,root)===21
@@ -102,7 +123,9 @@ export function readCFA(buffer,role){
       balance:root.has(50727)?read(50727,root):[1,1,1],
       calibration:match&&root.has(50723+index)?read(50723+index,root):[1,0,0,0,1,0,0,0,1]}
   }
-  return {identity,w,h,order,black,white,exposure,colorProfile,at(x,y){
+  return {identity,w:right-left,h:bottom-top,order,black,white,exposure,colorProfile,at(x,y){
+    x+=left
+    y+=top
     const tileX=tiled?Math.floor(x/columns):0
     const row=starts[Math.floor(y/rows)*across+tileX]+(y%rows)*stride
     x-=tileX*columns

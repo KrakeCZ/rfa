@@ -184,10 +184,13 @@ export function previewBudget(ceiling,floor,fps){
 export function tensorBudget(levels,ceiling){
   const sizes=levels.filter(n=>n<=ceiling)
   if(sizes.length<2||sizes.at(-1)!==ceiling)return null
-  let warm=5,slow=0,fast=0,after=0,changes=0,target
+  const changes=[]
+  let warm=5,slow=0,fast=0,after=0,target
   return (edge,ms,fps,now)=>{
     const i=sizes.indexOf(edge)
-    if(i<0||now<after||changes>=6)return
+    if(i<0||!Number.isFinite(now)||now<after)return
+    while(changes.length&&now-changes[0]>=300000)changes.shift()
+    if(changes.length>=6)return
     if(!Number.isFinite(ms)||ms<=0||!Number.isFinite(fps)||fps<=0)return
     if(target!==fps){
       target=fps
@@ -203,7 +206,7 @@ export function tensorBudget(levels,ceiling){
       slow=fast=0
       warm=5
       after=now+20000
-      changes++
+      changes.push(now)
       return next
     }
   }

@@ -73,6 +73,8 @@ Volba Uložit nebo obnovit výpočet videa umožňuje zachovat vypočítané sn�
 
 Po zapnutí importu fotografií zvol Kalibrovat Bayer DNG. Změna režimu vymaže výběr vstupů a kalibračních souborů. Experiment vyžaduje klasický DNG obou pořadí bajtů s nekomprimovanými 10/12/14/16bitovými řádky v proužcích nebo v plných dlaždicích s výplní okrajů v hlavním IFD nebo v jednom Bayer SubIFD, Bayer 2 × 2, orientaci 1, černou úroveň společnou nebo po pozicích masky 2 × 2, jednu bílou úroveň, sudé rozměry do 16 Mpx a 72 MiB. Dlaždice mají rozměry v násobcích 16 px. Kalibrační data mohou používat jiné rozložení bloků při zachování shodných parametrů snímače. Komprimované, vícesložkové a složitěji vnořené RAW použij v běžném importu bez kalibrace.
 
+Pokud DNG obsahuje ActiveArea, Studio vynechá okraje snímače a pracuje s aktivní oblastí se sudou šířkou a výškou. Bayerova maska a černé úrovně začínají v jejím levém horním rohu. Kalibrační soubory musí mít stejnou polohu výřezu. Maskované okraje jsou povolené jen mimo aktivní oblast a s uvedenou černou úrovní. Limit 16 Mpx platí pro celý uložený rastr.
+
 Vyber hlavní snímky a podle potřeby samostatný Bias, Dark včetně biasu a Flat. Kontroluje se označení fotoaparátu, ISO, rozměry, vzor masky, úrovně a čas. Ověř také shodný fyzický snímač, nastavení optiky a teplotu. Z hlavního snímku se odečte Dark, při jeho absenci Bias nebo černá úroveň. Flat po odečtu biasu nebo černé úrovně se normalizuje pro každou ze čtyř poloh zvlášť. Neplatné a nasycené bloky se nezapočítají.
 
 Každý blok 2 × 2 dává jeden pixel, zelené hodnoty se průměrují. Výstup je v hodnotách snímače bez barevné matice a vyvážení bílé. Expoziční HDR je dostupné pouze pro původní 2D FITS.
@@ -136,7 +138,7 @@ V Adaptérech ONNX lze pro FastLLVE, BRVE, 2-Shots, GLOW-FM-S a SID Sony zapnout
 
 Při chybě GPU, neshodě nebo dvou minutách bez pokroku se úloha jednou zopakuje od začátku na CPU. Pro dlouhé video nejprve ověř krátký klip. Ve zkoušce na softwarovém WebGPU prošel FastLLVE Indoor. Na telefonu ověř rychlost zvlášť.
 
-**BRVE LLRVD** používá při zapnutém WebGPU dva výpočetní grafy. CPU/WASM zpracuje časové okno a binární vrstvy. Z prostředního snímku předá 24 kanálů příznaků a 4 kanály RAW. WebGPU provede výstupní konvoluci 3 × 3, přičtení vstupu, převod rozsahu a změnu pořadí os. Rekonstrukce sousedních snímků se vynechá. Stav **WebGPU + CPU · rekonstrukce na GPU** označuje tuto kombinaci. Přenos dat a kontrola první dlaždice mohou převážit nad úsporou výpočtu. CPU zůstává výchozí.
+**BRVE LLRVD** používá při zapnutém WebGPU dva výpočetní grafy. CPU/WASM zpracuje časové okno a binární vrstvy. Z prostředního snímku předá 24 kanálů příznaků a 4 kanály RAW. WebGPU provede výstupní konvoluci 3 × 3, přičtení vstupu, převod rozsahu a změnu pořadí os. Rekonstrukce sousedních snímků se vynechá. Předání příznaků používá stejné pole až do dokončení rekonstrukce. Ušetří tím jednu kopii 1,75 MiB v JavaScriptu na dlaždici 128 × 128 px. Přenos do GPU zůstává. Stav **WebGPU + CPU · rekonstrukce na GPU** označuje tuto kombinaci. Přenos dat a kontrola první dlaždice mohou převážit nad úsporou výpočtu. CPU zůstává výchozí.
 
 Generátor uloží konstantní meze −1 a +1 přímo v přesnosti float32 a odstraní zbytečné převody konstant int64. Obě části se sestaví z ověřeného plného grafu. Každá má vlastní kontrolní otisk. Uložené původní váhy zůstávají stejné.
 

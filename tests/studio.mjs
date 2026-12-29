@@ -172,7 +172,7 @@ for(const simd of [true,false]){
 }
 
 import {readCFA,calibrateCFA} from '../assets/lab/cfa.js'
-function sensorFixture(bits,le,nested,tiled=false){
+function sensorFixture(bits,le,nested,tiled=false,extraTags=[]){
   const buf=new ArrayBuffer(tiled?3072:1100),d=new DataView(buf)
   const put=(p,n,size)=>d['setUint'+size*8](p,n,le)
   put(0,le?0x4949:0x4d4d,2);put(2,42,2);put(4,8,4)
@@ -200,6 +200,7 @@ function sensorFixture(bits,le,nested,tiled=false){
     image[0][2]=18;image[1][2]=18
     image.splice(4,3,[322,4,16],[323,4,16],[324,4,2048,1024,2560,1536],[325,4,len,len,len,len])
   }
+  image.push(...extraTags)
   directory(8,tags.concat(nested?[[330,4,360],[262,3,2]]:image))
   if(nested)directory(360,image)
   for(let y=0;y<(tiled?18:2);y++){
@@ -418,16 +419,18 @@ console.log('DNG neutral, sRGB, invalid matrices and per-shape GPU checks passed
   const {checkedGraph}=await import('../assets/rt/checked-graph.js')
   await assert.rejects(splitBrve(new Uint8Array(8)),/otisk/)
   const calls=[],closed=[]
+  let borrowed
   const mock=async(name,backend)=>{
     calls.push([name,backend])
     const packed=name==='features'
     const dims=packed?[1,28,128,128]:[1,128,128,4]
-    return {ort:{Tensor:class {dispose(){}}},verify(){},session:{
+    return {ort:{Tensor:class {constructor(type,data){this.data=data} dispose(){}}},verify(){},session:{
       async release(){closed.push(name)},
       async run(feeds){
+        if(name==='reconstruct')assert.equal(feeds.packed.data===borrowed,true)
         assert.deepEqual(Object.keys(feeds),[name==='reconstruct'?'packed':'frames'])
         return {[packed?'packed':'result']:{type:'float32',dims,dispose(){},
-          getData:async()=>new Float32Array(dims.reduce((a,b)=>a*b))}}
+          getData:async()=>borrowed=new Float32Array(dims.reduce((a,b)=>a*b))}}
       }
     }}
   }
@@ -438,3 +441,32 @@ console.log('DNG neutral, sRGB, invalid matrices and per-shape GPU checks passed
   assert.deepEqual(closed.sort(),['features','full','reconstruct'])
   console.log('BRVE split integrity, reference, device routing and session reuse passed')
 }
+
+{
+  const adapt=tensorBudget([64,128],128)
+  const sample=(edge,start,count)=>{
+    let next
+    for(let i=0;i<count;i++)next=adapt(edge,edge===128?100:2,30,start+10*i)??next
+    return next
+  }
+  for(let i=0;i<6;i++)assert.equal(sample(i%2?64:128,i*22000,95),i%2?128:64)
+  assert.equal(sample(128,140000,17),undefined)
+  assert.equal(sample(128,301000,17),64)
+  console.log('Tensor adaptation resumes after the rolling limit')
+}
+for(const bits of [10,12,14,16])for(const le of [true,false])for(const nested of [true,false]){
+  const frame=(area,mask)=>readCFA(sensorFixture(bits,le,nested,true,
+    [[50829,4,...area],...(mask?[[50830,4,...mask]]:[])]),'Crop')
+  const crop=frame([1,1,17,17],[0,0,1,18])
+  assert.deepEqual([crop.w,crop.h,crop.at(0,0),crop.at(15,15)],[16,16,119,404])
+  assert.deepEqual(crop.order,[0,1,1,2])
+  assert.equal(calibrateCFA(crop,{},true).channels[0][56],109)
+  assert.throws(()=>calibrateCFA(crop,{dark:frame([0,0,16,16])}),/dark/)
+  assert.throws(()=>frame([0,0,16,16],[0,0,2,18]),/Crop/)
+  for(const area of [[1,1,18,17],[0,2,18,20],[4,2,2,4],[0,0,2]])
+    assert.throws(()=>frame(area),/Crop/)
+  const strip=readCFA(sensorFixture(bits,le,nested,false,[[50829,3,0,2,2,6]]),'Strip')
+  assert.equal(strip.w,4)
+  assert.equal(strip.at(3,1),2**(bits-1)+40)
+}
+console.log('ActiveArea in packed strips and padded tiles, masks and sensor identity passed')

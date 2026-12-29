@@ -11,7 +11,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
   const tested=new Set()
   let engine,trunk
   const create=backend=>open(bytes,backend,1,undefined,disableFusion)
-  async function predict(runtime,input,output,data,shape,expected){
+  async function predict(runtime,input,output,data,shape,expected,consume){
     const tensor=new runtime.ort.Tensor('float32',data,shape)
     let result
     try{
@@ -20,6 +20,8 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
       runtime.verify(result)
       const values=await result.getData()
       if(!values.every(Number.isFinite))throw Error('Neplatné hodnoty výstupu.')
+      // Keep the WASM output alive until the GPU session has consumed it.
+      if(consume)return await consume(values)
       return values.slice()
     }finally{result?.dispose();tensor.dispose()}
   }
@@ -33,16 +35,17 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
       finally{await cpu.session.release()}
     }
     try{
+      let values
       if(gpu&&split){
         trunk??=await open(split.trunk,'wasm',1)
         const dims=[1,28,128,128]
-        const packed=await predict(trunk,input,'packed',data,shape,dims)
-        args[0]='packed'
-        args[2]=packed
-        args[3]=dims
         engine??=await open(split.head,'webgpu',1)
-      }else engine??=await create(gpu?'webgpu':'wasm')
-      const values=await predict(engine,...args)
+        values=await predict(trunk,input,'packed',data,shape,dims,
+          packed=>predict(engine,'packed',output,packed,dims,expected))
+      }else{
+        engine??=await create(gpu?'webgpu':'wasm')
+        values=await predict(engine,...args)
+      }
       if(reference){
         compareTile(reference,values)
         tested.add(key)
