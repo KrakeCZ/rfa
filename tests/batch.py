@@ -167,6 +167,31 @@ def batch_test(browser,url,graph):
         with zipfile.ZipFile(io.BytesIO(base64.b64decode(archive))) as z:
             assert z.testzip() is None and z.read(f'snímek{i}.png')==b'abc'
     print('Split ZIPs verified',flush=True)
+    p.click('#ports summary')
+    p.check('#sidMode')
+    p.fill('#sidRatio','2')
+    p.set_input_files('#portFiles',file('sid.dng',dng(10,1000)))
+    p.click('#runPorts')
+    expect(p.locator('#labStatus')).to_contain_text('vstup SID')
+    with p.expect_download() as save:
+        p.click('#portResults a')
+    values=struct.unpack('<12288f',save.value.path().read_bytes())
+    assert max(abs(v-2*(1000-64)/(4095-64)) for v in values)<1e-6
+    # Opset 17 Gather(R,G1,B) + nearest 2x, no learned parameters.
+    import hashlib,json
+    graph=base64.b64decode('CAk6kgIKIgoBeAoDaWR4EgNyZ2IiBkdhdGhlcioLCgRheGlzGAOgAQIKeAoDcmdiCgAKBXNjYWxlEgF5IgZSZXNpemUqLwoeY29vcmRpbmF0ZV90cmFuc2Zvcm1hdGlvbl9tb2RlIgphc3ltbWV0cmljoAEDKhIKBG1vZGUiB25lYXJlc3SgAQMqGAoMbmVhcmVzdF9tb2RlIgVmbG9vcqABAxIIc2lkLXRlc3QqDggDEAc6AwABAkIDaWR4Kh0IBBABIhAAAIA/AAAAQAAAAEAAAIA/QgVzY2FsZVobCgF4EhYKFAgBEhAKAggBCgIIMAoCCEAKAggEYhwKAXkSFwoVCAESEQoCCAEKAghgCgMIgAEKAggDQgQKABAR')
+    profile={'version':1,'sha256':hashlib.sha256(graph).hexdigest(),
+             'inputs':[dict(name='x',file='sid.f32',shape=[1,48,64,4])],
+             'outputs':[dict(name='y',shape=[1,96,128,3])]}
+    p.set_input_files('#portModel',file('sid.onnx',graph))
+    p.set_input_files('#portManifest',file('sid.json',json.dumps(profile).encode()))
+    p.click('#runPorts')
+    expect(p.locator('#labStatus')).to_contain_text('ONNX CPU',timeout=30000)
+    with p.expect_download() as save:
+        p.click('#portResults a')
+    rgb=struct.unpack('<36864f',save.value.path().read_bytes())
+    assert max(abs(v-values[0]) for v in rgb)<1e-6
+    print('SID DNG to normalized NHWC and ONNX control passed',flush=True)
     p.click('#offline summary')
     with p.expect_download() as save:
         p.click('#portable')

@@ -79,8 +79,10 @@ console.log('Preview latency thresholds, shape floor and manual ceiling passed')
   Object.assign(node('stabilityGraph'),{width:600,height:128,getContext:()=>({clearRect(){},fillRect(){}})})
   node('stabilityDuration').value='28800'
   node('backupTrace').checked=true
+  node('batteryTrace').checked=true
+  const battery={level:.85,charging:false}
   const mocks={
-    document:{getElementById:node},performance:{now:()=>now},
+    navigator:{getBattery:()=>battery},document:{getElementById:node},performance:{now:()=>now},
     localStorage:{getItem:()=>stored,setItem:(key,v)=>stored=JSON.parse(v),removeItem:()=>stored=null},
     setInterval:fn=>tick=fn,clearInterval:()=>tick=null
   }
@@ -91,8 +93,10 @@ console.log('Preview latency thresholds, shape floor and manual ceiling passed')
     const s={count:0,discarded:0,skippedBusy:0,skippedRate:0,gaps:0,lastResult:{path:'videoFrame'},
       pipeline:{report:()=>({totalMs:{p95:22,p99:34,max:35}})}}
     t.start(s)
+    await new Promise(resolve=>setTimeout(resolve,0))
     for(let i=0;i<28800;i++){
       now+=1000
+      if(i===14400)battery.level=.50
       s.count+=i<14400?20:10
       tick()
       if(i===60)assert.equal(stored.partial,true)
@@ -101,6 +105,8 @@ console.log('Preview latency thresholds, shape floor and manual ceiling passed')
     assert.equal(stored.partial,false)
     assert.equal(stored.minutes.length,480)
     assert.equal(stored.info.changePercent,-50)
+    assert.equal(stored.info.batteryDropPoints,35)
+    assert.equal(stored.minutes.at(-1).battery.percent,50)
     node('saveStability').onclick()
     const result=JSON.parse(await data.text())
     assert.equal(result.rows.length,28800)
@@ -164,3 +170,65 @@ for(const simd of [true,false]){
   assert.deepEqual([coverage[0],coverage[1],coverage[512]],[4,0,4])
   assert.ok(Number.isNaN(rgb[0][1]))
 }
+
+import {readCFA,calibrateCFA} from '../assets/lab/cfa.js'
+function sensorFixture(bits,le,nested){
+  const buf=new ArrayBuffer(1100),d=new DataView(buf)
+  const put=(p,n,size)=>d['setUint'+size*8](p,n,le)
+  put(0,le?0x4949:0x4d4d,2);put(2,42,2);put(4,8,4)
+  let extra=720
+  function directory(p,items){
+    put(p,items.length,2)
+    for(const [id,type,...a] of items){
+      p+=2
+      const size=[0,1,1,2,4,8][type]
+      put(p,id,2);put(p+2,type,2);put(p+4,type===5?1:a.length,4)
+      let start=p+8
+      if(a.length*size>4){
+        put(start,extra,4);start=extra;extra+=a.length*size
+      }
+      a.forEach((v,i)=>put(start+i*Math.min(size,4),v,Math.min(size,4)))
+      p+=10
+    }
+  }
+  const stride=Math.ceil(6*bits/8)
+  const tags=[[50706,1,1,4,0,0],[50708,2,65,66,0],[34855,3,200],[33434,5,1,50]]
+  const image=[[256,4,6],[257,4,2],[258,3,bits],[262,3,32803],[273,4,1024,1060],
+    [278,4,1],[279,4,stride,stride],[33421,3,2,2],[33422,1,0,1,1,2],[50713,3,2,2],[50714,3,10,20,30,40]]
+  directory(8,tags.concat(nested?[[330,4,360],[262,3,2]]:image))
+  if(nested)directory(360,image)
+  for(let y=0;y<2;y++){
+    const row=1024+36*y
+    for(let x=0;x<6;x++){
+      const v=2**(bits-1)+10*(1+2*y+x%2)
+      if(bits===16)put(row+2*x,v,2)
+      else for(let j=0;j<bits;j++){
+        const bit=x*bits+j,p=row+(bit>>3)
+        put(p,d.getUint8(p)|((v>>(bits-1-j))&1)<<(7-bit%8),1)
+      }
+    }
+  }
+  return buf
+}
+for(const bits of [10,12,14,16])for(const le of [true,false])for(const nested of [true,false]){
+  const buf=sensorFixture(bits,le,nested),raw=readCFA(buf,'Light')
+  const result=calibrateCFA(raw,{},true)
+  for(const plane of result.channels)assert.deepEqual([...plane],Array(3).fill(2**(bits-1)))
+  assert.throws(()=>readCFA(buf.slice(0,1061),'Dark'),/Dark/)
+}
+console.log('16 Bayer strip profiles and truncated strips verified')
+
+import {packSid} from '../assets/lab/sid.js'
+const sidPlane={w:32,h:32,order:[0,1,1,2],black:[10,20,30,40],white:100,
+  at:(x,y)=>[10,40,110,55][(y%2)*2+x%2]}
+const sid=packSid(sidPlane,2)
+assert.equal(sid.backend,'WASM SIMD')
+assert.deepEqual(sid.shape,[1,16,16,4])
+assert.deepEqual([...sid.data.slice(0,4)],[0,.5,.5,1])
+assert.deepEqual(sid.data,packSid(sidPlane,2,false).data)
+assert.throws(()=>packSid({...sidPlane,order:[2,1,1,0]},1))
+assert.throws(()=>packSid(sidPlane,301))
+console.log('SID packer SIMD and JS reference passed')
+assert.throws(()=>videoSize(3840,2160,{size:'native',disk:true},900),/2 GiB/)
+assert.equal(videoSize(3840,2160,{size:'native',disk:true,videoMbps:16},900).bitrate,16000000)
+assert.throws(()=>videoSize(3840,2160,{size:'native',disk:true,videoMbps:0},900))

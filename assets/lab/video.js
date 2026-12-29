@@ -1,5 +1,5 @@
 import {nightFilter} from '../live/night.js?v=1'
-import {videoSize} from './video-size.js?v=disk'
+import {videoSize} from './video-size.js?v=rate'
 import {canvas,ctx,tiled} from './tiles.js?v=5'
 
 export async function video(file,config,process,signal,status) {
@@ -87,7 +87,9 @@ async function convert(file,config,process,signal,status,cache){
     if(temp)await temp.start(ext)
     signal.throwIfAborted()
     signal.addEventListener('abort',stop,{once:true})
+    const started=performance.now()
     await job.execute()
+    const elapsed=(performance.now()-started)/1000
     signal.throwIfAborted()
     const fileOut=temp?await temp.file():null
     if(!frames||!(fileOut?.size||target.buffer?.byteLength))throw Error('Chybí obraz ve výstupu.')
@@ -111,7 +113,7 @@ async function convert(file,config,process,signal,status,cache){
     signal.throwIfAborted()
     retained=true
     return {dispose:temp?.dispose,blob:fileOut||new Blob([target.buffer],{type:'video/'+ext}),ext,
-      info:frames+' snímků · '+width+' × '+height+' · '+(audio?'se zvukem · změna odstupu stop '+Math.round(skew*1000)+' ms':'zdroj bez zvuku')}
+      info:frames+' snímků · '+width+' × '+height+' · '+(bitrate/1e6).toFixed(1)+' Mb/s cíl · '+(frames/duration).toFixed(2)+' sn./s média · '+(frames/elapsed).toFixed(2)+' sn./s výpočtu · '+(audio?'se zvukem · změna odstupu stop '+Math.round(skew*1000)+' ms':'zdroj bez zvuku')}
   } finally {
     signal.removeEventListener('abort',stop)
     if(temp&&!retained)await temp.dispose()

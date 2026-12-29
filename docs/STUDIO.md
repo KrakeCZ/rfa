@@ -71,7 +71,7 @@ Volba Uložit nebo obnovit výpočet videa umožňuje zachovat vypočítané sn�
 
 ### Kalibrace Bayer DNG před převodem
 
-Po zapnutí importu fotografií zvol Kalibrovat Bayer DNG. Změna režimu vymaže výběr vstupů a kalibračních souborů. Experiment vyžaduje klasický little-endian DNG s nekomprimovanými 16bitovými řádky v proužcích v hlavním IFD, Bayer 2 × 2, orientaci 1, jedinou černou a bílou úroveň, sudé rozměry do 16 Mpx a 72 MiB. Komprimované, dlaždicové, vícesložkové a vnořené RAW použij v běžném importu bez kalibrace.
+Po zapnutí importu fotografií zvol Kalibrovat Bayer DNG. Změna režimu vymaže výběr vstupů a kalibračních souborů. Experiment vyžaduje klasický DNG obou pořadí bajtů s nekomprimovanými 10/12/14/16bitovými řádky v proužcích v hlavním IFD nebo v jednom Bayer SubIFD, Bayer 2 × 2, orientaci 1, černou úroveň společnou nebo po pozicích masky 2 × 2, jednu bílou úroveň, sudé rozměry do 16 Mpx a 72 MiB. Komprimované, dlaždicové, vícesložkové a složitěji vnořené RAW použij v běžném importu bez kalibrace.
 
 Vyber hlavní snímky a podle potřeby samostatný Bias, Dark včetně biasu a Flat. Kontroluje se označení fotoaparátu, ISO, rozměry, vzor masky, úrovně a čas. Ověř také shodný fyzický snímač, nastavení optiky a teplotu. Z hlavního snímku se odečte Dark, při jeho absenci Bias nebo černá úroveň. Flat po odečtu biasu nebo černé úrovně se normalizuje pro každou ze čtyř poloh zvlášť. Neplatné a nasycené bloky se nezapočítají.
 
@@ -83,4 +83,24 @@ Při dostupnosti výběru adresáře lze dávku uložit do nové podsložky jako
 
 ### RetinexNet
 
-V režimu Vlastní model otevři Modely od autorů a převodníků. Tlačítko RetinexNet stáhne dva původní checkpointy z [projektu autorů](https://github.com/weichen582/RetinexNet/tree/fdc15ebc179209d17c77371a825df351a5be3ff5), zkontroluje SHA-256 a sestaví graf RGB 128 × 128. Pro další práci offline zvol Uložit model. Váhy nejsou součástí webu. Ověř si podmínky autorů pro zamýšlené použití. Experiment používá DecomNet a RelightNet s pevným rozlišením. Barvy a okraje dlaždic zkontroluj na vlastní scéně.
+V režimu Vlastní model otevři Modely od autorů a převodníků. Tlačítko RetinexNet stáhne dva původní checkpointy z [projektu autorů](https://github.com/weichen582/RetinexNet/tree/fdc15ebc179209d17c77371a825df351a5be3ff5), zkontroluje SHA-256 a sestaví graf RGB 128 × 128. Pro další práci offline zvol Uložit model. Váhy nejsou součástí webu. Ověř si podmínky autorů pro zamýšlené použití. Experiment používá DecomNet a RelightNet. Velikost vstupu je 128 až 256 px po 32 px. V kameře zvol vyšší strop a zapni adaptivní vstup pro automatické snížení při zátěži. Barvy a okraje dlaždic zkontroluj na vlastní scéně.
+
+### SID · příprava Bayerových dat
+
+V Adaptérech ONNX zapni Learning to See in the Dark. Vyber jediný nekomprimovaný RGGB DNG se stejnými omezeními jako kalibrace a oběma rozměry dělitelnými 32. Nastav poměr cílového a zdrojového času expozice v rozmezí 1 až 300. Bez grafu a profilu tlačítko Spustit adaptér připraví pouze soubor sid.f32. Výstup je float32 NHWC [1, H/2, W/2, 4], pozice vlevo nahoře, vpravo nahoře, vpravo dole a vlevo dole podle [Sony SID](https://github.com/cchen156/Learning-to-See-in-the-Dark/blob/master/test_Sony.py). Studio používá černou a bílou z metadat DNG. Součástí této cesty není odečet kalibračních snímků.
+
+Pro inferenci přidej vlastní důvěryhodný ONNX a odpovídající JSON s jedním vstupem sid.f32 a jediným RGB výstupem [1, H, W, 3]. Součet vstupu a výstupu musí být do 64 MiB. Původní TensorFlow checkpoint se přímo nespustí. Test přípravy dat nedokládá kvalitu sítě na konkrétním snímači.
+
+### Test modelů na WebGPU
+
+V Hardware a zálohy výpočtu otevři Zero-DCE · FP16 a FP32 na GPU, stáhni odkázané soubory a vyber oba najednou. Test odmítne neznámou dvojici nebo nepotvrzenou akceleraci. JSON obsahuje první průchod, pět opakování, mediány a rozdíl v RGB. Výsledek porovnává uložené váhy při stejném vstupu, přesnost aritmetiky GPU není zaručena. Pro měření spotřeby zaznamenej na telefonu zvlášť jas, stav nabití, dobu a teplotu.
+
+Volba Ověřit GPU buffery navíc zkusí Graph Capture po dvou zahřívacích průchodech s vymazáním výstupu před každým kontrolním vstupem. Ani úspěch tohoto testu nezapíná Graph Capture v živém obrazu.
+
+### Delší video a provoz na baterii
+
+Volba stropu datového toku 8 až 32 Mb/s omezuje cílový tok obrazu při zachování rozlišení. U 4K dlouhého 15 minut lze při 16 Mb/s a rozpočtu zvuku 256 kb/s odhadnout přibližně 1,70 GiB. Skutečná velikost se může lišit. Pro tuto délku zapni zápis na disk. Po dokončení rozlišuj počet snímků za sekundu média od rychlosti zpracování. Studio zachovává časování vstupu. Nepřidává umělé mezisnímky.
+
+V kameře ve Stabilitě živé kamery lze volitelně připojit stav baterie a nabíjení, pokud ho prohlížeč poskytuje. Údaj je v procentech celého zařízení. Rozdíl v procentních bodech se zapíše jen při průběhu bez zaznamenaného nabíjení a se všemi vzorky. Krátká měření mohou kvůli zaokrouhlení skončit nulou. Výsledek nemusí odrážet spotřebu samotného modelu.
+
+Vývojářský test dlouhého exportu lze spustit po sestavení webu s FFmpeg a Playwright příkazem `VISION_LONG_4K=1 python tests/browser.py chromium`. Tato volba místo krátké kontroly požaduje 900 sekund a 27 000 snímků výstupu 3840 × 2160 se zvukem při 30 sn./s a cíli 16 Mb/s. Zdroj je syntetický 128 × 72, model nahrazuje identická operace. Jde o kontrolu dlaždic, časování, kodeku a disku. Vyhraď dostatek místa i času.

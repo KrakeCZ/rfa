@@ -1,13 +1,14 @@
-// Narrow sensor profile: classic TIFF, little endian, single IFD0 Bayer image,
-// uncompressed unsigned 16-bit strips. Never reinterpret a developed RGB preview.
+// Classic TIFF with a single main or SubIFD Bayer image,
+// uncompressed unsigned strips. Never reinterpret a developed RGB preview.
 export function readCFA(buffer,role){
   const d=new DataView(buffer)
   const fail=reason=>{throw Error(role+' · '+reason)}
-  const check=(ok,why='Vyžaduji nekomprimovaný 16bitový DNG Bayer 2 × 2 v hlavním IFD.')=>{if(!ok)fail(why)}
+  const check=(ok,why='Vyžaduji nekomprimovaný DNG Bayer 2 × 2 v proužcích.')=>{if(!ok)fail(why)}
   const range=(pos,n)=>check(pos>=0&&pos+n<=buffer.byteLength,'Neúplná data DNG.')
   range(0,8)
-  const u16=i=>d.getUint16(i,true),u32=i=>d.getUint32(i,true)
-  check(u32(0)===0x002a4949)
+  const le=d.getUint16(0)===0x4949
+  const u16=i=>d.getUint16(i,le),u32=i=>d.getUint32(i,le)
+  check((le||u16(0)===0x4d4d)&&u16(2)===42)
   function directory(start){
     range(start,2)
     const n=u16(start),tags=new Map()
@@ -20,11 +21,12 @@ export function readCFA(buffer,role){
     }
     return tags
   }
-  const main=directory(u32(4))
+  const root=directory(u32(4))
+  let main=root
   function read(id,tags=main){
     const k=tags.get(id)
     if(k==null)return []
-    const type=u16(k+2),n=u32(k+4),step=({1:1,2:1,3:2,4:4,5:8})[type]
+    const type=u16(k+2),n=u32(k+4),step=({1:1,2:1,3:2,4:4,5:8,13:4})[type]
     check(step&&n&&n<=8192)
     const start=n*step>4?u32(k+8):k+8
     range(start,n*step)
@@ -33,14 +35,25 @@ export function readCFA(buffer,role){
       return type===5?u32(p)/u32(p+4):step===4?u32(p):step===2?u16(p):d.getUint8(p)
     })
   }
-  function num(id,fallback){
-    const a=read(id)
+  function num(id,fallback,tags=main){
+    const a=read(id,tags)
     check(a.length<=1)
     return a[0]??fallback
   }
-  const exif=main.has(34665)?directory(num(34665)):main
+  check(read(50706,root)[0]===1)
+  if(num(262)!==32803){
+    const offsets=read(330)
+    check(offsets.length>0&&offsets.length<=16)
+    const images=offsets.map(directory).filter(tags=>num(262,0,tags)===32803&&num(254,0,tags)===0)
+    check(images.length===1,'Chybí jednoznačný hlavní Bayer SubIFD.')
+    main=images[0]
+  }
+  const exif=root.has(34665)?directory(num(34665,null,root)):root
+  const bits=num(258)
+  check([10,12,14,16].includes(bits),'Bayer vyžaduje 10, 12, 14 nebo 16 bitů.')
+  check(num(274,1,root)===1&&num(254,0)===0&&![322,323,324,325].some(id=>main.has(id)))
   const w=num(256),h=num(257),rows=num(278,h)
-  check(read(50706)[0]===1&&num(258)===16&&num(259,1)===1&&num(262)===32803&&
+  check(num(259,1)===1&&num(262)===32803&&
     num(277,1)===1&&num(339,1)===1&&num(274,1)===1&&num(266,1)===1&&num(50711,1)===1)
   check(w>0&&h>0&&w%2===0&&h%2===0&&w<=16384&&h<=16384&&w*h<=16000000,
     'Pro kalibraci použij sudé rozměry do 16 Mpx a 16 384 px na straně.')
@@ -49,20 +62,30 @@ export function readCFA(buffer,role){
   const order=read(33422)
   check(read(33421).join()==='2,2'&&['0112','1021','1201','2110'].includes(order.join(''))&&
     (!main.has(50710)||read(50710).join()==='0,1,2'))
+  const stride=Math.ceil(w*bits/8)
   const starts=read(273),sizes=read(279)
   check(Number.isInteger(rows)&&rows>0&&starts.length===Math.ceil(h/rows)&&sizes.length===starts.length)
   starts.forEach((start,i)=>{
-    check(Number.isInteger(start)&&sizes[i]===2*w*Math.min(rows,h-i*rows))
+    check(Number.isInteger(start)&&sizes[i]===stride*Math.min(rows,h-i*rows))
     range(start,sizes[i])
   })
-  const camera=read(50708),iso=read(34855,exif)[0],exposure=read(33434,exif)[0]
+  const camera=read(50708,root),iso=read(34855,exif)[0],exposure=read(33434,exif)[0]
   check(camera.length>1&&Number.isInteger(iso)&&iso>0,'Chybí model snímače nebo ISO.')
   check(Number.isFinite(exposure)&&exposure>0,'Chybí platný čas ExposureTime (EXPTIME).')
-  const black=num(50714,0),white=num(50717,65535)
-  check(black>=0&&white>black&&white<=65535)
-  const identity=JSON.stringify([camera,iso,w,h,order,black,white])
+  const blacks=main.has(50714)?read(50714):[0],repeat=read(50713)
+  check(blacks.length===1&&(!repeat.length||repeat.join()==='1,1')||
+    blacks.length===4&&repeat.join()==='2,2','Neznámý vzor černých úrovní.')
+  const white=num(50717,2**bits-1)
+  check(white<=2**bits-1&&blacks.every(b=>b>=0&&white>b))
+  const black=blacks.length===1?blacks[0]:blacks
+  const identity=JSON.stringify([camera,iso,w,h,order,black,white,bits])
   return {identity,w,h,order,black,white,exposure,at(x,y){
-    return u16(starts[Math.floor(y/rows)]+2*((y%rows)*w+x))
+    const row=starts[Math.floor(y/rows)]+(y%rows)*stride
+    if(bits===16)return u16(row+2*x)
+    // TIFF FillOrder 1 packs non-byte-aligned values MSB first, restarting each row.
+    const bit=x*bits,offset=row+(bit>>3),end=(bit&7)+bits
+    const v=d.getUint8(offset)*256+d.getUint8(offset+1)
+    return ((end<=16?v>>>(16-end):(v*256+d.getUint8(offset+2))>>>(24-end))&((1<<bits)-1))
   }}
 }
 export function calibrateCFA(light,{bias,dark,flat},color){
@@ -71,7 +94,7 @@ export function calibrateCFA(light,{bias,dark,flat},color){
     if(img&&img.identity!==identity)throw Error(role+' · Nesouhlasí model snímače, ISO, rozměry, Bayer nebo úrovně.')
   }
   if(dark&&dark.exposure!==exposure)throw Error('Dark vyžaduje stejný EXPTIME jako snímek.')
-  const base=(x,y)=>bias?bias.at(x,y):black
+  const base=(x,y)=>bias?bias.at(x,y):Array.isArray(black)?black[(y%2)*2+x%2]:black
   const averages=[0,0,0,0],counts=[0,0,0,0]
   if(flat){
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){

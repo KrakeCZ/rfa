@@ -158,6 +158,18 @@ def precision_pair(browser,url):
           return {max,mae:sum/786432,bias,clip,ms32:x.ms,ms16:y.ms}
         }""")
         print('FP16 vs FP32 Zero-DCE LiteRT WASM',result,flush=True)
+        pair=p.evaluate("""async()=>{
+          const {comparePair}=await import('../assets/lab/model-precision.js')
+          const files=Array.from(document.querySelector('#pair').files)
+          const signal=new AbortController().signal
+          try{await comparePair([files[0],files[0]],signal,()=>{});throw Error('duplicate accepted')}
+          catch(e){if(!e.message.includes('SHA-256'))throw e}
+          try{return await comparePair(files.reverse(),signal,()=>{})}
+          catch(e){if(e.message.includes('Nepotvrzená GPU'))return {unsupported:e.message};throw e}
+        }""")
+        print('FP16 vs FP32 trained WebGPU',pair,flush=True)
+        if 'unsupported' not in pair:
+            assert pair['mae']<3 and pair['fp32']['medianMs']>0 and pair['fp16']['medianMs']>0
     finally:
         p.close()
 
@@ -241,9 +253,24 @@ def retinex(browser,url):
             output.dispose();input.dispose()
           }
           await session.release()
+          const {setGraphSize}=await import('./assets/rt/family.js')
+          const {sides}=await import('./assets/live/input-size.js')
+          for(const n of sides(spec.profile).slice(1)){
+            const graph=new Uint8Array(bytes.slice(0))
+            setGraphSize(graph,spec.profile,n)
+            const s=await ort.InferenceSession.create(graph,{executionProviders:['wasm']})
+            const data=new Float32Array(3*n*n)
+            ;[32,48,72].forEach((v,c)=>data.fill(v/255,c*n*n,(c+1)*n*n))
+            const input=new ort.Tensor('float32',data,[1,3,n,n])
+            const {output}=await s.run({input})
+            if(output.dims.join()!==input.dims.join()||!output.data.every(Number.isFinite))throw Error('RetinexNet '+n)
+            const mid=n*n/2+n/2
+            if(result[0].some((v,c)=>Math.abs(output.data[mid+c*n*n]*255-v)>.3))throw Error('RetinexNet center '+n)
+            output.dispose();input.dispose();await s.release()
+          }
           return result
         }""")
-        print('RetinexNet WASM',rgb,flush=True)
+        print('RetinexNet WASM 128–256',rgb,flush=True)
         for actual,ref in zip(rgb,[[77.44,128.62,194.13],[183.44,102.18,78.07]]):
             assert all(abs(a-b)<0.2 for a,b in zip(actual,ref))
     finally:

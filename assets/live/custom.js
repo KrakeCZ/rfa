@@ -141,7 +141,7 @@ export async function readCustom(file) {
   const bytes=await file.arrayBuffer()
   const sum=await crypto.subtle.digest('SHA-256',bytes)
   const hash=Array.from(new Uint8Array(sum),b=>b.toString(16).padStart(2,'0')).join('')
-  const profile=hash===retinexHash?{name:"RetinexNet · experiment",retinex:true,edge:128,hash}:profiles.find(p=>p.hash===hash)
+  const profile=hash===retinexHash?{name:"RetinexNet · experiment",retinex:true,sizes:'retinex',edge:128,hash}:profiles.find(p=>p.hash===hash)
   if(profile?.edge){
     const image=imageSpec([1,3,profile.edge,profile.edge],'float32')
     return {bytes,spec:{input:image,output:image,profile,hash}}

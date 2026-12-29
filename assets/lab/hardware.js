@@ -30,7 +30,7 @@ function probe(signal){
 function bufferProbe(mode,signal){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker(new URL('../rt/buffer-probe.js?v=1',import.meta.url))
+    const worker=new Worker(new URL('../rt/buffer-probe.js?v=warm',import.meta.url))
     const stop=()=>finish({ok:false,reason:'cancelled'})
     const timer=setTimeout(()=>finish({ok:false,reason:'timeout'}),45000)
     function finish(result){
@@ -122,7 +122,7 @@ export function mountHardware(change,busy){
     button.disabled=true
     const results={},lines=[]
     try{
-      for(const [key,name] of [['onnx','ONNX I/O'],['capture','ONNX s požadavkem Graph Capture'],['lite','LiteRT']]){
+      for(const [key,name] of [['onnx','ONNX I/O'],['capture','ONNX s požadavkem Graph Capture'],['warm','Graph Capture po zahřátí'],['lite','LiteRT']]){
         progress.textContent=[...lines,name+' · měřím…'].join(' / ')
         const result=await bufferProbe(key,signal)
         signal.throwIfAborted()
@@ -136,6 +136,28 @@ export function mountHardware(change,busy){
       download.hidden=false
     }catch{progress.textContent=signal.aborted?'Test GPU zastaven.':'Test GPU se nepodařilo spustit.'}
     finally{current=null;buffers.textContent=original;button.disabled=false}
+  }
+  const pair=el('pairStart'),pairSave=el('pairDownload')
+  pair.onclick=async()=>{
+    if(current)return cancelHardware()
+    const tell=text=>el('pairNote').textContent=text
+    if(busy()||test.disabled)return tell('Nejdřív ukonči probíhající výpočet.')
+    current=new AbortController()
+    const {signal}=current,original=pair.textContent
+    if(pairSave.href)URL.revokeObjectURL(pairSave.href)
+    pairSave.hidden=true
+    pair.textContent='Zastavit měření'
+    button.disabled=buffers.disabled=true
+    try{
+      const {comparePair}=await import('./model-precision.js')
+      const data=await comparePair([...el('pairModels').files],signal,tell)
+      signal.throwIfAborted()
+      tell('Medián FP32 '+data.fp32.medianMs.toFixed(1)+' ms · FP16 '+data.fp16.medianMs.toFixed(1)+
+        ' ms · průměrná odchylka '+data.mae.toFixed(4)+' / 255 · maximum '+data.max)
+      pairSave.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+      pairSave.hidden=false
+    }catch(e){tell(signal.aborted?'Měření zastaveno.':e.message)}
+    finally{current=null;pair.textContent=original;button.disabled=buffers.disabled=false}
   }
   manager(()=>!!current||busy())
   isolation(()=>!!current||busy())

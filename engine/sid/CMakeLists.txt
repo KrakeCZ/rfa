@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.18)
+project(vision_sid LANGUAGES CXX)
+add_library(vision_sid SHARED sid.cpp)
+target_compile_features(vision_sid PRIVATE cxx_std_17)
+target_compile_options(vision_sid PRIVATE -O3 -fno-exceptions -fno-rtti)
+if(ANDROID)
+  target_sources(vision_sid PRIVATE bridge.cpp)
+endif()

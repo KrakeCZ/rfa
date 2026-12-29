@@ -175,7 +175,11 @@
       <p>Expertní režim pro důvěryhodné lokální exporty. Výpočet na CPU přijímá až osm pojmenovaných tenzorů float32 v každém směru. Profil určuje jejich tvary a SHA-256 modelu. Shoda s vlastním profilem nepotvrzuje původ souboru.</p>
       <label>Graf ONNX<input type="file" id="portModel" accept=".onnx"></label>
       <label>Profil JSON<input type="file" id="portManifest" accept=".json"></label>
-      <label>Vstupní tenzory<input id="portFiles" type="file" multiple accept=".f32"></label>
+      <label class="check"><input type="checkbox" id="sidMode"> Learning to See in the Dark · vstup RGGB DNG</label>
+      <small>Experimentální příprava dat podle profilu Sony. Obě strany musí být dělitelné 32. Vyber jeden nekomprimovaný Bayer DNG. Bez modelu a profilu uložíš pouze vstup sid.f32. Pro výpočet potřebuješ vlastní kompatibilní ONNX a JSON.</small>
+      <label>Poměr cílové a zdrojové expozice SID<input type="number" id="sidRatio" min="1" max="300" step="any" value="1"></label>
+      <label class="check"><input type="checkbox" id="sidSIMD" checked> Připravit SID přes WASM SIMD · záloha JS</label>
+      <label>Vstupní tenzory nebo DNG pro SID<input id="portFiles" type="file" multiple accept=".f32,.dng"></label>
       <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/STUDIO.md">Formát profilu a příklad ↗</a>
       <button id="runPorts">Spustit adaptér</button><div id="portResults"></div>
      </details>
@@ -235,6 +239,8 @@
        <div id="videoCustom" hidden><label>Šířka <input type="number" id="videoWidth" min="2" max="3840" step="2" value="1920"></label>
        <label class="check"><input type="checkbox" id="videoLock" checked> Zachovat poměr stran</label>
        <label>Výška <input type="number" id="videoHeight" min="2" max="3840" step="2" value="1080"></label></div>
+       <label>Strop cílového toku videa<select id="videoMbps"><option value="32">32 Mb/s · výchozí</option><option value="24">24 Mb/s</option><option value="16">16 Mb/s</option><option value="12">12 Mb/s</option><option value="8">8 Mb/s</option></select></label>
+       <small>Pro delší 4K zkus 16 nebo 12 Mb/s a zápis na disk. Nižší tok může zhoršit jemné detaily. Rychlost snímání určuje vstup.</small>
        <label class="check"><input type="checkbox" id="videoDisk"> Průběžný zápis videa na disk · experiment</label>
        <small>Do 30 minut a 2 GiB na vstupu i výstupu podle místa a datového toku. Real-ESRGAN zůstává do 60 sekund. Video se dočasně ukládá v tomto prohlížeči. Stáhni ho před zavřením výsledku. Po pádu mohou zůstat místní kopie.</small>
        <label class="check"><input type="checkbox" autocomplete="off" id="resumeVideo"> Uložit nebo obnovit výpočet videa</label>
@@ -291,7 +297,7 @@
        <label class="check"><input type="checkbox" id="photoFits"> Import fotografií do FITS</label>
        <small>Jedna série stejného formátu a rozměrů. RAW/DNG po vyvolání, lineární TIFF RGB16 z tohoto studia, Radiance HDR nebo PNG. Do 52 Mpx, větší obrazy se průměrují po blocích do 8 Mpx. Výchozí výstup je černobílý. Expoziční HDR vyžaduje původní FITS.</small>
        <label class="check"><input type="checkbox" id="cfaFits" disabled> Kalibrovat Bayer DNG před vyvoláním · experiment</label>
-       <small>Pouze nekomprimovaný 16bitový DNG do 16 Mpx v hlavním IFD. Vyžaduje model snímače, ISO a čas expozice. Vyber Bias, Dark a Flat také v DNG. Výstup má poloviční šířku i výšku, bez vyvážení bílé. Změna režimu vymaže výběr souborů.</small>
+       <small>Nekomprimovaný Bayer DNG 10/12/14/16 bitů v proužcích do 16 Mpx, hlavní IFD nebo jeden Bayer SubIFD. Vyžaduje model snímače, ISO a čas expozice. Vyber Bias, Dark a Flat také v DNG. Výstup má poloviční šířku i výšku, bez vyvážení bílé. Změna režimu vymaže výběr souborů.</small>
        <label class="check"><input type="checkbox" id="rgbFits" disabled> Zachovat barvy · RGB FITS do 4 Mpx</label>
        <small>Tři lineární roviny R, G, B. Zarovnání je společné podle jasu. Vypni ořezaný průměr. Sigma-clipping vyřazuje celou trojici RGB při odchylce v kterémkoli kanálu. K otevření použij prohlížeč pro trojrozměrný FITS.</small>
        <label class="check"><input type="checkbox" id="jpegFits" disabled> Povolit i JPEG/JPG · experiment</label>
@@ -328,13 +334,13 @@
 <div class="wrap"><aside class="note"><b>Co znamená světlejší místo?</b><p>Zesvětlení může zvýraznit odraz, šum i barvu povrchu. Samo o sobě neprokazuje, že předmět svítí. Z obrázku nelze určit radioaktivitu ani dávku. Na zkoušku stačí obyčejné oranžové víčko pod bílým a modrým světlem.</p></aside></div>
 <details class="wrap catalog" id="researchModels">
  <summary>Výzkumné modely · zdroje a stažení</summary>
- <p>Odkazy vedou k autorům. Dostupnost vah a podmínky použití ověř na stránce projektu. RetinexNet lze načíst v nabídce Vlastní model → Modely od autorů a převodníků. Zbývajících pět rodin zatím nemá ověřený adaptér.</p>
+ <p>Odkazy vedou k autorům. Dostupnost vah a podmínky použití ověř na stránce projektu. RetinexNet lze načíst v nabídce Vlastní model → Modely od autorů a převodníků. Pro SID lze připravit tenzor v adaptérech ONNX. Odkazy níže vedou i na trénovací formáty, které prohlížeč přímo nespustí.</p>
  <ul><li><a href="https://github.com/weichen582/RetinexNet" target="_blank" rel="noopener noreferrer">RetinexNet ↗</a> · rozklad osvětlení</li>
-<li><a href="https://github.com/cchen156/Learning-to-See-in-the-Dark" target="_blank" rel="noopener noreferrer">Learning to See in the Dark ↗</a> · RAW snímače</li>
-<li><a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">FastLLVE ↗</a> · video</li>
-<li><a href="https://github.com/zhanggengchen/BRVE" target="_blank" rel="noopener noreferrer">BRVE ↗</a> · RAW video</li>
-<li><a href="https://github.com/IVRL/2-Shots-in-the-Dark" target="_blank" rel="noopener noreferrer">2-Shots in the Dark ↗</a> · odšumování</li>
-<li><a href="https://arm-research.github.io/AAIR-GLOW-FM/" target="_blank" rel="noopener noreferrer">GLOW-FM ↗</a> · generativní experiment</li>
+<li><a href="https://github.com/cchen156/Learning-to-See-in-the-Dark" target="_blank" rel="noopener noreferrer">Learning to See in the Dark ↗</a> · <a href="https://github.com/cchen156/Learning-to-See-in-the-Dark/blob/master/download_models.py">Sony a Fuji · stažení checkpointů</a></li>
+<li><a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">FastLLVE ↗</a> · <a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO?usp=sharing">Váhy FastLLVE</a></li>
+<li><a href="https://github.com/zhanggengchen/BRVE" target="_blank" rel="noopener noreferrer">BRVE ↗</a> · <a href="https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view?usp=sharing">BRVE LLRVD</a> · <a href="https://drive.google.com/file/d/1FWbj0_XZCAjVHk0t9yez6Mamai3tiBnC/view?usp=sharing">BRVE SMOID</a></li>
+<li><a href="https://github.com/IVRL/2-Shots-in-the-Dark" target="_blank" rel="noopener noreferrer">2-Shots in the Dark ↗</a> · <a href="https://drive.google.com/drive/folders/1Hz4rzV8578lHCTzQkwCHE2nrphQy1QYG?usp=sharing">Váhy a kalibrační data</a></li>
+<li><a href="https://arm-research.github.io/AAIR-GLOW-FM/" target="_blank" rel="noopener noreferrer">GLOW-FM ↗</a> · <a href="https://github.com/arm-research/AAIR-GLOW-FM/releases/tag/v1.0.0">Generativní checkpointy</a> · mimo vědecký výstup</li>
 </ul>
 </details>
 <details class="wrap catalog" id="modely">

@@ -1,4 +1,4 @@
-import {sides} from '../live/input-size.js?v=size1'
+import {sides} from '../live/input-size.js?v=retinex-sides'
 // The checkpoint is only a byte source. Never deserialize pickle, ZIP or user code.
 export async function materialize(bytes,hash){
   const {templates,recipes}=await import('./recipes.js?v=2')
@@ -29,7 +29,7 @@ export function setGraphSize(graph,profile,n){
     const tensor=[18,24,10,22,8,1,18,18,10,2,8,1,10,2,8,3,...dim,...dim]
     const ascii=name=>Array.from(name,c=>c.charCodeAt(0))
     return [90,33,10,5,...ascii('input'),...tensor,
-      98,34,10,6,...ascii('output'),...tensor,66,2,16,17]
+      98,34,10,6,...ascii('output'),...tensor,...(profile.retinex?[66,4,10,0,16,17]:[66,2,16,17])]
   }
   const expected=suffix(profile.edge),offset=graph.length-expected.length
   if(!expected.every((byte,i)=>graph[offset+i]===byte))throw Error('Graf nemá očekávaný tvar vstupu a výstupu.')

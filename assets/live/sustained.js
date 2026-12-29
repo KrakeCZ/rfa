@@ -19,6 +19,13 @@ export function stability(download){
   let rows=[],timer,start,session,last,key,info,limit
   let columns,lock,minutes,cursor,backup
   const awake=el('awakeTrace'),persist=el('backupTrace'),recover=el('recoverTrace'),clear=el('clearTrace')
+  const power=el('batteryTrace')
+  let battery
+  power.disabled=typeof globalThis.navigator?.getBattery!=='function'
+  function powerSample(){
+    if(!battery||!Number.isFinite(battery.level)||battery.level<0||battery.level>1)return
+    return {percent:Math.round(battery.level*100),charging:battery.charging}
+  }
   const storageKey='vision:stability:minutes'
   function showBackup(visible){recover.hidden=clear.hidden=!visible}
   function storageError(){
@@ -42,7 +49,7 @@ export function stability(download){
     if(!final&&end-begin<60)return
     if(end>begin){
       const part=rows.slice(cursor)
-      minutes.push({begin,end,frames:part.reduce((a,r)=>a+r.frames,0),
+      minutes.push({begin,end,battery:part.at(-1)?.battery,frames:part.reduce((a,r)=>a+r.frames,0),
         maxLatencyMs:Math.max(...part.map(r=>r.max??0))||null,
         busy:part.reduce((a,r)=>a+r.busy,0),limited:part.reduce((a,r)=>a+r.limited,0)})
       cursor=rows.length
@@ -58,6 +65,14 @@ export function stability(download){
     timer=null
     button.textContent='Spustit měření'
     save.disabled=!rows.length
+    if(battery){
+      info.batteryEnd=powerSample()
+      if(info.batteryStart&&info.batteryEnd&&!info.batteryStart.charging&&!info.batteryEnd.charging&&
+          rows.every(r=>r.battery?.charging===false))
+        info.batteryDropPoints=info.batteryStart.percent-info.batteryEnd.percent
+    }
+    battery=null
+    power.disabled=typeof globalThis.navigator?.getBattery!=='function'
     info.reason=reason
     const n=Math.floor(rows.length/3)
     const average=a=>a.reduce((s,r)=>s+r.fps,0)/a.length
@@ -77,7 +92,7 @@ export function stability(download){
     if(dt<=0)return
     const frames=now[0]-last[0]
     const stats=frames>0?session.pipeline.report()?.totalMs:null
-    const row={frames,seconds:(now[4]-start)/1000,fps:(now[0]-last[0])*1000/dt,
+    const row={frames,battery:powerSample(),seconds:(now[4]-start)/1000,fps:(now[0]-last[0])*1000/dt,
       busy:now[1]-last[1],limited:now[2]-last[2],gaps:now[3]-last[3],
       p95:stats?.p95??null,p99:stats?.p99??null,max:stats?.max??null}
     last=now
@@ -89,6 +104,7 @@ export function stability(download){
       if(row[field]!=null)col[field]=Math.max(col[field]??0,row[field])
     }
     el('stabilityText').textContent=Math.round(row.seconds)+' / '+limit+' s · '+row.fps.toFixed(1)+' úprav/s · P95 '+(row.p95??'—')+' ms · přeskočeno '+(row.busy+row.limited)
+    if(row.battery)el('stabilityText').textContent+=' · baterie '+row.battery.percent+' %'+(row.battery.charging?' · nabíjení':'')
     const c=chart.getContext('2d')
     c.clearRect(0,0,chart.width,chart.height)
     for(const [field,color] of [['fps','#10b899'],['p95','#f49e36'],['busy','#799af5']]){
@@ -123,6 +139,17 @@ export function stability(download){
       info={started:new Date().toISOString(),requested:s.requested,requestedCameraFps:s.requestedCameraFps,
         videoRequested:el('videoGpu').checked,videoStatus:el('videoGpuStatus').textContent,
         fallback:s.videoError||s.reason||null,engine:s.backend,model:s.lastResult.model,preview:s.lastResult.preview,path:s.lastResult.path,seconds:limit}
+      if(power.checked&&!power.disabled){
+        const record=info
+        record.batteryStatus='pending'
+        Promise.resolve().then(()=>navigator.getBattery()).then(manager=>{
+          if(record!==info||!timer)return
+          battery=manager
+          record.batteryStart=powerSample()
+          record.batteryStatus=record.batteryStart?'available':'unknown'
+        }).catch(()=>{record.batteryStatus='unavailable'})
+      }
+      power.disabled=true
       button.textContent='Ukončit měření'
       chart.hidden=false
       save.disabled=true

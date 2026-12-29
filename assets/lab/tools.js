@@ -1,8 +1,8 @@
 import {supported,removeUnused} from './video-store.js'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=200'
+import {ports,showPorts} from './ports.js?v=sid'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
-import {cancelHardware} from './hardware.js?v=buffers'
+import {cancelHardware} from './hardware.js?v=pair'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
 import {threadLimit,policy} from './policy.js?v=auto1'
 import {library} from '../live/library.js?v=1'
@@ -21,7 +21,7 @@ function clearDraft(){
 }
 function fits(files,signal,status) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=simd',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=packed',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -301,7 +301,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         const outputs=await ports(signal)
         signal.throwIfAborted()
         showPorts(outputs)
-        status('Hotovo · ONNX CPU · výstupy '+outputs.length,1)
+        status(outputs[0]?.backend?'Hotovo · vstup SID · '+outputs[0].backend:'Hotovo · ONNX CPU · výstupy '+outputs.length,1)
         return
       }
       if(task==='linear'){
@@ -457,9 +457,9 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
       engine=session({...c,transferFrames:true},signal,status)
       if(task==='video'){
-        const {video}=await import('./video.js?v=resume')
+        const {video}=await import('./video.js?v=rate')
         signal.throwIfAborted()
-        Object.assign(c,{resume:el('resumeVideo').checked,build:el('videoBuild').dataset.build,disk:el('videoDisk').checked,bounds:videoBounds(c),size:el('videoSize').value,customWidth:el('videoWidth').valueAsNumber,
+        Object.assign(c,{videoMbps:Number(el('videoMbps').value),resume:el('resumeVideo').checked,build:el('videoBuild').dataset.build,disk:el('videoDisk').checked,bounds:videoBounds(c),size:el('videoSize').value,customWidth:el('videoWidth').valueAsNumber,
           customHeight:el('videoHeight').valueAsNumber,lock:el('videoLock').checked,motion:el('videoMotion').value})
         const data=await video(el('clip').files[0],c,engine.process,signal,(n,p,full)=>
           status((full?'Další snímky se už neukládají · ':'')+c.title+' · snímek '+n+' · '+Math.floor(100*p)+' % · '+engine.backend,p))
@@ -573,7 +573,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   preference(el('quickFits'),'fits:preview')
   el('quickFits').onchange=()=>{if(!el('quickFits').checked)clearDraft()}
   el('runPorts').onclick=()=>run('ports')
-  for(const id of ['portModel','portManifest','portFiles'])el(id).onchange=()=>showPorts()
+  for(const id of ['portModel','portManifest','portFiles','sidMode','sidRatio','sidSIMD'])el(id).onchange=()=>showPorts()
   el('linearRaw').onclick=()=>run('linear')
   el('halt').onclick=()=>{cancel();report('Zpracování zastaveno.')}
   let queued=[]

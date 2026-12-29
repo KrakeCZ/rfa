@@ -38,7 +38,7 @@ async function check(device,source,run){
     return {ok:true,times,maxError}
   }finally{read.destroy()}
 }
-async function onnx(capture){
+async function onnx(capture,warm=false){
   const ort=await import('../ort/ort.webgpu.min.mjs')
   ort.env.wasm.numThreads=1
   ort.env.wasm.wasmPaths=new URL('../ort/',self.location.href).href
@@ -50,7 +50,19 @@ async function onnx(capture){
   const tensor=b=>ort.Tensor.fromGpuBuffer(b,{dims,dataType:'float32'})
   const x=tensor(src),y=tensor(dst)
   try{
+    // Some runtimes record commands during their second call. Keep those
+    // calls outside validation, then check every fresh input independently.
+    if(warm){
+      device.queue.writeBuffer(src,0,new Float32Array(count).fill(.25))
+      for(let j=0;j<2;j++)await session.run({x},{y})
+      await device.queue.onSubmittedWorkDone()
+    }
     return await check(device,src,async verify=>{
+      if(warm){
+        const cmd=device.createCommandEncoder()
+        cmd.clearBuffer(dst)
+        device.queue.submit([cmd.finish()])
+      }
       const result=await session.run({x},{y})
       if(result.y.location!=='gpu-buffer'||result.y.gpuBuffer!==dst)throw Error('Wrong output buffer')
       await verify(dst)
@@ -78,6 +90,6 @@ async function lite(){
   }finally{input.delete();model.delete?.();src.destroy()}
 }
 self.onmessage=async({data})=>{
-  try{postMessage(data==='lite'?await lite():await onnx(data==='capture'))}
+  try{postMessage(data==='lite'?await lite():await onnx(data==='capture'||data==='warm',data==='warm'))}
   catch(e){postMessage({ok:false,reason:String(e.message).slice(0,200)})}
 }
