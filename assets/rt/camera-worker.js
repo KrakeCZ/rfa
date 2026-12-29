@@ -234,7 +234,10 @@ async function init({kind,file,edge,options={}}) {
 }
 self.onmessage=async({data})=>{
   try {
-    if(data.type==='init') return await init(data)
+    if(data.type==='init'){
+      if(data.ack)postMessage({type:'started'})
+      return await init(data)
+    }
     const {rgba,w,h,edge,number}=data
     if(data.videoFrame){
       let bitmap

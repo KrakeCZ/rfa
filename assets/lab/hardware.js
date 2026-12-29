@@ -101,13 +101,31 @@ export function mountHardware(change,busy){
     'Izolace je aktivní, ale sdílená paměť WebAssembly není dostupná.':
     'Vyšší počet vláken nemusí být rychlejší. Zkus měření se stejným modelem.'
   const test=document.getElementById('precisionTest'),note=document.getElementById('precisionNote')
+  let measuringPrecision=false
   test.onclick=async()=>{
+    if(measuringPrecision)return cancelHardware()
     if(current||busy()){note.textContent='Nejdřív ukonči probíhající výpočet.';return}
-    test.disabled=true
+    const controller=current=new AbortController()
+    const {signal}=controller,original=test.textContent
+    measuringPrecision=true
+    button.disabled=buffers.disabled=pair.disabled=true
+    test.textContent='Zastavit měření FP16'
     note.textContent='Měřím…'
-    try{note.textContent=await (await import('./precision.js?v=1')).precision()}
-    catch{note.textContent='Porovnání selhalo nebo výsledek neprošel kontrolou.'}
-    finally{test.disabled=false}
+    const timer=setTimeout(()=>controller.abort(new DOMException('GPU timeout','TimeoutError')),30000)
+    try{
+      const result=import('./precision.js?v=start97').then(module=>module.precision(signal))
+      const cancelled=new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}))
+      note.textContent=await Promise.race([result,cancelled])
+    }catch{
+      note.textContent=signal.reason?.name==='TimeoutError'?'GPU neodpovědělo do 30 sekund. Zkus měření znovu.':
+        signal.aborted?'Měření zastaveno.':'Porovnání selhalo nebo výsledek neprošel kontrolou.'
+    }finally{
+      clearTimeout(timer)
+      measuringPrecision=false
+      current=null
+      test.textContent=original
+      button.disabled=buffers.disabled=pair.disabled=false
+    }
   }
   const buffers=el('bufferTest'),progress=el('bufferNote'),download=el('bufferDownload')
   buffers.onclick=async()=>{
@@ -173,6 +191,7 @@ export function mountHardware(change,busy){
     })
   }
   window.addEventListener('pagehide',cancelHardware)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelHardware()})
   change()
   button.onclick=async()=>{
     if(current)return cancelHardware()

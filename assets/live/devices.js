@@ -3,13 +3,23 @@ export function direction(label='') {
   if(/\b(back|rear|environment|zadni|ruckseite|trasera|arriere|posteriore)\b/i.test(label.normalize('NFD').replace(/[\u0300-\u036f]/g,'')))return 'environment'
   if(/\b(front|frontale|user|selfie|predni|avant|delantera)\b/i.test(label.normalize('NFD').replace(/[\u0300-\u036f]/g,'')))return 'user'
 }
-export async function cameras(devices) {
+// An already opened camera must not wait indefinitely for lens labels.
+export async function cameras(devices,signal) {
+  let timer,finish
+  const stop=()=>finish([])
+  if(signal?.aborted)return []
   try {
-    const list=await devices.enumerateDevices()
+    const limit=new Promise(resolve=>{
+      finish=resolve
+      timer=setTimeout(stop,1500)
+      signal?.addEventListener('abort',stop,{once:true})
+    })
+    const list=await Promise.race([devices.enumerateDevices(),limit])
     return list.filter(d=>d.kind==='videoinput'&&d.deviceId)
   } catch {return []}
+  finally{clearTimeout(timer);signal?.removeEventListener('abort',stop)}
 }
-export async function connect(devices,wanted,id,current,show,rate=24) {
+export async function connect(devices,wanted,id,current,show,rate=24,signal) {
   const close=stream=>stream?.getTracks().forEach(t=>t.stop())
   const hint=rate===0?{}:{frameRate:{ideal:[5,10,15,24,30,60].includes(rate)?rate:24}}
   const byId=value=>({deviceId:{exact:value},...hint})
@@ -20,15 +30,15 @@ export async function connect(devices,wanted,id,current,show,rate=24) {
   let last,switched=false
   for(let i=0;i<attempts.length;i++) {
     const video=attempts[i]
-    if(!current())return
+    if(signal?.aborted||!current())return
     let stream
     try {
       stream=await devices.getUserMedia({video,audio:false})
-      if(!current()){close(stream);return}
+      if(signal?.aborted||!current()){close(stream);return}
       const track=stream.getVideoTracks()[0]
       if(!track||track.readyState==='ended')throw new DOMException('No video','NotReadableError')
-      const list=await cameras(devices)
-      if(!current()){close(stream);return}
+      const list=await cameras(devices,signal)
+      if(signal?.aborted||!current()){close(stream);return}
       const info=track.getSettings?.()||{}
       const selected=info.deviceId||list.find(d=>d.label&&d.label===track.label)?.deviceId||video.deviceId?.exact
       show(list,selected)

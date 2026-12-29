@@ -5,14 +5,14 @@ import {restoreInput,changeInput,showInput,sides} from './input-size.js?v=retine
 import {computeWorker} from './nn-window.js?v=rgb'
 import {nnReasons,nnStatus} from './nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from '../lab/policy.js?v=auto1'
-import {mountHardware,cancelHardware} from '../lab/hardware.js?v=pair'
+import {mountHardware,cancelHardware} from '../lab/hardware.js?v=start97'
 import {catalog} from './catalog.js?v=retinex'
 catalog(document.querySelector('#families'),file=>{
   if(mode!=='custom')throw Error('Nejdřív zvol Vlastní model.')
   return openModel(file)
 })
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
-import {connect,cameras} from './devices.js?v=rate-options'
+import {connect,cameras} from './devices.js?v=start97'
 import {attachCamera,setupTuning,tuning} from './controls.js?v=auto1'
 import {prepareWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=prep1'
 
@@ -134,7 +134,7 @@ const initial=new URLSearchParams(location.search).get('mode')
 let mode=Object.hasOwn(config,initial)?initial:'zero',facing='environment',session=null,frozen=false,verification=0,expanded=false
 let sample=0
 const deviceList=$('#cameraId')
-let deviceId='',retryLive=false
+let deviceId='',retryLive=null
 function listCameras(list,current) {
   deviceList.replaceChildren(new Option('Automaticky',''),...list.map((d,i)=>new Option(d.label||'Kamera '+(i+1),d.deviceId)))
   deviceList.value=list.some(d=>d.deviceId===current)?current:''
@@ -144,7 +144,7 @@ function listCameras(list,current) {
 async function refreshList() {
   const s=session
   if(!s?.stream)return
-  const list=await cameras(navigator.mediaDevices)
+  const list=await cameras(navigator.mediaDevices,s.capture.signal)
   if(session===s)listCameras(list,s.selected)
 }
 $('#refreshDevices').onclick=refreshList
@@ -380,13 +380,22 @@ function wipe() {
   $('#right').textContent='Úprava'
 }
 const demos={}
+async function decodeSample(img){
+  let timer
+  try{
+    await Promise.race([img.decode(),new Promise((_,reject)=>{timer=setTimeout(reject,10000)})])
+    return img
+  }finally{clearTimeout(timer)}
+}
 async function demo() {
   const ticket=++sample
   const get=async name=>{
     if(!demos[name]) {
       const img=new Image()
       img.src='../assets/'+name+'.png'
-      demos[name]=img.decode().then(()=>img)
+      const attempt=decodeSample(img)
+      demos[name]=attempt
+      attempt.catch(()=>{if(demos[name]===attempt)delete demos[name]})
     }
     return demos[name]
   }
@@ -425,6 +434,9 @@ function release() {
   deviceList.replaceChildren()
   sample++
   if(old) {
+    old.capture.abort()
+    clearTimeout(old.openTimer)
+    clearTimeout(old.startTimer)
     resetFlow(old)
     clearInterval(old.pulse)
     if(old.track)old.track.onended=old.track.onmute=old.track.onunmute=null
@@ -441,7 +453,8 @@ function release() {
   video.srcObject=null
 }
 function stop(text='Kamera je vypnutá. Na obrázku je testovací kresba.',error=false) {
-  retryLive=!!(error&&session&&!session.test&&session.stream)
+  retryLive=error&&session?{test:session.test,benchmark:session.benchmark}:null
+  $('#retryLive').textContent=retryLive?.test?'Zopakovat test na CPU':'Spustit znovu · CPU a náhled 360 px'
   verification++
   release()
   frozen=false
@@ -931,7 +944,11 @@ async function camera(s) {
   try {
     const wanted=facing
     s.requestedCameraFps=Number($('#captureRate').value)
-    const opened=await connect(navigator.mediaDevices,wanted,deviceId,()=>session===s&&!document.hidden,listCameras,s.requestedCameraFps)
+    s.openTimer=setTimeout(()=>{
+      if(session===s)stop('Kamera 30 sekund neodpověděla. Zkontroluj oprávnění a zkus ji spustit znovu.',true)
+    },30000)
+    const opened=await connect(navigator.mediaDevices,wanted,deviceId,()=>session===s&&!document.hidden,listCameras,s.requestedCameraFps,s.capture.signal)
+    clearTimeout(s.openTimer)
     if(!opened)return
     const {stream,track,actual,selected}=opened
     if(session!==s||document.hidden){safeStop(stream);return}
@@ -979,7 +996,7 @@ async function testDrawing(s,worker) {
     displayState('loading','Zpracování','Počítám testovací kresbu…')
     const img=new Image()
     img.src='../assets/pred.png'
-    await img.decode()
+    await decodeSample(img)
     if(s!==session||worker!==s.worker)return
     sizeCanvas(buffer,img.naturalWidth,img.naturalHeight)
     context(buffer).drawImage(img,0,0)
@@ -996,7 +1013,7 @@ function start(test=false,benchmark=false) {
   release()
   frozen=false
   wipe()
-  const s={test,benchmark,gaps:0,direct:false,frameLimit:mode==='mir'||mode==='custom'?120000:30000}
+  const s={test,benchmark,capture:new AbortController(),gaps:0,direct:false,frameLimit:mode==='mir'||mode==='custom'?120000:30000}
   cancelHardware()
   session=s
   ui(true)
@@ -1047,6 +1064,7 @@ function boot(s,accelerator,reason) {
   s.budgetKey=null
   s.pace=pace()
   clearTimeout(s.timeout)
+  clearTimeout(s.startTimer)
   clearTimeout(s.watch)
   s.worker?.terminate()
   clearMetrics()
@@ -1064,7 +1082,7 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=half-words',accelerator,mode)
+    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=start97',accelerator,mode)
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
@@ -1088,8 +1106,24 @@ function boot(s,accelerator,reason) {
       boot(s,nextBackend(accelerator,s.policy),transition(reason,accelerator,why))
     }
     s.timeout=setTimeout(fail,90000,'Načítání trvá příliš dlouho. Zkontroluj připojení nebo vyzkoušej Fast Retinex.',true)
+    // Distinguish a worker that never started from slow model compilation.
+    // Retry once, before the worker can acquire a camera or submit a frame.
+    let silent=true
+    const startupFailure=()=>{
+      if(!current())return
+      if(silent&&!s.startRetried){
+        s.startRetried=true
+        if(!s.track)displayState('loading','Nový pokus','Spouštím výpočetní vlákno znovu…')
+        return boot(s,accelerator,reason)
+      }
+      fail('Výpočetní vlákno neodpovědělo. Zkus spustit výpočet znovu.',true)
+    }
+    s.startTimer=setTimeout(startupFailure,12000)
     worker.onmessage=({data})=>{
       if(!current()){data.bitmap?.close();return}
+      silent=false
+      clearTimeout(s.startTimer)
+      if(data.type==='started')return
       if(data.type==='videoFallback')return fallbackVideo(s)
       if(data.type==='lost')return fail('Spojení s akcelerátorem se přerušilo.',false,true)
       if(data.type==='error')return fail(data.error,false,data.error===nnReasons.lost)
@@ -1137,8 +1171,8 @@ function boot(s,accelerator,reason) {
         }finally{data.bitmap?.close()}
       }
     }
-    worker.onerror=worker.onmessageerror=()=>{fail('Výpočet se přerušil. Zkus jej spustit znovu s menším náhledem.')}
-    worker.postMessage({type:'init',kind:mode,edge:s.edge,file:files[mode],options:{half:!s.test&&mode==='zero'&&$('#halfGpu').checked,capture:!s.test&&$('#graphCapture').checked&&$('#videoGpu').checked,side:s.edge,accelerator,power:s.policy.power,target:s.policy.target,threads:s.policy.threads,live:!s.test,hash:customSpec?.hash}})
+    worker.onerror=worker.onmessageerror=()=>{if(silent)return startupFailure();fail('Výpočet se přerušil. Zkus jej spustit znovu s menším náhledem.')}
+    worker.postMessage({type:'init',ack:true,kind:mode,edge:s.edge,file:files[mode],options:{half:!s.test&&mode==='zero'&&$('#halfGpu').checked,capture:!s.test&&$('#graphCapture').checked&&$('#videoGpu').checked,side:s.edge,accelerator,power:s.policy.power,target:s.policy.target,threads:s.policy.threads,live:!s.test,hash:customSpec?.hash}})
   } catch {
     if(accelerator==='wasm')return stop('Prohlížeč nespustil výpočet. Zkus aktuální Chrome nebo Safari.',true)
     boot(s,nextBackend(accelerator,s.policy),transition(reason,accelerator,fallbackReason()))
@@ -1241,8 +1275,9 @@ $('#benchStart').onclick=()=>{
 $('#start').onclick=()=>start()
 $('#retryLive').onclick=()=>{
   if(!retryLive||session)return
-  $('#previewSize').value='360'
   $('#accelerator').value='wasm'
+  if(retryLive.test)return start(true,retryLive.benchmark)
+  $('#previewSize').value='360'
   if(mode==='mir')choices.mir=32
   if(mode==='zero')choices.zero=64
   start()

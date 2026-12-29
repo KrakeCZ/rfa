@@ -96,3 +96,11 @@ Při místním testu na virtuální kameře dokončily výpočet přes WebGPU v�
 - [Oprávnění kamery a HTTPS](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
 - [W3C Image Capture](https://www.w3.org/TR/image-capture/), [možnosti konkrétní stopy](https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack/getCapabilities), [nastavení](https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack/applyConstraints) a [zpětné čtení](https://developer.mozilla.org/en-US/docs/Web/API/MediaStreamTrack/getSettings)
 - [Načasování video snímků](https://developer.mozilla.org/en-US/docs/Web/API/HTMLVideoElement/requestVideoFrameCallback) a [LiteRT.js na webu](https://ai.google.dev/edge/litert/web)
+
+### Obnova při spouštění kamery a testů
+
+Pokud výpočetní vlákno do 12 sekund nepotvrdí start, aplikace ho jednou spustí znovu. Na samotné načtení modelu má vlákno až 90 sekund. Po chybě lze test zopakovat na CPU bez přístupu ke kameře. U živého režimu náhradní pokus použije CPU a náhled 360 px.
+
+Na otevření kamery aplikace čeká až 30 sekund. Pokud oprávnění dorazí po ukončení pokusu, aplikace opožděný přenos zavře. Seznam objektivů může zdržet otevřenou kameru nejvýše o 1,5 sekundy na pokus. Po návratu ze skryté stránky spusť kameru ručně.
+
+Porovnání FP16 lze zastavit stejným tlačítkem, které ho spouští. Po 30 sekundách se ovládání znovu uvolní i při nečinnosti GPU. Pokud selže testovací obrázek, lze ho načíst znovu nebo vybrat vlastní fotografii.

@@ -42,11 +42,16 @@ async function measure(device,type,input){
     return {ms:times.sort((a,b)=>a-b)[2],values}
   }finally{buffers.forEach(b=>b.destroy())}
 }
-export async function precision(){
+export async function precision(signal){
+  signal?.throwIfAborted()
   const adapter=await navigator.gpu?.requestAdapter()
+  signal?.throwIfAborted()
   if(!adapter?.features.has('shader-f16'))return 'WebGPU s shader-f16 není dostupné.'
   const device=await adapter.requestDevice({requiredFeatures:['shader-f16']})
+  const destroy=()=>device.destroy()
+  signal?.addEventListener('abort',destroy,{once:true})
   try{
+    signal?.throwIfAborted()
     const input=Float32Array.from({length:65536},(_,i)=>i/65535)
     const full=await measure(device,'f32',input)
     const half=await measure(device,'f16',input)
@@ -58,5 +63,5 @@ export async function precision(){
       max=Math.max(max,Math.abs(full.values[i]-half.values[i]))
     }
     return 'FP32 '+full.ms.toFixed(2)+' ms · FP16 '+half.ms.toFixed(2)+' ms · největší rozdíl '+(max*255).toFixed(3)+' / 255'
-  }finally{device.destroy()}
+  }finally{signal?.removeEventListener('abort',destroy);device.destroy()}
 }

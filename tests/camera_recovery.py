@@ -204,3 +204,96 @@ def map_preview(browser, url, video):
         print('Live camera map and slower inference',stats,data['previewFps'],flush=True)
     finally:
         p.close()
+
+
+def startup_recovery(browser, url, video):
+    """Cold worker, pending permission, late stream, missing labels and GPU probe."""
+    p = browser.new_page(viewport={'width': 390, 'height': 820})
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.goto(url+'kamera/?mode=fast#benchmark')
+    p.evaluate(video)
+    p.select_option('#accelerator', 'wasm')
+    p.evaluate("""() => {
+      const Native=Worker, timer=setTimeout
+      window.shortenWorker=true
+      window.silent=2
+      window.Worker=class {
+        constructor(url, options){
+          if(!String(url).includes('camera-worker')||!window.silent)return new Native(url, options)
+          window.silent--
+        }
+        postMessage(){}
+        terminate(){}
+      }
+      window.setTimeout=(fn,ms,...args)=>timer(fn,
+        (ms===12000&&window.shortenWorker)||(ms===30000&&window.shorten)?120:ms,...args)
+    }""")
+    p.click('#benchStart')
+    state = p.locator('#state')
+    expect(state).to_have_attribute('data-state', 'error')
+    assert p.evaluate('silent===0 && calls===0')
+    p.evaluate('window.shortenWorker=false')
+    p.click('#retryLive')
+    expect(state).to_have_text('Test výkonu', timeout=15000)
+    assert p.evaluate('calls===0')
+    p.evaluate("""() => {
+      const dev=navigator.mediaDevices, get=dev.getUserMedia
+      window.shorten=true
+      dev.getUserMedia=constraints=>new Promise(resolve=>{
+        dev.getUserMedia=get
+        window.late=async()=>{
+          const stream=await get(constraints)
+          window.oldTrack=stream.getVideoTracks()[0]
+          resolve(stream)
+        }
+      })
+      dev.enumerateDevices=()=>new Promise(()=>{})
+    }""")
+    p.click('#start')
+    expect(state).to_have_attribute('data-state', 'error')
+    expect(p.locator('#message')).to_contain_text('30 sekund')
+    p.evaluate('window.shorten=false')
+    p.click('#retryLive')
+    expect(state).to_have_text('Živě', timeout=12000)
+    p.evaluate('window.activeTrack=videoTrack; late()')
+    assert p.evaluate("oldTrack.readyState==='ended' && activeTrack.readyState==='live'")
+    p.click('#stopCam')
+    assert p.evaluate("activeTrack.readyState==='ended'")
+    p.evaluate("""() => {
+      window.shorten=true
+      Object.defineProperty(navigator,'gpu',{configurable:true,value:{
+        requestAdapter:()=>new Promise(()=>{})
+      }})
+      document.querySelector('#precisionTest').click()
+    }""")
+    expect(p.locator('#precisionNote')).to_contain_text('30 sekund')
+    expect(p.locator('#hardwareTest')).to_be_enabled()
+    p.evaluate("""() => {
+      window.shorten=false
+      const btn=document.querySelector('#precisionTest')
+      btn.click()
+      btn.click()
+    }""")
+    expect(p.locator('#precisionNote')).to_contain_text('zastaveno')
+    expect(p.locator('#hardwareTest')).to_be_enabled()
+    assert not errors, errors
+    p.close()
+    p = browser.new_page()
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.add_init_script('''{
+      const decode=HTMLImageElement.prototype.decode
+      let first=true
+      HTMLImageElement.prototype.decode=function(){
+        if(this.id==='raw'&&first){first=false;return Promise.reject(Error('decode'))}
+        if(this.id==='mirResult')return new Promise(()=>{})
+        return decode.call(this)
+      }
+    }''')
+    p.goto(url)
+    expect(p.locator('#status')).to_contain_text('Ukázka se nenačetla', timeout=10000)
+    p.click('#reset')
+    p.wait_for_selector('#before[data-ready]', timeout=10000)
+    assert not errors, errors
+    p.close()
+    print('Cold startup, late permission, stalled lens list and GPU probe recovery passed', flush=True)

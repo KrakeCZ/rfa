@@ -2,7 +2,7 @@ import {restoreInput,changeInput,showInput} from './live/input-size.js?v=retinex
 import {computeWorker} from './live/nn-window.js?v=auto1'
 import {nnReasons} from './live/nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from './lab/policy.js?v=auto1'
-import {mountHardware,cancelHardware} from './lab/hardware.js?v=pair'
+import {mountHardware,cancelHardware} from './lab/hardware.js?v=start97'
 import {catalog} from './live/catalog.js?v=raw93'
 const selectedAdapter=catalog(document.querySelector('#families'),file=>{
   if(mode!=='custom')throw Error('Nejdřív zvol Vlastní model.')
@@ -62,7 +62,7 @@ const refresh=library($('#library'),()=>{
 for(const selector of ['#families select','#portModel','#portManifest','#sequenceMode','#sidMode']){
   $(selector).addEventListener('change',()=>queueMicrotask(refresh))
 }
-import {tools} from './lab/tools.js?v=brve96'
+import {tools} from './lab/tools.js?v=start97'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -252,7 +252,7 @@ function show(next,sample=false) {
   if(mode==='fast')return lab.settings().accelerator!=='wasm'?run():fast()
   if(sample&&demo&&!files[mode]&&!t.manual&&t.color==='rgb'&&!t.contrast) {
     if(mode==='mir'&&mirReady)return finish($('#mirResult'),'Předpočítaná ukázka MIRNetu při 400 × 400 px. Vlastní výpočet spustíš po výběru souboru.')
-    if(mode==='zero')return finish($('#enhanced'),'Předpočítaná ukázka na testovací kresbě. Posuň dělicí čáru.')
+    if(mode==='zero'&&$('#enhanced').complete&&$('#enhanced').naturalWidth)return finish($('#enhanced'),'Předpočítaná ukázka na testovací kresbě. Posuň dělicí čáru.')
   }
   statusLine.textContent=files[mode]||mode==='zero'?'Náhled spustíš tlačítkem níže.':'Vyber model z úložiště a spusť výpočet.'
 }
@@ -281,19 +281,30 @@ function drawInput(img,sample,chain=false) {
   $('#photoLimit').hidden=demo
   show(mode,true)
 }
+async function decodeDemo(img,ms){
+  let timer
+  try{
+    if(img.complete&&!img.naturalWidth)img.src=img.src
+    await Promise.race([img.decode(),new Promise((_,reject)=>{timer=setTimeout(reject,ms)})])
+    return true
+  }catch{return false}
+  finally{clearTimeout(timer)}
+}
 async function startDemo() {
   const ticket=++seq
   const initial=!source.dataset.ready
-  try {
-    await Promise.all([$('#raw').decode(),$('#enhanced').decode(),
-      $('#mirResult').decode().then(()=>{mirReady=true}).catch(()=>{mirReady=false})])
-    if(ticket!==seq)return
-    if(initial)mode=hashMode()||mode
-    drawInput($('#raw'),true)
-    if(hashMode())$('#comparison').scrollIntoView({block:'center'})
-  }catch{
-    if(ticket===seq)statusLine.textContent='Ukázka se nenačetla. Obnov stránku nebo vyber vlastní fotku.'
+  const [raw,,mir]=await Promise.all([decodeDemo($('#raw'),10000),
+    decodeDemo($('#enhanced'),2500),decodeDemo($('#mirResult'),2500)])
+  if(ticket!==seq)return
+  if(!raw){
+    $('#reset').hidden=false
+    statusLine.textContent='Ukázka se nenačetla. Zkus vrátit testovací obrázek nebo vyber vlastní fotku.'
+    return
   }
+  mirReady=mir
+  if(initial)mode=hashMode()||mode
+  drawInput($('#raw'),true)
+  if(hashMode())$('#comparison').scrollIntoView({block:'center'})
 }
 async function importPhoto(){
   const f=photo.files[0]
