@@ -85,7 +85,7 @@ export function session(config,signal,report) {
       const running=ready
       close()
       if(config.strict||e.retry===false||accelerator==='wasm'||signal.aborted)throw e
-      if(accelerator==='webnn'&&e.message===nnReasons.lost&&!reopened){
+      if(running&&accelerator==='webnn'&&e.message===nnReasons.lost&&!reopened&&!settings.gpu){
         reopened=true
         report('Obnovuji WebNN a opakuji stejný snímek…')
         return process(rgba,w,h)

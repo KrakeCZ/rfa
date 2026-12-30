@@ -67,11 +67,27 @@ async function rgbPreview(data,[,h,w]){
   ctx.putImageData(rgba,0,0)
   return {png:await canvas.convertToBlob({type:'image/png'}),clipped}
 }
-async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,decoder}){
+async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,decoder,diagnostic}){
+  if(diagnostic){
+    if(!file||manifest||!gpu)throw Error('Pro test vyber původní váhy bez profilu JSON.')
+    if(sid){
+      const {sonyGraph}=await import('./sony.js?v=run115')
+      const {checkedGraph}=await import('./checked-graph.js?v=run115')
+      const graph=await checkedGraph(await sonyGraph(file),true)
+      try{
+        await graph.run('raw','rgb',Float32Array.from({length:64*64*4},(_,i)=>(i%199)/1000),[1,64,64,4],[1,128,128,3])
+        return [{quality:graph.quality}]
+      }finally{await graph.close()}
+    }
+    const count=family==='fastllve'?(video?.count||inputs.length||3):family==='brve'?3:1
+    if(![1,3,5,7].includes(count)||family==='fastllve'&&count===1)throw Error('Vyber 3, 5 nebo 7 snímků.')
+    const {probeTemporal}=await import('./temporal.js?v=run115')
+    return [{quality:await probeTemporal(family,file,count,decoder,progress=>postMessage({progress}))}]
+  }
   if(video){
     if(!['brve','fastllve'].includes(family)||sid||!file||manifest)
       throw Error('Pro video vyber původní váhy FastLLVE nebo BRVE a nech JSON prázdný.')
-    const {sequenceVideo}=await import('./sequence-video.js?v=threshold114')
+    const {sequenceVideo}=await import('./sequence-video.js?v=run115')
     return [await sequenceVideo(family,file,inputs,{...video,gpu,color,decoder},(progress,fraction)=>postMessage({progress,fraction}))]
   }
   let packed
@@ -81,7 +97,7 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
     const native=!!file&&!manifest&&['brve','fastllve','two-shots','glow-fm'].includes(family)
     packed=await packSequence(family,inputs,simd,native)
     if(native){
-      const {runTemporal,previewRaw}=await import('./temporal.js?v=threshold114')
+      const {runTemporal,previewRaw}=await import('./temporal.js?v=run115')
       const calibrated=color&&family==='brve'
       const colors=calibrated&&await import('./dng-color.js')
       const matrix=calibrated&&colors.displayMatrix(packed.sensors[1].colorProfile())
@@ -100,7 +116,7 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
     const {packSid}=await import('../lab/sid.js?v=raw107')
     const raw=readCFA(await inputs[0].arrayBuffer(),'SID')
     if(file&&!manifest){
-      const {runSony}=await import('./sony.js?v=raw107')
+      const {runSony}=await import('./sony.js?v=run115')
       return [await runSony(file,raw,ratio,simd,progress=>postMessage({progress}),gpu)]
     }
     packed=packSid(raw,ratio,simd)

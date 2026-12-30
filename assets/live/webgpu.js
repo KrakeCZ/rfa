@@ -239,7 +239,7 @@ async function createEngine(weights,onLost,half) {
   if(!weights){
     let renderer
     run.video=async(...args)=>{
-      renderer??=await (await import('./video-gpu.js?v=1')).videoRenderer(device)
+      renderer??=await (await import('./video-gpu.js?v=run115')).videoRenderer(device)
       const image=await renderer(...args)
       if(failed){image.close();throw Error('WebGPU')}
       return image

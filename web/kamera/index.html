@@ -197,9 +197,11 @@
       <label class="nightCheck"><input id="videoGpu" type="checkbox"> VideoFrame přes WebGPU · experiment</label>
       <small>Zvol ručně WebGPU, RGB a výchozí úpravy. Pro Fast Retinex, MIRNet, kompatibilní TFLite RGB FP32, MobileIE-6Ch a Multinex. U vlastních modelů nastav oba rozsahy 0 až 1. Histogram se počítá z malého náhledu. Porovnání na kresbě dál měří běžnou cestu.</small>
       <label class="nightCheck"><input id="graphCapture" type="checkbox"> Graph Capture · WebGPU a VideoFrame</label>
-      <small>Pro MobileIE-6Ch a Multinex. Zapni před spuštěním. První snímek ověří výpočet na dvou vzorech. Při neshodě se použije běžný graf.</small>
+      <small>Pro MobileIE-6Ch a Multinex. Zapni před spuštěním. Samostatná příprava ověří výpočet na dvou vzorech. Při neshodě se použije běžný graf.</small>
       <p id="videoGpuStatus" role="status"></p>
      </div>
+     <button id="prepareGpu" type="button" hidden>Ověřit a připravit WebGPU</button>
+     <small id="prepareNote" hidden>Příprava probíhá bez přístupu ke kameře. Potom spusť kameru. Bez přípravy se použije běžný výpočet.</small>
      <button id="compareLive" type="button">Porovnat a vybrat pro kameru</button>
      <small id="compareNote" role="status"></small>
      <details><summary>Jak se vybírá výkon</summary>

@@ -1,7 +1,7 @@
 import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr103'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=threshold114'
+import {ports,showPorts} from './ports.js?v=run115'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -9,9 +9,9 @@ import {threadLimit,policy} from './policy.js?v=auto1'
 import {library} from '../live/library.js?v=weights'
 import {setupSR} from '../live/controls.js?v=auto1'
 import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=140'
-import {layout,render} from './large.js?v=140'
-import {canvas,ctx,tiled,tileCount} from './tiles.js?v=5'
-import {session,labels} from './session.js?v=lite109'
+import {layout,render} from './large.js?v=run115'
+import {canvas,ctx,tiled,tileCount} from './tiles.js?v=run115'
+import {session,labels} from './session.js?v=run115'
 
 import {preference} from '../live/preferences.js?v=1'
 const el=id=>document.getElementById(id)
@@ -319,7 +319,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     if(!el('cancel').hidden)el('cancel').click()
     const compare=task==='threads'||task==='srThreads'
     const measuring=compare||task==='bench'||task==='srBench'
-    if(!measuring)clear()
+    if(!measuring&&task!=='probe')clear()
     else {
       el('benchReport').hidden=true
       if(!el('delivery').hidden)el('fileInfo').hidden=false
@@ -342,7 +342,12 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     let engine,stream
     try {
       const ev=Number(el('rawEV').value),roll=el('rawRoll').checked
-      if(task==='ports'){
+      if(task==='ports'||task==='probe'){
+        if(task==='probe'){
+          const [test]=await ports(signal,status,true)
+          status(test.compute,1)
+          return
+        }
         showPorts()
         const outputs=await ports(signal,status)
         if(signal.aborted)await outputs[0]?.dispose?.()
@@ -359,7 +364,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         return
       }
       if(task==='linear'){
-        const {develop}=await import('./batch.js?v=parts')
+        const {develop}=await import('./batch.js?v=run115')
         const {tiff,w,h}=await develop(el('negative').files[0],0,signal,false,true,el('largeRaw').checked)
         signal.throwIfAborted()
         deliver(tiff,'tiff',null,'RGB16')
@@ -367,7 +372,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         return
       }
       if(task==='develop'){
-        const {develop}=await import('./batch.js?v=parts')
+        const {develop}=await import('./batch.js?v=run115')
         const img=await develop(el('negative').files[0],ev,signal,roll,false,el('largeRaw').checked)
         signal.throwIfAborted()
         original?.close?.()
@@ -458,7 +463,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
           const root=await window.showDirectoryPicker({mode:'readwrite'})
           directory=await root.getDirectoryHandle('Vision-'+crypto.randomUUID(),{create:true})
         }
-        const {batch}=await import('./batch.js?v=disk')
+        const {batch}=await import('./batch.js?v=run115')
         const execute=async(files,c,ev,roll,checkpoint)=>{
           signal.throwIfAborted()
           engine=session({...c,transferFrames:true},signal,status)
@@ -511,7 +516,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
       engine=session({...c,transferFrames:true},signal,status)
       if(task==='video'){
-        const {video}=await import('./video.js?v=sr103')
+        const {video}=await import('./video.js?v=run115')
         signal.throwIfAborted()
         Object.assign(c,videoConfig(c))
         const data=await video(el('clip').files[0],c,engine.process,signal,(n,p,full,tiles)=>
@@ -635,7 +640,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     if(kind==='sid'){
       if((await import('../rt/sony-recipe.js')).default.source===hash)return
     }else{
-      const {recipe}=await import('../rt/temporal.js?v=threshold114')
+      const {recipe}=await import('../rt/temporal.js?v=run115')
       const {weights}=await recipe(kind)
       if(weights[hash]?.family===kind)return
     }
@@ -660,6 +665,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   function adapterOptions(){
     const kind=portKind()
     el('gpuRow').hidden=el('gpuNote').hidden=!kind
+    el('probePorts').hidden=!kind||!el('portGPU').checked
     el('decoderRow').hidden=kind!=='brve'||!el('portGPU').checked
     el('verifyRow').hidden=el('decoderRow').hidden||['deep','full'].includes(el('portDecoder').value)
     el('colorRow').hidden=kind!=='brve'
@@ -726,6 +732,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       else model.value=''
     }
   })
+  el('probePorts').onclick=()=>run('probe')
   el('runPorts').onclick=()=>run('ports')
   for(const id of ['portModel','portManifest','portFiles','sequenceMode','sidMode','sidRatio','sidSIMD','portGPU','portDecoder','portVerify','portColor'])el(id).onchange=()=>{showPorts();adapterOptions();refreshWeights()}
   el('linearRaw').onclick=()=>run('linear')

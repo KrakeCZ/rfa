@@ -46,8 +46,8 @@ export async function runSony(file,raw,ratio,simd,report,gpu=false){
   if(raw.order.join()!=='0,1,1,2')throw Error('SID Sony vyžaduje RGGB.')
   const bytes=await sonyGraph(file)
   const {packSid}=await import('../lab/sid.js?v=raw107')
-  const {checkedGraph}=await import('./checked-graph.js?v=raw107')
-  const graph=await checkedGraph(bytes,gpu)
+  const {exportGraph}=await import('./checked-graph.js?v=run115')
+  const graph=await exportGraph(bytes,gpu)
   const chunks=[]
   let ctx,band,done=0,clipped=0
   const core=sonyCore(globalThis.navigator?.deviceMemory)
@@ -86,7 +86,7 @@ export async function runSony(file,raw,ratio,simd,report,gpu=false){
       report(++done+' / '+total)
     }
   }finally{await graph.close()}
-  const output={name:'sid-sony-rgb',shape:[1,h,w,3],blob:new Blob(chunks),clipped}
+  const output={quality:graph.quality,name:'sid-sony-rgb',shape:[1,h,w,3],blob:new Blob(chunks),clipped}
   try{output.png=await ctx.canvas.convertToBlob({type:'image/png'})}
   catch{output.previewFailed=true}
   return output

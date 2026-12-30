@@ -7,7 +7,7 @@ export function compareTile(cpu,gpu){
     throw Error('Výstup WebGPU se liší od CPU.')
 }
 
-export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,split=null,reuseInput=false){
+export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,split=null,reuseInput=false,diagnostic=true){
   const tested=new Set()
   const verifyEvery=split?.verifyEvery
   let engine,trunk,upload,readback
@@ -109,7 +109,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
     const key=shape.join()
     const args=[input,output,data,shape,expected]
     let reference
-    if(gpu&&!verifyEvery&&!tested.has(key)){
+    if(diagnostic&&gpu&&!verifyEvery&&!tested.has(key)){
       const cpu=await create('wasm')
       try{reference=await predict(cpu,...args)}
       finally{await cpu.session.release()}
@@ -157,4 +157,23 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
     finally{try{releaseOutput()}finally{releaseUpload()}}
   }
   return {run,close,quality}
+}
+
+// No reference inference on the export path. A failed GPU is retired for
+// the rest of the job. The caller still owns the original input tile.
+export async function exportGraph(bytes,gpu,disableFusion=false,open=openGraph,split=null,reuse=false){
+  if(split?.verifyEvery||split?.full)throw Error('Kontrolní graf patří do diagnostiky.')
+  let active=await checkedGraph(bytes,gpu,disableFusion,open,split,reuse,false)
+  const quality={fallback:false}
+  return {quality,close:()=>active.close(),async run(...args){
+    try{return await active.run(...args)}
+    catch(error){
+      if(!gpu||!error.retryCPU)throw error
+      gpu=false
+      quality.fallback=true
+      try{await active.close()}catch{}
+      active=await checkedGraph(bytes,false,disableFusion,open,null,false,false)
+      return active.run(...args)
+    }
+  }}
 }

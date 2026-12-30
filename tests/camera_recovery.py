@@ -102,16 +102,12 @@ def recovery(browser, url, video):
     expect(state).to_have_text('Živě')
     p.evaluate('fail()')
     expect(state).to_have_text('Živě')
-    expect(p.locator('#device')).to_contain_text('WebNN')
-    assert p.evaluate('attempts.slice(-3)') == ['webgpu', 'webnn', 'webnn']
-    assert p.evaluate("calls===1 && videoTrack.readyState==='live' && videoTrack.getSettings().zoom===2")
-    p.evaluate('fail()')
     expect(p.locator('#backendStatus')).to_contain_text('záloha WebGPU místo WebNN')
     expect(state).to_have_text('Živě')
     p.evaluate('fail()')
     expect(p.locator('#backendStatus')).to_contain_text('záloha CPU místo WebNN')
     expect(state).to_have_text('Živě')
-    assert p.evaluate("attempts.slice(-4)") == ['webnn','webnn','webgpu','wasm']
+    assert p.evaluate("attempts.slice(-3)") == ['webnn','webgpu','wasm']
     assert p.evaluate("calls===1 && videoTrack.readyState==='live' && videoTrack.getSettings().zoom===2")
     # A preference edit should not rewrite a live result's policy.
     p.locator('#hwManager').evaluate('d=>d.open=true')
@@ -342,3 +338,40 @@ def frame_recovery(browser, url, video):
     assert not errors, errors
     p.close()
     print('Lost frame callback, paused playback and real source outage passed', flush=True)
+
+
+def prepared_camera(browser, url, video):
+    p = browser.new_page()
+    p.goto(url+'kamera/?mode=zero')
+    p.evaluate(video)
+    p.evaluate("""() => {
+      window.starts=[]
+      const Native=Worker
+      window.Worker=class {
+        constructor(url,options){
+          if(!String(url).includes('camera-worker'))return new Native(url,options)
+        }
+        terminate(){}
+        postMessage({type,options,rgba,w,h,number}){
+          if(type==='init'){
+            starts.push(options.half)
+            this.onmessage({data:{type:'verified',file:new Blob(['fixture'])}})
+            setTimeout(()=>this.onmessage({data:{type:'ready',backend:'WebGPU',support:{precision:{mode:'mixed'}}}}),5)
+          }else setTimeout(()=>this.onmessage({data:{type:'frame',pixels:rgba,w,h,number,ms:12}}),12)
+        }
+      }
+    }""")
+    p.select_option('#accelerator','webgpu')
+    p.check('#halfGpu')
+    p.click('#prepareGpu')
+    expect(p.locator('#state')).to_have_text('Příprava dokončena')
+    assert p.evaluate('[calls,starts]') == [0,[True]]
+    p.click('#start')
+    expect(p.locator('#state')).to_have_text('Živě')
+    assert p.evaluate('[calls,starts]') == [1,[True]]
+    p.click('#stopCam')
+    p.click('#start')
+    expect(p.locator('#state')).to_have_text('Živě')
+    assert p.evaluate('[calls,starts]') == [2,[True,False]]
+    p.close()
+    print('GPU preparation isolated, worker reused, ordinary start skips probes',flush=True)

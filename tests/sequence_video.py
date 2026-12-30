@@ -43,6 +43,17 @@ def verify(browser, url, weights, folder, family):
         subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=96x64:r=10:d=0.6',
                         '-f', 'lavfi', '-i', 'sine=d=0.6', '-c:v', 'libx264', '-c:a', 'aac', clip], check=True)
         page.set_input_files('#portFiles', clip)
+    if os.getenv('CHECK_GPU') == '1':
+        page.click('#probePorts')
+        page.wait_for_selector('#labJob', state='hidden', timeout=1200000)
+        status = page.inner_text('#labStatus')
+        assert 'v toleranci 1/255' in status, status
+        assert not page.is_visible('#labDownload')
+        if raw and os.getenv('CHECK_DECODER') in ('deep','full'):
+            page.click('#runPorts')
+            assert 'pouze pro diagnostiku' in page.inner_text('#labStatus')
+            assert not page.is_visible('#labDownload')
+            return page.close()
     page.click('#runPorts')
     page.wait_for_selector('#labJob', state='hidden', timeout=1200000 if raw and os.getenv('CHECK_DECODER') == 'full' else 240000)
     assert page.is_visible('#labDownload'), page.inner_text('#labStatus')
@@ -64,18 +75,9 @@ def verify(browser, url, weights, folder, family):
     status = page.inner_text('#labStatus')
     print(status, flush=True)
     if os.getenv('CHECK_GPU') == '1':
-        assert 'WebGPU + CPU' in status, status
+        assert 'WebGPU' in status and '→ CPU' not in status and 'ověřeno' not in status, status
         if raw:
-            if os.getenv('CHECK_DECODER') == 'full':
-                assert 'celý graf s kontrolou CPU · ověřeno 4' in status, status
-                assert 'mezivýsledky nahrazené CPU' in status, status
-                assert 'kontrol na GPU 48 ' in status, status
-            else:
-                assert 'rekonstrukce na GPU' in status, status
-            if os.getenv('CHECK_VERIFY') == '1':
-                assert 'ověřeno 4' in status, status
-            if os.getenv('CHECK_DECODER') == 'deep':
-                assert 'dvě úrovně dekodéru · ověřeno 4' in status, status
+            assert 'rekonstrukce na GPU' in status, status
             assert ('poslední blok dekodéru' in status) == (os.getenv('CHECK_DECODER') == '1')
     if raw and os.getenv('CHECK_DNG_COLOR') == '1':
         assert 'profil DNG' in status, status

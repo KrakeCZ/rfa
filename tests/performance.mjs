@@ -155,14 +155,14 @@ if(previous)Object.defineProperty(globalThis,'navigator',previous)
 else delete globalThis.navigator
 
 for(const [strict,losses,expected] of [
-  [false,1,['webnn','webnn']], [false,2,['webnn','webnn','webgpu']], [true,1,['webnn']]
+  [false,1,['webnn','webgpu']], [false,2,['webnn','webgpu','wasm']], [true,1,['webnn']]
 ]){
   const log=[]
   globalThis.Worker=class {
     postMessage(msg,transfer){
       if(msg.type==='init'){
         this.device=msg.options.accelerator
-        this.onmessage({data:{backend:this.device==='webnn'?'WebNN':'WebGPU'}})
+        this.onmessage({data:{backend:this.device==='webnn'?'WebNN':this.device==='wasm'?'CPU':'WebGPU'}})
         return
       }
       const {rgba}=structuredClone(msg,{transfer})

@@ -144,6 +144,22 @@ export async function splitBrve(bytes,decoder=false){
   return {verifyEvery,channels:decoder==='deep'?64:last?52:28,trunk:await assembleBrve(bytes,verifyEvery?recipe.checked:recipe.trunk),head:await assembleBrve(bytes,recipe.head)}
 }
 
+export async function probeTemporal(family,file,count,decoder,report){
+  const {bytes}=await materializeSequence(family,file)
+  const {checkedGraph}=await import('./checked-graph.js?v=run115')
+  const glow=family==='glow-fm',edge=glow?256:128
+  const c=family==='brve'||family==='two-shots'?4:3
+  const full=family==='brve'&&decoder==='full'
+  const split=!full&&family==='brve'?await splitBrve(bytes,decoder):null
+  const graph=full?(await import('./brve-pipeline.js?v=threshold114')).stagedBrve(bytes):
+    await checkedGraph(bytes,true,glow,undefined,split,family==='fastllve')
+  try{
+    const data=Float32Array.from({length:count*edge*edge*c},(_,i)=>(i%199)/1000)
+    await graph.run('frames','result',data,[1,count,edge,edge,c],[1,edge,edge,c],report)
+    return graph.quality
+  }finally{await graph.close()}
+}
+
 export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false){
   const shots=family==='two-shots',glow=family==='glow-fm'
   const raw=family==='brve'||shots
@@ -152,12 +168,11 @@ export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false){
   const lrid=name==='lrid_net_final'
   const max=lrid?16:300
   if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
-  const {checkedGraph}=await import('./checked-graph.js?v=threshold114')
+  if(typeof decoder!=='boolean')throw Error('Kontrolní graf patří do diagnostiky.')
+  const {exportGraph}=await import('./checked-graph.js?v=run115')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
-  const split=gpu&&family==='brve'?
-    (decoder==='full'?{full:true}:await splitBrve(bytes,decoder)):null
-  const graph=split?.full?(await import('./brve-pipeline.js?v=threshold114')).stagedBrve(bytes):
-    await checkedGraph(split?.verifyEvery?null:bytes,gpu,glow,undefined,split,family==='fastllve')
+  const split=gpu&&family==='brve'?await splitBrve(bytes,decoder):null
+  const graph=await exportGraph(bytes,gpu,glow,undefined,split,family==='fastllve')
   const scratch={}
   async function render(packed,report,writeRows){
     const [,,h,w,c]=packed.shape

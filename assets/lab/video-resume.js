@@ -45,6 +45,7 @@ export async function resumeVideo(file,c,signal,convert){
     if(!previous)await tx(s=>s.put(key,'key'),'readwrite')
     let hits=0,full=false,bytes=await tx(s=>s.get('bytes'))||0
     let limit=2**31
+    let pending
     const cache={
       limitGrowth(room){limit=Math.min(limit,bytes+room)},
       async load(index,time,width,height){
@@ -63,22 +64,37 @@ export async function resumeVideo(file,c,signal,convert){
         }catch{return null}
       },
       async save(index,time,canvas){
-        if(full||bytes>=limit){full=true;return}
-        try{
-          const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
-          if(!png||bytes+png.size>limit){full=true;return}
-          const sum=await digest(await png.arrayBuffer())
-          signal.throwIfAborted()
-          bytes+=png.size
-          await tx(s=>{
-            s.put(bytes,'bytes')
-            return s.put({time,png,sum,width:canvas.width,height:canvas.height},index)
-          },'readwrite')
-        }catch{signal.throwIfAborted();full=true}
+        // toBlob snapshots the current canvas synchronously. Bound the queue
+        // to one snapshot and drain before clearing or closing the database.
+        await pending
+        signal.throwIfAborted()
+        pending=storeFrame(index,time,canvas)
+        pending.catch(()=>{})
       },
       get full(){return full}
     }
-    const result=await convert(cache)
+    async function storeFrame(index,time,canvas){
+      if(full||bytes>=limit){full=true;return}
+      try{
+        const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+        if(!png||bytes+png.size>limit){full=true;return}
+        const sum=await digest(await png.arrayBuffer())
+        signal.throwIfAborted()
+        bytes+=png.size
+        await tx(s=>{
+          s.put(bytes,'bytes')
+          return s.put({time,png,sum,width:canvas.width,height:canvas.height},index)
+        },'readwrite')
+      }catch{signal.throwIfAborted();full=true}
+    }
+    let result
+    try{
+      try{result=await convert(cache)}finally{await pending}
+      signal.throwIfAborted()
+    }catch(error){
+      await result?.dispose?.()
+      throw error
+    }
     result.info+=' · obnoveno '+hits
     try{await tx(s=>s.clear(),'readwrite')}
     catch{result.info+=' · uložené snímky smaž ručně'}

@@ -719,3 +719,31 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
   assert.deepEqual(closed.sort(),opened)
   console.log('BRVE checks intermediate drift and final tiles, rejects NaN and closes all stages')
 }
+
+{
+  const {exportGraph}=await import('../assets/rt/checked-graph.js')
+  const log=[],closed=[]
+  class Tensor{
+    constructor(type,data,dims){Object.assign(this,{type,data,dims})}
+    getData(){return this.data}
+    dispose(){}
+  }
+  const open=async(_,backend)=>({ort:{Tensor},verify(){},session:{
+    run({x}){
+      log.push([backend,x.data[0]])
+      if(backend==='webgpu'&&x.data[0]===2)throw Error('device lost')
+      return {y:x}
+    },release(){closed.push(backend)}
+  }})
+  const graph=await exportGraph('model',true,false,open)
+  for(const n of [1,2,3]){
+    const [v]=await graph.run('x','y',Float32Array.of(n),[1],[1])
+    assert.equal(v,n)
+  }
+  await graph.close()
+  assert.deepEqual(log,[['webgpu',1],['webgpu',2],['wasm',2],['wasm',3]])
+  assert.deepEqual(closed,['webgpu','wasm'])
+  assert.equal(graph.quality.fallback,true)
+  await assert.rejects(exportGraph('x',true,false,open,{verifyEvery:true}))
+  console.log('Export skips reference inference and retries only the failed tile')
+}

@@ -123,8 +123,9 @@ export async function videoModel(device,spec,bind){
 }
 export function attachVideo(run,device,spec,bind){
   let render
+  run.prepareVideo=async()=>{render??=await videoModel(device,spec,bind)}
   run.video=async(...args)=>{
-    render??=await videoModel(device,spec,bind)
+    if(!render)await run.prepareVideo()
     return render(...args)
   }
   return run

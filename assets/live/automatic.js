@@ -57,12 +57,7 @@ export function controller(config,blocked,apply){
     button.textContent='Zastavit porovnání'
     el('forgetLive').disabled=true
     try{
-      let result=await benchmark(c,signal,msg=>status.textContent=msg)
-      // One fresh measurement if every candidate failed and timing was unstable.
-      if(!result.winner&&result.rows.some(r=>r.error==='Kolísání času')){
-        signal.throwIfAborted()
-        result=await benchmark(c,signal,msg=>status.textContent='Opakuji · '+msg)
-      }
+      const result=await benchmark(c,signal,msg=>status.textContent=msg)
       signal.throwIfAborted()
       const now=config()
       if(!now||blocked()||keyFor(now)!==key||pick.value!==strategy)throw Error()

@@ -128,7 +128,7 @@ async function customEngine(file,options) {
   if(spec.hash!==options.hash)throw Error('Soubor se změnil. Vyber ho znovu.')
   if(spec.profile?.edge){
     note('Sestavuji profil · '+spec.profile.name)
-    const {familyEngine}=await import('./family.js?v=lite109')
+    const {familyEngine}=await import('./family.js?v=run115')
     const engine=await familyEngine(bytes,spec,options.accelerator,api,options.threads,options.target,options.capture)
     confirmed=engine.confirmed
     backend=engine.backend
@@ -188,7 +188,7 @@ async function nn(weights,{target,pageNN,power}) {
 }
 async function gpu(weights,half=false) {
   note('Připravuji WebGPU…')
-  const {gpuEngine}=await import('../live/webgpu.js?v=half-words')
+  const {gpuEngine}=await import('../live/webgpu.js?v=run115')
   runner=await gpuEngine(weights,onLost,half)
   backend=!half?'WebGPU':runner.precision.mode==='mixed'?'WebGPU · FP16/32':'WebGPU · návrat FP32'
 }
@@ -229,7 +229,7 @@ async function init({kind,file,edge,options={}}) {
     else if(kind==='zero'&&options.accelerator==='webnn')await nn(bytes,options)
     else runner=kind==='zero'?await zeroEngine(bytes):await mirEngine(bytes,edge,api,options)
   }
-  const support={precision:runner.precision,directVideo:!!runner.video,webgpu:!!navigator.gpu?.requestAdapter,webnn:nnState==='available',nnState,pageContext}
+  const support={graphCapture:runner.capture,precision:runner.precision,directVideo:!!runner.video,webgpu:!!navigator.gpu?.requestAdapter,webnn:nnState==='available',nnState,pageContext}
   postMessage({type:'ready',backend,confirmed,support})
 }
 self.onmessage=async({data})=>{

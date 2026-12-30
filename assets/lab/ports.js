@@ -1,6 +1,7 @@
 import {reserveVideo} from './video-store.js?v=seq104'
 const el=id=>document.getElementById(id)
-export async function ports(signal,status){
+const approved=new WeakMap()
+export async function ports(signal,status,diagnostic=false){
   const gpu=!el('gpuRow').hidden&&el('portGPU').checked&&!!el('portModel').files.length
   const color=!el('colorRow').hidden&&el('portColor').checked
   const video=el('sequenceOutput').value==='video'?{
@@ -11,32 +12,27 @@ export async function ports(signal,status){
   const decoder=mode==='deep'||mode==='full'?mode:strict?mode+'-checked':mode==='last'
   const job={video,color,decoder,family:el('sequenceMode').value,sid:el('sidMode').checked,ratio:el('sidRatio').valueAsNumber,
     simd:el('sidSIMD').checked,file:el('portModel').files[0],manifest:el('portManifest').files[0],inputs:[...el('portFiles').files]}
-  let outputs,compute='ONNX CPU'
-  if(gpu&&navigator.gpu){
-    try{
-      status('WebGPU · ověřuji výpočet proti CPU…')
-      outputs=await attempt(signal,status,{...job,gpu:true})
-      compute=job.family==='brve'?'WebGPU + CPU · rekonstrukce na GPU'+(mode==='last'?' · poslední blok dekodéru':''):'WebGPU + CPU'
-      if(mode==='deep'||mode==='full'||strict){
-        const {checked,replaced,maxError}=outputs[0].quality
-        if(mode==='deep')compute+=' · dvě úrovně dekodéru'
-        if(mode==='full')compute='WebGPU + CPU · celý graf s kontrolou CPU'
-        compute+=' · ověřeno '+checked+' · nahrazeno CPU '+replaced+' · max. odchylka před náhradou '+maxError.toPrecision(3)
-        if(mode==='full'){
-          const {corrected,gpuChecks,signFixes}=outputs[0].quality
-          compute+=' · mezivýsledky nahrazené CPU '+corrected
-          if(gpuChecks)compute+=' · kontrol na GPU '+gpuChecks
-          compute+=' · dlaždic s opravou znaménka '+signFixes
-        }
-      }
-    }catch(error){
-      if(!error.retryCPU||signal.aborted)throw error
-      compute='CPU · záloha po chybě WebGPU'
-      status('WebGPU neprošlo kontrolou. Spouštím znovu na CPU…')
-    }
-  }else if(gpu)compute='CPU · WebGPU není dostupné'
-  outputs??=await attempt(signal,status,job)
-  outputs[0].compute=compute
+  const key=[job.family,job.sid,mode,job.family==='fastllve'?(video?.count||job.inputs.length||3):0].join('/')
+  if(diagnostic){
+    if(!gpu||!navigator.gpu)throw Error('Vyber váhy a dostupné WebGPU.')
+    approved.delete(job.file)
+    status('Diagnostika · porovnávám jednu syntetickou dlaždici s CPU…')
+    const [{quality:q}]=await execute(signal,status,{...job,gpu:true,diagnostic:true})
+    if(q.replaced)throw Error('Odchylka překročila 1/255. Pro export použij CPU.')
+    if(!['deep','full'].includes(mode))approved.set(job.file,key)
+    return [{compute:'Diagnostika · syntetická dlaždice v toleranci 1/255'+
+      (q.checked?' · odchylka '+q.maxError.toPrecision(3):'')+
+      (['deep','full'].includes(mode)?' · pouze test':' · WebGPU připraveno')}]
+  }
+  if(gpu&&['deep','full'].includes(mode))throw Error('Tento graf je pouze pro diagnostiku. Pro export zvol rekonstrukci nebo poslední blok.')
+  const enabled=gpu&&navigator.gpu&&approved.get(job.file)===key
+  if(gpu&&!enabled)throw Error('Nejdřív spusť samostatný test WebGPU nebo vypni WebGPU pro výpočet na CPU.')
+  const outputs=await attempt(signal,status,{...job,gpu:!!enabled,decoder:mode==='last'})
+  if(outputs[0].quality?.fallback){
+    approved.delete(job.file)
+    outputs[0].compute='WebGPU → CPU · pokračování od chybné dlaždice'
+  }else outputs[0].compute=!enabled?'ONNX CPU':job.family==='brve'?
+    'WebGPU + CPU · rekonstrukce na GPU'+(mode==='last'?' · poslední blok dekodéru':''):'WebGPU'
   return outputs
 }
 async function attempt(signal,status,job){
@@ -53,16 +49,16 @@ async function attempt(signal,status,job){
 function execute(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=threshold114',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=run115',{type:'module'})
     const stop=()=>finish(signal.reason)
-    const fail=message=>finish(Object.assign(Error(message),{retryCPU:!!job.gpu}))
+    const fail=message=>finish(Error(message))
     const watchdog=()=>setTimeout(()=>fail('Výpočet dvě minuty neohlásil pokrok.'),120000)
     let timer=watchdog()
     function finish(error,outputs){
       clearTimeout(timer)
       worker.terminate()
       signal.removeEventListener('abort',stop)
-      if(error){showPorts();reject(error)}
+      if(error){if(!job.diagnostic)showPorts();reject(error)}
       else resolve(outputs)
     }
     signal.addEventListener('abort',stop,{once:true})
@@ -71,6 +67,7 @@ function execute(signal,status,job){
       if(data.progress){
         clearTimeout(timer)
         timer=watchdog()
+        if(job.diagnostic)return status('Diagnostika · '+data.progress)
         if(data.fraction!=null)return status(data.progress,data.fraction)
         el('portResults').textContent=(data.family?.toUpperCase()||'SID Sony')+' · dlaždice '+data.progress
         return
@@ -78,7 +75,7 @@ function execute(signal,status,job){
       if(data.retryCPU)return fail(data.error)
       finish(data.error&&Error(data.error),data.outputs)
     }
-    worker.postMessage(job)
+    try{worker.postMessage(job)}catch(error){finish(null,error)}
   })
 }
 export function showPorts(outputs=[]){

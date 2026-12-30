@@ -183,18 +183,18 @@
        <option value="two-shots">2-Shots · DNG nebo vlastní ONNX</option>
        <option value="glow-fm">GLOW-FM · 1 RGB, generativní výstup</option>
       </select></label>
-      <label class="check" hidden id="gpuRow"><input type="checkbox" id="portGPU"> WebGPU · ověřit výstup proti CPU</label>
-      <small hidden id="gpuNote">Experiment pro původní váhy bez JSON. První dlaždici každé velikosti kontrolujeme proti CPU. Při chybě WebGPU se úloha zopakuje na CPU.</small>
+      <label class="check" hidden id="gpuRow"><input type="checkbox" id="portGPU"> WebGPU · po samostatném testu</label>
+      <small hidden id="gpuNote">Před prvním exportem otestuj váhy na jedné syntetické dlaždici. Test nezaručuje shodu každého snímku. Při chybě GPU pokračuje CPU od dané dlaždice.</small>
       <label hidden id="decoderRow">BRVE · rozsah WebGPU
        <select id="portDecoder">
         <option value="base">Rekonstrukce</option>
         <option value="last">Rekonstrukce a poslední blok dekodéru</option>
-        <option value="deep">Dvě úrovně dekodéru · kontrola každé dlaždice</option>
-        <option value="full">Celý graf · experiment s kontrolou CPU</option>
+        <option value="deep">Dvě úrovně dekodéru · pouze test</option>
+        <option value="full">Celý graf · pouze test</option>
        </select>
-       <small>Při kontrole každé dlaždice počítá celý obraz také CPU. Pokud se výstup liší o více než 1/255, použije se celá dlaždice z CPU. Kontrola je pomalejší a vyžaduje více paměti. Celý graf kontroluje i mezivýsledky v osmi částech a může trvat několik minut na dlaždici.</small>
+       <small>Podrobný test porovná jednu dlaždici s CPU. Celý graf může trvat několik minut. Pro export zvol rekonstrukci nebo poslední blok.</small>
       </label>
-      <label class="check" hidden id="verifyRow"><input type="checkbox" id="portVerify"> BRVE · kontrolovat každou dlaždici proti CPU</label>
+      <label class="check" hidden id="verifyRow"><input type="checkbox" id="portVerify"> BRVE · podrobný test rekonstrukce proti CPU</label>
       <label class="check" hidden id="colorRow"><input type="checkbox" id="portColor"> BRVE · barvy z profilu DNG pro PNG a video</label>
       <details class="library" id="portLibrary" hidden></details>
       <label hidden>Výstup adaptéru<select id="sequenceOutput"><option value="frame">Jeden výstup ze série</option><option value="video">Souvislé video</option></select></label>
@@ -219,6 +219,7 @@
       <label class="check"><input type="checkbox" id="sidSIMD" checked> Připravit SID přes WASM SIMD · záloha JS</label>
       <label><span id="portLabel">Tenzory, DNG nebo obrázky PNG a JPEG</span><input id="portFiles" type="file" multiple accept=".f32,.dng,.jpg,.jpeg,.png"></label>
       <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/STUDIO.md">Formát profilu a příklad ↗</a>
+      <button id="probePorts" hidden>Otestovat WebGPU proti CPU</button>
       <button id="runPorts">Spustit adaptér</button><div id="portResults"></div>
      </details>
      <details id="performanceBox">

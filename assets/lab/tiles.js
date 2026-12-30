@@ -55,9 +55,18 @@ export async function tiled(img,config,process,progress) {
   let done=0
   for(const y of ys){
     row.clearRect(0,0,W,h*scale)
-    for(const x of xs) {
+    // Prepare at most one independent input while the worker is busy.
+    // Keep inference and blending ordered, including after a backend switch.
+    const prepare=x=>{
       pad(tile,img,x,y,w,h,iw,ih)
-      const result=await process(tile.getImageData(0,0,w,h).data,w,h)
+      return tile.getImageData(0,0,w,h).data
+    }
+    let pixels=prepare(xs[0])
+    for(const [index,x] of xs.entries()) {
+      const current=process(pixels,w,h)
+      try{pixels=index+1<xs.length?prepare(xs[index+1]):null}
+      catch(error){await Promise.resolve(current).catch(()=>{});throw error}
+      const result=await current
       const factor=shrink?4:scale
       if(result.w!==w*factor||result.h!==h*factor)throw Error('Chybná velikost výsledku.')
       let patch=new ImageData(result.pixels,result.w,result.h)

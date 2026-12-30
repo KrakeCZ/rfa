@@ -89,9 +89,15 @@ export async function familyEngine(bytes,spec,accelerator,api,threads,target,cap
     } finally {output?.dispose();input.dispose()}
   }
   if(gpu&&!spec.profile.hvi&&/^MobileIE|^Multinex/.test(spec.profile.name)){
-    run.video=async(...args)=>{
-      const {ortVideo}=await import('./model-video.js?v=capture')
+    const attach=async()=>{
+      const {ortVideo}=await import('./model-video.js?v=run115')
       ortVideo(run,ort,session,spec.input,capture?graph:null)
+    }
+    if(capture){
+      await attach()
+      await run.prepareVideo()
+    }else run.video=async(...args)=>{
+      await attach()
       return run.video(...args)
     }
   }

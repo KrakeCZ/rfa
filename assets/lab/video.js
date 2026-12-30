@@ -1,12 +1,12 @@
 import {nightFilter} from '../live/night.js?v=1'
 import {videoSize} from './video-size.js?v=sr103'
-import {canvas,ctx,tiled} from './tiles.js?v=sr103'
+import {canvas,ctx,tiled} from './tiles.js?v=run115'
 
 export async function video(file,config,process,signal,status) {
   if(!file||!Number.isSafeInteger(file.size)||file.size<=0)throw Error('Vyber neprázdné video.')
   if(!config.disk&&file.size>512*1048576)throw Error('Pro video nad 512 MiB zapni průběžný zápis na disk.')
   if(config.resume){
-    const {resumeVideo}=await import('./video-resume.js?v=long102')
+    const {resumeVideo}=await import('./video-resume.js?v=run115')
     return resumeVideo(file,config,signal,cache=>convert(file,config,process,signal,status,cache))
   }
   return convert(file,config,process,signal,status)
@@ -49,6 +49,11 @@ async function convert(file,config,process,signal,status,cache){
         video:{width,height,fit:'fill',allowTransformationMetadata:false,codec,bitrate,
           forceTranscode:true,process:async sample=>{
             signal.throwIfAborted()
+            const saved=await cache?.load(frames,sample.timestamp,width,height)
+            if(saved&&!filter){
+              status(++frames,Math.min(1,Math.max(0,sample.timestamp/duration)),cache.full)
+              return saved
+            }
             sample.draw(original,0,0,w,h)
             let pixels=filter||!tiles?original.getImageData(0,0,w,h).data:null
             if(filter){
@@ -62,7 +67,6 @@ async function convert(file,config,process,signal,status,cache){
               }else original.putImageData(new ImageData(pixels,w,h),0,0)
             }
             // Replay temporal filters even on hits to reconstruct their history.
-            const saved=await cache?.load(frames,sample.timestamp,width,height)
             const finish=async canvas=>{
               if(cache&&!saved)await cache.save(frames,sample.timestamp,canvas)
               signal.throwIfAborted()

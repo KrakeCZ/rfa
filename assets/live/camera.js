@@ -240,7 +240,7 @@ $('#imagePanel').addEventListener('adjust',useSaved)
 $('#nightTools').addEventListener('input',useSaved)
 $('#nightTools').addEventListener('change',useSaved)
 $('#resetNight').addEventListener('click',useSaved)
-import {controller} from './automatic.js?v=200'
+import {controller} from './automatic.js?v=run115'
 function liveConfig(){
   if(mode==='custom'&&!customSpec||(mode==='mir'||mode==='custom')&&!files[mode])return null
   const tuning=imageSettings(),preview=Number($('#previewSize').value)||
@@ -277,11 +277,18 @@ function resetFlow(s){
   flowStats.textContent=''
 }
 flowToggle.onchange=()=>resetFlow(session)
-$('#halfGpu').onchange=()=>{if(session)stop('Volba FP16 se použije po spuštění kamery.')}
+$('#halfGpu').onchange=()=>{if(session)stop('Pro FP16 spusť přípravu WebGPU.')}
 $('#graphCapture').onchange=()=>{
-  if(session)stop('Volba Graph Capture se použije po spuštění kamery.')
+  if(session)stop('Pro Graph Capture spusť přípravu WebGPU.')
 }
+function prepareOptions(){
+  const show=$('#accelerator').value==='webgpu'&&
+    ((mode==='zero'&&$('#halfGpu').checked)||(mode==='custom'&&$('#graphCapture').checked&&$('#videoGpu').checked))
+  $('#prepareNote').hidden=$('#prepareGpu').hidden=!show||!!session
+}
+document.addEventListener('change',prepareOptions)
 function settings() {
+  prepareOptions()
   $('#mapOptions').hidden=!mapCompatible()
   profile()
   auto.refresh()
@@ -1024,7 +1031,7 @@ async function testDrawing(s,worker) {
     sendFrame(s)
   } catch {if(s===session&&worker===s.worker)stop('Testovací kresbu se nepodařilo načíst.',true)}
 }
-function start(test=false,benchmark=false) {
+function start(test=false,benchmark=false,preparing=false) {
   auto.stop()
   if((mode==='mir'||mode==='custom')&&!files[mode]) {$('#file').click();return}
   if(!isSecureContext || (!test&&!navigator.mediaDevices?.getUserMedia))
@@ -1034,13 +1041,13 @@ function start(test=false,benchmark=false) {
   release()
   frozen=false
   wipe()
-  const s={test,benchmark,capture:new AbortController(),gaps:0,sourceRetries:0,sourceRecoveries:0,direct:false,frameLimit:mode==='mir'||mode==='custom'?120000:30000}
+  const s={test,benchmark,preparing,capture:new AbortController(),gaps:0,sourceRetries:0,sourceRecoveries:0,direct:false,frameLimit:mode==='mir'||mode==='custom'?120000:30000}
   cancelHardware()
   session=s
   ui(true)
   // Mobile WebKit can defer playback of offscreen media. A lens change or
   // a keyboard can leave the whole preview above the current viewport.
-  if(!test&&!expanded)view.scrollIntoView({block:'nearest',behavior:'instant'})
+  if(!preparing&&!test&&!expanded)view.scrollIntoView({block:'nearest',behavior:'instant'})
   if(mode==='custom')$('#modelInfo').textContent='Připravuji vlastní model…'
   displayState('loading','Příprava','Spouštím '+config[mode].name+'…')
   selectBackend(s)
@@ -1076,6 +1083,7 @@ function selectBackend(s) {
 // Replace only the compute worker. Keep the stream, camera constraints and
 // single capture loop alive. Never publish frames from a retired worker.
 function boot(s,accelerator,reason) {
+  if(s.preparing){s.prepared=false;$('#start').hidden=true}
   resetFlow(s)
   trace.stop(s.videoError||reason||'Změna výpočtu')
   if(mode==='custom'){
@@ -1103,7 +1111,7 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=lite109',accelerator,mode)
+    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=run115',accelerator,mode)
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
@@ -1116,9 +1124,9 @@ function boot(s,accelerator,reason) {
       if(accelerator==='wasm')return stop(text,true)
       if(s.path==='videoFrame'&&!s.videoError)return fallbackVideo(s)
       const why=lost?(accelerator==='webnn'?nnReasons.lost:'Prohlížeč oznámil ztrátu zařízení WebGPU.'):fallbackReason(text,!!s.backend)
-      // A context can be lost before the first frame. Otherwise require live results.
+      // Retry only a primary device that already supplied live results.
       // No FPS threshold, retry loop, or second wait after a timeout.
-      if((s.track&&s.lastResult||lost&&accelerator==='webnn'&&!s.test)&&!s.retries&&!timedOut){
+      if(accelerator===s.requested&&s.track&&s.lastResult&&!s.retries&&!timedOut&&!(accelerator==='webnn'&&s.policy.gpu)){
         s.retries++
         s.retryReason=why
         return boot(s,accelerator,reason)
@@ -1170,6 +1178,12 @@ function boot(s,accelerator,reason) {
         }
         $('#backendStatus').textContent=backendLabel(s.requested,s.backend,s.reason)+
           (s.retries&&!s.reason?' · nový pokus po přerušení':'')
+        if(s.preparing){
+          s.prepared=true
+          $('#start').hidden=false
+          const ok=s.support?.graphCapture==='verified'||s.support?.precision?.mode==='mixed'
+          return displayState('ready','Příprava dokončena',ok?'WebGPU ověřeno. Spusť kameru.':'Připraven běžný výpočet. Spusť kameru.')
+        }
         if(s.test) {
           s.watch=setTimeout(()=>{s.fail('Výpočet na kresbě trvá příliš dlouho. Zkus menší model.')},s.frameLimit)
           testDrawing(s,worker)
@@ -1193,14 +1207,14 @@ function boot(s,accelerator,reason) {
       }
     }
     worker.onerror=worker.onmessageerror=()=>{if(silent)return startupFailure();fail('Výpočet se přerušil. Zkus jej spustit znovu s menším náhledem.')}
-    worker.postMessage({type:'init',ack:true,kind:mode,edge:s.edge,file:files[mode],options:{half:!s.test&&mode==='zero'&&$('#halfGpu').checked,capture:!s.test&&$('#graphCapture').checked&&$('#videoGpu').checked,side:s.edge,accelerator,power:s.policy.power,target:s.policy.target,threads:s.policy.threads,live:!s.test,hash:customSpec?.hash}})
+    worker.postMessage({type:'init',ack:true,kind:mode,edge:s.edge,file:files[mode],options:{half:!!s.preparing&&mode==='zero'&&$('#halfGpu').checked,capture:!!s.preparing&&$('#graphCapture').checked&&$('#videoGpu').checked,side:s.edge,accelerator,power:s.policy.power,target:s.policy.target,threads:s.policy.threads,live:!s.test,hash:customSpec?.hash}})
   } catch {
     if(accelerator==='wasm')return stop('Prohlížeč nespustil výpočet. Zkus aktuální Chrome nebo Safari.',true)
     boot(s,nextBackend(accelerator,s.policy),transition(reason,accelerator,fallbackReason()))
   }
 }
 function change(next) {
-  const active=!!session&&!session.test
+  const active=!!session&&!session.test&&!session.preparing
   if(mode!==next)zeroLook.value='saved'
   mode=next
   profile()
@@ -1293,7 +1307,18 @@ $('#benchStart').onclick=()=>{
   start(true,true)
   if(!expanded)$('#lab').scrollIntoView({block:'nearest'})
 }
-$('#start').onclick=()=>start()
+$('#prepareGpu').onclick=()=>start(false,false,true)
+$('#start').onclick=()=>{
+  const s=session
+  if(!s?.prepared)return start()
+  s.prepared=s.preparing=false
+  s.cameraStarted=true
+  ui(true)
+  camera(s)
+}
+document.addEventListener('change',()=>{
+  if(session?.preparing)stop('Nastavení se změnilo. Zopakuj přípravu.')
+},true)
 $('#retryLive').onclick=()=>{
   if(!retryLive||session)return
   $('#accelerator').value='wasm'
@@ -1340,7 +1365,7 @@ $('#turn').onclick=()=>{
   deviceId=''
   facing=facing==='user'?'environment':'user'
   labelCamera()
-  if(session)start()
+  if(session&&!session.preparing)start()
 }
 $('#hold').onclick=freeze
 $('#clear').onclick=()=>stop()

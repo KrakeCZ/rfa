@@ -9,7 +9,7 @@ const selectedAdapter=catalog(document.querySelector('#families'),file=>{
   return openModel(file)
 })
 import './lab/offline.js?v=compact'
-import {backendLabel,fallbackReason,matches,labels} from './lab/session.js?v=lite109'
+import {backendLabel,fallbackReason,matches,labels} from './lab/session.js?v=run115'
 import {setupTuning,tuning,tone} from './live/controls.js?v=auto1'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
 import {readCustom} from './live/custom.js?v=lite109'
@@ -62,7 +62,7 @@ const refresh=library($('#library'),()=>{
 for(const selector of ['#families select','#portModel','#portManifest','#sequenceMode','#sidMode']){
   $(selector).addEventListener('change',()=>queueMicrotask(refresh))
 }
-import {tools} from './lab/tools.js?v=threshold114'
+import {tools} from './lab/tools.js?v=run115'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -372,7 +372,7 @@ function run(chain) {
   let rgba,original
   function fail(text,retry=false) {
     if(ticket!==token)return
-    if(retry&&accelerator==='webnn'&&text===nnReasons.lost&&!chain?.reopened)
+    if(retry&&accelerator==='webnn'&&text===nnReasons.lost&&backend&&!hw.gpu&&!chain?.reopened)
       return run({requested,accelerator,reason,settings:hw,reopened:true})
     if(retry&&gpu){
       plan.onFallback?.()

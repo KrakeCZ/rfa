@@ -52,7 +52,7 @@ export async function videoRenderer(device){
       device.queue.submit([encoder.finish()])
     }finally{error=await device.popErrorScope()}
     if(error)throw Error(error.message)
-    await device.queue.onSubmittedWorkDone()
+    // The bitmap carries the submitted texture. Avoid a device-wide fence.
     return canvas.transferToImageBitmap()
   }
 }

@@ -643,6 +643,8 @@ def main():
             storage(browser, url, sqrt_graph(), name == 'chromium')
             if name == 'chromium':
                 from camera_recovery import recovery, map_preview, startup_recovery, frame_recovery
+                from camera_recovery import prepared_camera
+                prepared_camera(browser, url, VIDEO)
                 map_preview(browser, url, VIDEO)
                 recovery(browser, url, VIDEO)
                 startup_recovery(browser, url, VIDEO)

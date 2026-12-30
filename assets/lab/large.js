@@ -69,61 +69,69 @@ export async function render(img,c,process,progress,signal,l,stream,cache) {
   const sx=width/iw,sy=height/ih
   const output=stream?null:ctx(canvas(width,height))
   if(stream)await stream.write(header(l))
-  let n=0
-  for(let y=0;y<ih;y+=dy)for(let x=0;x<iw;x+=dx){
-    signal.throwIfAborted()
-    if(cache){
-      const saved=await cache.load(n)
-      if(saved){
-        await stream.write(saved)
+  let n=0,pending
+  // One owned RGB block may be written while the next tile is inferred.
+  // Never overlap two writes or return while a write is outstanding.
+  try{
+    for(let y=0;y<ih;y+=dy)for(let x=0;x<iw;x+=dx){
+      signal.throwIfAborted()
+      if(cache){
+        await pending
+        const saved=await cache.load(n)
+        if(saved){
+          await stream.write(saved)
+          progress(++n,count)
+          continue
+        }
+      }
+      input.fillStyle='black'
+      input.fillRect(0,0,w,h)
+      input.drawImage(img,a-x,b-y)
+      // Extend edge pixels into the context instead of adding a black frame.
+      const left=Math.max(0,a-x),top=Math.max(0,b-y)
+      const right=Math.min(w,iw-x+a),bottom=Math.min(h,ih-y+b)
+      if(left)input.drawImage(input.canvas,left,0,1,h,0,0,left,h)
+      if(right<w)input.drawImage(input.canvas,right-1,0,1,h,right,0,w-right,h)
+      if(top)input.drawImage(input.canvas,0,top,w,1,0,0,w,top)
+      if(bottom<h)input.drawImage(input.canvas,0,bottom-1,w,1,0,bottom,w,h-bottom)
+      const result=await process(input.getImageData(0,0,w,h).data,w,h)
+      if(result.w!==w*native||result.h!==h*native)throw Error('Chybná velikost výsledku.')
+      patch.putImageData(new ImageData(result.pixels,result.w,result.h),0,0)
+      if(l.custom){
+        // A single global scale with integer clip edges. Context extends past
+        // the clip for the resampling kernel, including the final partial tile.
+        const x0=Math.round(x*sx),y0=Math.round(y*sy)
+        output.save()
+        output.beginPath()
+        output.rect(x0,y0,Math.round((x+dx)*sx)-x0,Math.round((y+dy)*sy)-y0)
+        output.clip()
+        output.imageSmoothingQuality='high'
+        output.drawImage(patch.canvas,(x-a)*sx,(y-b)*sy,w*sx,h*sy)
+        output.globalAlpha=1-tuning.strength/100
+        if(tuning.strength!==100)output.drawImage(input.canvas,(x-a)*sx,(y-b)*sy,w*sx,h*sy)
+        output.restore()
         progress(++n,count)
         continue
       }
-    }
-    input.fillStyle='black'
-    input.fillRect(0,0,w,h)
-    input.drawImage(img,a-x,b-y)
-    // Extend edge pixels into the context instead of adding a black frame.
-    const left=Math.max(0,a-x),top=Math.max(0,b-y)
-    const right=Math.min(w,iw-x+a),bottom=Math.min(h,ih-y+b)
-    if(left)input.drawImage(input.canvas,left,0,1,h,0,0,left,h)
-    if(right<w)input.drawImage(input.canvas,right-1,0,1,h,right,0,w-right,h)
-    if(top)input.drawImage(input.canvas,0,top,w,1,0,0,w,top)
-    if(bottom<h)input.drawImage(input.canvas,0,bottom-1,w,1,0,bottom,w,h-bottom)
-    const result=await process(input.getImageData(0,0,w,h).data,w,h)
-    if(result.w!==w*native||result.h!==h*native)throw Error('Chybná velikost výsledku.')
-    patch.putImageData(new ImageData(result.pixels,result.w,result.h),0,0)
-    if(l.custom){
-      // A single global scale with integer clip edges. Context extends past
-      // the clip for the resampling kernel, including the final partial tile.
-      const x0=Math.round(x*sx),y0=Math.round(y*sy)
-      output.save()
-      output.beginPath()
-      output.rect(x0,y0,Math.round((x+dx)*sx)-x0,Math.round((y+dy)*sy)-y0)
-      output.clip()
-      output.imageSmoothingQuality='high'
-      output.drawImage(patch.canvas,(x-a)*sx,(y-b)*sy,w*sx,h*sy)
-      output.globalAlpha=1-tuning.strength/100
-      output.drawImage(input.canvas,(x-a)*sx,(y-b)*sy,w*sx,h*sy)
-      output.restore()
+      tile.imageSmoothingQuality='high'
+      tile.drawImage(patch.canvas,-a*scale,-b*scale,w*scale,h*scale)
+      tile.globalAlpha=1-tuning.strength/100
+      if(tuning.strength!==100)tile.drawImage(input.canvas,-a*scale,-b*scale,w*scale,h*scale)
+      tile.globalAlpha=1
+      if(stream){
+        const rgba=tile.getImageData(0,0,dx*scale,dy*scale).data
+        const rgb=new Uint8Array(block)
+        for(let i=0,j=0;i<rgba.length;i+=4){
+          rgb[j++]=rgba[i];rgb[j++]=rgba[i+1];rgb[j++]=rgba[i+2]
+        }
+        if(cache)await cache.save(n,rgb)
+        await pending
+        signal.throwIfAborted()
+        pending=Promise.resolve(stream.write(rgb))
+        pending.catch(()=>{})
+      }else output.drawImage(tile.canvas,x*scale,y*scale)
       progress(++n,count)
-      continue
     }
-    tile.imageSmoothingQuality='high'
-    tile.drawImage(patch.canvas,-a*scale,-b*scale,w*scale,h*scale)
-    tile.globalAlpha=1-tuning.strength/100
-    tile.drawImage(input.canvas,-a*scale,-b*scale,w*scale,h*scale)
-    tile.globalAlpha=1
-    if(stream){
-      const rgba=tile.getImageData(0,0,dx*scale,dy*scale).data
-      const rgb=new Uint8Array(block)
-      for(let i=0,j=0;i<rgba.length;i+=4){
-        rgb[j++]=rgba[i];rgb[j++]=rgba[i+1];rgb[j++]=rgba[i+2]
-      }
-      if(cache)await cache.save(n,rgb)
-      await stream.write(rgb)
-    }else output.drawImage(tile.canvas,x*scale,y*scale)
-    progress(++n,count)
-  }
+  }finally{await pending}
   return output?.canvas
 }
