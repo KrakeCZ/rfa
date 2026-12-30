@@ -11,7 +11,7 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 CHECK = """async () => {
   const {openGraph}=await import('/assets/rt/onnx.js')
-  const {materializeSequence,splitBrve}=await import('/assets/rt/temporal.js')
+  const {materializeSequence,splitBrve,assembleBrve}=await import('/assets/rt/temporal.js')
   const {default:recipes}=await import('/assets/rt/brve-split.js')
   const {bytes}=await materializeSequence('brve',document.querySelector('#probe').files[0])
   const shape=[1,3,128,128,4],data=new Float32Array(3*128*128*4)
@@ -45,6 +45,13 @@ CHECK = """async () => {
       data[i]=seed/4294967296*amplitude
     }
     const original=await evaluate(bytes)
+    const {default:recipe}=await import('/assets/rt/brve-stages.js')
+    const tapped=await evaluate(await assembleBrve(bytes,recipe.baseline))
+    if(!same(original.result,tapped.result))throw Error('Staged reference mismatch '+amplitude)
+    for(const [name,dims] of Object.entries(recipe.shapes)){
+      if(tapped[name].length!==dims.reduce((a,b)=>a*b))throw Error(name)
+    }
+    checks.push({mode:'full',amplitude,raw:tapped.result.length,taps:Object.keys(recipe.shapes).length})
     for(const [mode,key] of [['base-checked','base'],['last-checked','decoder'],['deep','deep']]){
       const parts=recipes[key].trunk.parts
       const old=new Blob(parts.map(p=>typeof p==='string'?

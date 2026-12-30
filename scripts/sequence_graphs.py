@@ -168,6 +168,11 @@ def build(root,name):
         else:
             from brve_constants import fold_brve_constants, hybrid_recipe
         fold_brve_constants(graph)
+        if __package__:
+            from .brve_stages import generate
+        else:
+            from brve_stages import generate
+        generate(graph)
         binary = graph.SerializeToString()
         split = dict(base=hybrid_recipe(graph), decoder=hybrid_recipe(graph, extended=True),
                      deep=hybrid_recipe(graph, extended=True, deep=True))

@@ -197,6 +197,8 @@ def batch_test(browser,url,graph):
     p.check('#portGPU')
     expect(p.locator('#portDecoder')).to_be_visible()
     expect(p.locator('#portVerify')).to_be_visible()
+    p.select_option('#portDecoder','full')
+    expect(p.locator('#portVerify')).to_be_hidden()
     p.select_option('#portDecoder','deep')
     expect(p.locator('#portVerify')).to_be_hidden()
     p.select_option('#portDecoder','base')

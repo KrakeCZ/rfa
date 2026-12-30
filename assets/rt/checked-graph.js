@@ -9,9 +9,8 @@ export function compareTile(cpu,gpu){
 
 export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,split=null,reuseInput=false){
   const tested=new Set()
-  const full=split?.full===true
-  const verifyEvery=full||split?.verifyEvery
-  let engine,trunk,upload,readback,baseline
+  const verifyEvery=split?.verifyEvery
+  let engine,trunk,upload,readback
   const quality={checked:0,replaced:0,maxError:0}
   function releaseOutput(){
     const old=readback
@@ -67,7 +66,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
   }
   const create=backend=>open(bytes,backend,1,undefined,disableFusion)
   async function predict(runtime,input,output,data,shape,expected,consume){
-    const shared=gpu&&runtime===engine&&(reuseInput||full||(split&&input==='packed'))?uploadFeatures(data,shape):null
+    const shared=gpu&&runtime===engine&&(reuseInput||(split&&input==='packed'))?uploadFeatures(data,shape):null
     const tensor=shared??new runtime.ort.Tensor('float32',data,shape)
     let result
     try{
@@ -110,19 +109,14 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
     const key=shape.join()
     const args=[input,output,data,shape,expected]
     let reference
-    if(gpu&&full){
-      // A tiny drift at a Sign input can affect a later frame even when
-      // the first tile passed. Keep the unmodified CPU graph for this job.
-      baseline??=await create('wasm')
-      reference=await predict(baseline,...args)
-    }else if(gpu&&!verifyEvery&&!tested.has(key)){
+    if(gpu&&!verifyEvery&&!tested.has(key)){
       const cpu=await create('wasm')
       try{reference=await predict(cpu,...args)}
       finally{await cpu.session.release()}
     }
     try{
       let values
-      if(gpu&&split&&!full){
+      if(gpu&&split){
         trunk??=await open(split.trunk,'wasm',1)
         const dims=[1,split.channels??28,128,128]
         engine??=await open(split.head,'webgpu',1)
@@ -159,7 +153,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
     }
   }
   async function close(){
-    try{await Promise.all([engine?.session.release(),trunk?.session.release(),baseline?.session.release()])}
+    try{await Promise.all([engine?.session.release(),trunk?.session.release()])}
     finally{try{releaseOutput()}finally{releaseUpload()}}
   }
   return {run,close,quality}

@@ -190,8 +190,9 @@
         <option value="base">Rekonstrukce</option>
         <option value="last">Rekonstrukce a poslední blok dekodéru</option>
         <option value="deep">Dvě úrovně dekodéru · kontrola každé dlaždice</option>
+        <option value="full">Celý graf · experiment s kontrolou CPU</option>
        </select>
-       <small>Při kontrole každé dlaždice počítá celý obraz také CPU. Pokud se výstup liší o více než 1/255, použije se celá dlaždice z CPU. Kontrola je pomalejší a vyžaduje více paměti.</small>
+       <small>Při kontrole každé dlaždice počítá celý obraz také CPU. Pokud se výstup liší o více než 1/255, použije se celá dlaždice z CPU. Kontrola je pomalejší a vyžaduje více paměti. Celý graf kontroluje i mezivýsledky v sedmi částech a může trvat několik minut na dlaždici.</small>
       </label>
       <label class="check" hidden id="verifyRow"><input type="checkbox" id="portVerify"> BRVE · kontrolovat každou dlaždici proti CPU</label>
       <label class="check" hidden id="colorRow"><input type="checkbox" id="portColor"> BRVE · barvy z profilu DNG pro PNG a video</label>

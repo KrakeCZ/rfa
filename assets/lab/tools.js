@@ -1,7 +1,7 @@
 import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr103'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=shared111'
+import {ports,showPorts} from './ports.js?v=stage112'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -635,7 +635,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     if(kind==='sid'){
       if((await import('../rt/sony-recipe.js')).default.source===hash)return
     }else{
-      const {recipe}=await import('../rt/temporal.js?v=shared111')
+      const {recipe}=await import('../rt/temporal.js?v=stage112')
       const {weights}=await recipe(kind)
       if(weights[hash]?.family===kind)return
     }
@@ -661,7 +661,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     const kind=portKind()
     el('gpuRow').hidden=el('gpuNote').hidden=!kind
     el('decoderRow').hidden=kind!=='brve'||!el('portGPU').checked
-    el('verifyRow').hidden=el('decoderRow').hidden||el('portDecoder').value==='deep'
+    el('verifyRow').hidden=el('decoderRow').hidden||['deep','full'].includes(el('portDecoder').value)
     el('colorRow').hidden=kind!=='brve'
   }
   adapterOptions()

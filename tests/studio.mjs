@@ -682,31 +682,40 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
 }
 
 {
-  const {checkedGraph}=await import('../assets/rt/checked-graph.js')
-  const opened=[],closed=[]
+  const {stagedBrve}=await import('../assets/rt/brve-pipeline.js')
+  const {default:recipe}=await import('../assets/rt/brve-stages.js')
+  const opened=[],closed=[],progress=[]
   const drift=[.003,.01521,.002,NaN]
-  const mock=async (bytes,backend)=>{
-    assert.equal(bytes,'original')
+  const tap=Object.keys(recipe.shapes)[0],out=[1,128,128,4]
+  const mock=async (part,backend)=>{
     opened.push(backend)
-    return {ort:{Tensor:class {dispose(){}}},verify(){},session:{
-      release(){closed.push(backend)},
-      async run({frames}){
-        assert.ok(frames)
-        const values=backend==='wasm'?Float32Array.of(0,0):Float32Array.of(.001,drift.shift())
-        return {result:{type:'float32',dims:[2],dispose(){},getData:async()=>values}}
+    const index=recipe.stages.indexOf(part)
+    const names=index<0?[tap,'result']:index===0?[tap]:index===6?['result']:[]
+    const input=index===1?tap:'frames'
+    return {ort:{Tensor:class {constructor(type,data){this.data=data} dispose(){}}},verify(){},session:{
+      inputNames:[input],outputNames:names,release(){closed.push(backend)},
+      async run(feeds){
+        if(index===1)assert.equal(feeds[tap].data[0],0)
+        return Object.fromEntries(names.map(name=>{
+          const dims=name===tap?recipe.shapes[tap]:out
+          const values=new Float32Array(dims.reduce((a,b)=>a*b))
+          if(index>=0)values[0]=name===tap?.1:drift.shift()
+          return [name,{type:'float32',dims,dispose(){},getData:async()=>values}]
+        }))
       }
     }}
   }
-  const graph=await checkedGraph('original',true,false,mock,{full:true})
-  const run=()=>graph.run('frames','result',null,[1,3,128,128,4],[2])
+  const graph=stagedBrve(null,mock,(_,part)=>part)
+  const run=()=>graph.run('frames','result',new Float32Array(196608),[1,3,128,128,4],out,m=>progress.push(m))
   try{
-    assert.equal((await run())[1],Math.fround(.003))
-    assert.deepEqual([...(await run())],[0,0])
-    assert.equal((await run())[1],Math.fround(.002))
-    assert.deepEqual(graph.quality,{checked:3,replaced:1,maxError:Math.fround(.01521)})
+    assert.equal((await run())[0],Math.fround(.003))
+    assert.equal((await run())[0],0)
+    assert.equal((await run())[0],Math.fround(.002))
+    assert.equal(progress.length,24)
+    assert.deepEqual(graph.quality,{checked:3,replaced:1,corrected:3,maxError:Math.fround(.01521)})
     await assert.rejects(run(),error=>error.retryCPU===true)
   }finally{await graph.close()}
-  assert.deepEqual(opened,['wasm','webgpu'])
+  assert.deepEqual(opened,['wasm',...Array(7).fill('webgpu')])
   assert.deepEqual(closed.sort(),opened)
-  console.log('Full BRVE verifies every tile, replaces drift, rejects NaN and closes both sessions')
+  console.log('BRVE checks intermediate drift and final tiles, rejects NaN and closes all stages')
 }

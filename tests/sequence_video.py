@@ -27,9 +27,6 @@ def verify(browser, url, weights, folder, family):
         page.check('#portGPU')
         if raw and os.getenv('CHECK_DECODER') == '1':
             page.select_option('#portDecoder','last')
-        if raw and os.getenv('CHECK_DECODER') == 'full':
-            # Diagnostic only. Do not expose this expensive mode in the public selector.
-            page.locator('#portDecoder').evaluate("e => e.add(new Option('Test', 'full'))")
         if raw and os.getenv('CHECK_VERIFY') == '1':
             page.check('#portVerify')
         if raw and os.getenv('CHECK_DECODER') in ('deep', 'full'):
@@ -47,7 +44,7 @@ def verify(browser, url, weights, folder, family):
                         '-f', 'lavfi', '-i', 'sine=d=0.6', '-c:v', 'libx264', '-c:a', 'aac', clip], check=True)
         page.set_input_files('#portFiles', clip)
     page.click('#runPorts')
-    page.wait_for_selector('#labJob', state='hidden', timeout=240000)
+    page.wait_for_selector('#labJob', state='hidden', timeout=1200000 if raw and os.getenv('CHECK_DECODER') == 'full' else 240000)
     assert page.is_visible('#labDownload'), page.inner_text('#labStatus')
     with page.expect_download() as save:
         page.click('#labDownload')
@@ -71,6 +68,7 @@ def verify(browser, url, weights, folder, family):
         if raw:
             if os.getenv('CHECK_DECODER') == 'full':
                 assert 'celý graf s kontrolou CPU · ověřeno 4' in status, status
+                assert 'mezivýsledky nahrazené CPU' in status, status
             else:
                 assert 'rekonstrukce na GPU' in status, status
             if os.getenv('CHECK_VERIFY') == '1':
