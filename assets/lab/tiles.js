@@ -46,6 +46,11 @@ export async function tiled(img,config,process,progress) {
   const xs=plan(iw,w),ys=plan(ih,h)
   const tile=ctx(canvas(w,h))
   tile.imageSmoothingEnabled=false
+  // The network emits 4x tiles. Resample before blending to avoid a
+  // full 4x intermediate frame when exporting a smaller video scale.
+  const shrink=config.kind==='sr'&&scale<4
+  const full=shrink&&ctx(canvas(w*4,h*4)),scaled=shrink&&ctx(canvas(w*scale,h*scale))
+  if(shrink)scaled.imageSmoothingQuality='high'
   const row=ctx(canvas(W,h*scale)),out=ctx(canvas(W,H))
   let done=0
   for(const y of ys){
@@ -53,8 +58,14 @@ export async function tiled(img,config,process,progress) {
     for(const x of xs) {
       pad(tile,img,x,y,w,h,iw,ih)
       const result=await process(tile.getImageData(0,0,w,h).data,w,h)
-      if(result.w!==w*scale||result.h!==h*scale)throw Error('Chybná velikost výsledku.')
-      const patch=new ImageData(result.pixels,result.w,result.h)
+      const factor=shrink?4:scale
+      if(result.w!==w*factor||result.h!==h*factor)throw Error('Chybná velikost výsledku.')
+      let patch=new ImageData(result.pixels,result.w,result.h)
+      if(shrink){
+        full.putImageData(patch,0,0)
+        scaled.drawImage(full.canvas,0,0,w*scale,h*scale)
+        patch=scaled.getImageData(0,0,w*scale,h*scale)
+      }
       if(x)mix(patch.data,row.getImageData(x*scale,0,(w-xs[1])*scale,h*scale),patch.width,false)
       row.putImageData(patch,x*scale,0)
       progress(++done,total)

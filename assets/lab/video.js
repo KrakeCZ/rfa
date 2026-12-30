@@ -1,6 +1,6 @@
 import {nightFilter} from '../live/night.js?v=1'
-import {videoSize} from './video-size.js?v=long102'
-import {canvas,ctx,tiled} from './tiles.js?v=5'
+import {videoSize} from './video-size.js?v=sr103'
+import {canvas,ctx,tiled} from './tiles.js?v=sr103'
 
 export async function video(file,config,process,signal,status) {
   if(!file||!Number.isSafeInteger(file.size)||file.size<=0)throw Error('Vyber neprázdné video.')
@@ -71,7 +71,11 @@ async function convert(file,config,process,signal,status,cache){
             }
             if(saved)return finish(saved)
             if(tiles){
-              const rendered=await tiled(original.canvas,config,process,()=>signal.throwIfAborted())
+              const rendered=await tiled(original.canvas,config,process,(done,total)=>{
+                signal.throwIfAborted()
+                if(config.kind==='sr'&&done<total)
+                  status(frames+1,Math.min(1,Math.max(0,sample.timestamp/duration)),cache?.full,done+' / '+total)
+              })
               return finish(rendered)
             }
             const frame=await process(pixels,w,h)

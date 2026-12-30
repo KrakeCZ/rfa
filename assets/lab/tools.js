@@ -1,5 +1,5 @@
 import {supported,removeUnused,diskBudget} from './video-store.js?v=long102'
-import {videoSize} from './video-size.js?v=long102'
+import {videoSize,videoScale} from './video-size.js?v=sr103'
 import {queueStore} from './queue-store.js?v=1'
 import {ports,showPorts} from './ports.js?v=brve96'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
@@ -243,7 +243,11 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('method').textContent=full?estimate(config):'PNG · rychlý náhled do 512 px'
     showClipPlan(config)
     const video=videoBounds(config)
-    el('videoBackend').textContent=size==='sr'?(srFile?'Real-ESRGAN ×4 · '+srFile.name:'Vyber ONNX v Real-ESRGAN.')+' · Vstup do 960 × 540 px nebo na výšku, nejvýše 60 sekund.':
+    const factor=videoScale(size),disk=el('videoDisk').checked
+    const max=disk?7680:3840
+    el('videoBackend').textContent=factor?(srFile?'Real-ESRGAN ×'+factor+' · '+srFile.name:'Vyber ONNX v Real-ESRGAN.')+
+      ' · Vstup do '+max/factor+' × '+max*9/16/factor+' px nebo na výšku.'+
+      (disk?' Délka podle dostupného místa.':' Nejvýše 60 sekund. Pro delší video zapni zápis na disk.'):
       config.title+' · '+target+(Number(size)<=512?' · nejvýše ':' · dlaždice ')+video.w+' × '+video.h+' px.'
     const sr=settings(true)
     const requested=[preview,config,sr].map(c=>c.accelerator)
@@ -400,12 +404,12 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         status('Hotovo · '+(data.trim?'ořezaný průměr · ':'')+'počet expozic '+data.used+' / '+files.length+'. Náhled je nahoře připravený pro další model.')
         return
       }
-      const srVideo=task==='video'&&el('videoSize').value==='sr'
+      const srVideo=task==='video'&&videoScale(el('videoSize').value)
       const c=settings(srVideo||task==='sr'||task==='srBench'||task==='srThreads',true)
-      if(srVideo){c.scale=4;c.target=undefined;c.title='Real-ESRGAN ×4'}
+      if(srVideo){c.scale=srVideo;c.target=undefined;c.title='Real-ESRGAN ×'+srVideo}
       if(c.kind==='sr'&&c.file?.size>20*1024*1024)throw Error('Vyber ONNX do 20 MiB.')
       if(!['zero','fast'].includes(c.kind)&&!c.file)throw Error('Nejdřív vyber soubor pro '+c.title+'.')
-      const tiledVideo=task==='video'&&['fill1080','fill2160','native','1080','2160','custom','sr'].includes(el('videoSize').value)
+      const tiledVideo=!!srVideo||task==='video'&&['fill1080','fill2160','native','1080','2160','custom'].includes(el('videoSize').value)
       c.frameTuning={...c.tuning,contrast:task==='video'&&!tiledVideo&&c.tuning.contrast}
       // A full photo uses one global contrast pass after blending tiles.
       if((task==='photo'||task==='batch'||tiledVideo)&&c.tuning.contrast)delete c.frameTuning.tone
@@ -505,11 +509,11 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
       engine=session({...c,transferFrames:true},signal,status)
       if(task==='video'){
-        const {video}=await import('./video.js?v=long102')
+        const {video}=await import('./video.js?v=sr103')
         signal.throwIfAborted()
         Object.assign(c,videoConfig(c))
-        const data=await video(el('clip').files[0],c,engine.process,signal,(n,p,full)=>
-          status((full?'Další snímky se už neukládají · ':'')+c.title+' · snímek '+n+' · '+Math.floor(100*p)+' % · '+engine.backend,p))
+        const data=await video(el('clip').files[0],c,engine.process,signal,(n,p,full,tiles)=>
+          status((full?'Další snímky se už neukládají · ':'')+c.title+' · snímek '+n+(tiles?' · dlaždice '+tiles:'')+' · '+Math.floor(100*p)+' % · '+engine.backend,p))
         if(signal.aborted){await data.dispose?.();return}
         disposeVideo=data.dispose
         deliver(data.blob,data.ext,null,c.title+' · '+engine.backend)

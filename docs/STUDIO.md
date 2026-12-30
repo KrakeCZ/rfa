@@ -17,7 +17,15 @@ Kopie obsahují původní metadata fotografií. Úložiště sdílejí skripty s
 
 U videa zachovává rychlá volba rozměry omezené modelem. Pro větší obraz vyber původní rozlišení, Full HD, 4K nebo vlastní sudé rozměry. Volby Do Full HD a Do 4K zachovají poměr stran a menší záběr nezvětší. Volby Přizpůsobit zvětšují interpolací do obdélníku Full HD nebo 4K, také na výšku. Při povoleném místním úložišti se ukládá i vlastní šířka, výška a zámek poměru stran. U vlastních rozměrů zámek odvodí výšku ze šířky. Překryvy zmírňují viditelnost hran dlaždic. Ověř krátký úsek včetně střihu a pohybu. Výstup závisí na enkodéru. Bez zápisu na disk platí limit 15 minut a 512 MiB na vstupu a odhad výstupu do 512 MiB. Výstup je v paměti. Délka hlavních stop se kontroluje s tolerancí 250 ms, přesnou synchronizaci ověř poslechem.
 
-Pro experimentální zvětšení vyber podporovaný ONNX v Real-ESRGAN a v sekci Video zvol ×4. Použije se pevné čtyřnásobné zvětšení po snímcích do 60 s ze zdroje nejvýše 960 × 540 včetně otočení. Detaily se mohou mezi snímky měnit.
+Pro experimentální zvětšení vyber podporovaný ONNX v Real-ESRGAN a v sekci Video zvol ×2, ×3 nebo ×4. Model počítá ×4. Pro ×2 a ×3 se každá dlaždice před spojením zmenší. Detaily se mohou mezi snímky měnit. Výpočet jediného snímku může trvat i několik minut.
+
+| Zvětšení | Největší vstup v paměti | Největší vstup při zápisu na disk |
+| --- | --- | --- |
+| ×2 | 1920 × 1080 | 3840 × 2160 |
+| ×3 | 1280 × 720 | 2560 × 1440 |
+| ×4 | 960 × 540 | 1920 × 1080 |
+
+Rozměry platí i na výšku. Výstup musí mít obě strany sudé. V paměti platí limit 60 s a odhad výstupu do 512 MiB. Při průběžném zápisu rozhoduje dostupné místo, podpora kodeků a paměť zařízení.
 
 ## Astro Studio a RAW
 
@@ -65,7 +73,7 @@ V importu fotografií zvol Zachovat barvy. Studio použije stejnou transformaci 
 
 V podporovaném prohlížeči zapni Průběžný zápis videa na disk. Dočasný výstup používá místní úložiště webu (OPFS). Vyžaduje odhadovanou velikost plus rezervu 10 % a 32 MiB. U běžného videa se zápisem na disk nemá aplikace pevný limit délky ani velikosti souboru. Vyžaduje známou délku, podporovaný kodek a dostatek místa. Po výběru klipu se zobrazí rozměry, délka a odhad výstupu. Skutečná velikost se může lišit. Před exportem aplikace znovu prověří kvótu. Uložení výsledku může vyžadovat místo pro další kopii.
 
-Pro původní nebo vlastní velikost lze při zápisu na disk experimentálně použít až 7680 × 4320 px i na výšku. Čtyři takové obrazové plochy RGBA zabírají přibližně 506 MiB bez modelu a kodeků. Na mobilu zkus nejprve krátký klip a volbu Do 4K. U většího zdroje potřebuje prohlížeč dekódovat původní obraz i při menším výstupu. Tato nastavení nemění limity adaptérů FastLLVE a BRVE. Limit Real-ESRGAN zůstává 60 sekund. Při nedostatku místa sniž rozměry nebo zkrať klip. Běžný režim v paměti zůstává k dispozici.
+Pro Real-ESRGAN, původní nebo vlastní velikost lze při zápisu na disk experimentálně použít až 7680 × 4320 px i na výšku. Čtyři takové obrazové plochy RGBA zabírají přibližně 506 MiB bez modelu a kodeků. Na mobilu zkus nejprve krátký klip a volbu Do 4K. U většího zdroje potřebuje prohlížeč dekódovat původní obraz i při menším výstupu. Tato nastavení nemění limity adaptérů FastLLVE a BRVE. Při nedostatku místa sniž rozměry nebo zkrať klip. Běžný režim v paměti zůstává k dispozici.
 
 Po kontrole stop ulož soubor a počkej na dokončení stažení. Zavření výsledku odstraní místní pracovní soubor. Po přerušení může zůstat dočasná kopie. Tlačítko pro smazání nepoužívaných souborů videa vynechá výsledky uzamčené v živých kartách. Samotný pracovní soubor po pádu nestačí pro obnovu.
 

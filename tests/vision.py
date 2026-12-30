@@ -122,6 +122,17 @@ def vision(browser, url, video=False):
     })});window.parts=[]""")
     p.goto(url)
     p.wait_for_selector('#before[data-ready]')
+    assert p.evaluate("""async()=>{
+      const {tiled,canvas}=await import('./assets/lab/tiles.js')
+      const pixels=new Uint8ClampedArray(512*512*4).fill(255)
+      for(const scale of [2,3,4]){
+        const config={kind:'sr',scale,w:128,h:128,tuning:{strength:100}}
+        const out=await tiled(canvas(259,139),config,async()=>({pixels,w:512,h:512}),()=>{})
+        if(out.width!==259*scale||out.height!==139*scale)return false
+        if(!out.getContext('2d').getImageData(0,0,out.width,out.height).data.every(x=>x===255))return false
+      }
+      return true
+    }""")
     p.click('#fast')
     p.click('#nativeSize')
     p.check('#toDisk')

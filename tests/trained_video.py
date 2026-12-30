@@ -206,9 +206,10 @@ def portrait_sr(browser,url):
         p.click('#fast')
         p.set_input_files('#srFile',dict(name='x4v3.onnx',mimeType='application/octet-stream',buffer=model))
         p.click('#movie summary')
-        p.select_option('#videoSize','sr')
         with TemporaryDirectory() as d:
-            for src,duration,dst in [('72x128',11,'288,512'),('288x512',1,'1152,2048')]:
+            for mode,src,duration,dst in [('sr', '72x128',11,'288,512'),('sr','288x512',1,'1152,2048'),
+                                          ('sr2','256x144',1,'512,288'),('sr3','144x256',1,'432,768')]:
+                p.select_option('#videoSize',mode)
                 clip=Path(d)/(src+'.webm')
                 subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size='+src+':rate=1',
                     '-f','lavfi','-i','sine=frequency=440','-t',str(duration),'-c:v','libvpx','-c:a','libopus',str(clip)],check=True)

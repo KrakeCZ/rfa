@@ -247,7 +247,18 @@ assert.equal(videoSize(4320,7680,{size:'native',disk:true},3).h,7680)
 assert.throws(()=>videoSize(7682,4320,{size:'native',disk:true},1))
 assert.throws(()=>videoSize(7680,4320,{size:'native',disk:true},Infinity))
 assert.equal(videoSize(7680,4320,{size:'2160',disk:true},1).w,3840)
-assert.throws(()=>videoSize(960,540,{size:'sr',disk:true},61))
+for(const [size,factor] of [['sr2',2],['sr3',3],['sr',4]]){
+  for(const disk of [false,true]){
+    const w=disk?7680:3840,h=w*9/16,duration=disk?1800:60
+    for(const [W,H] of [[w,h],[h,w]]){
+      const v=videoSize(W/factor,H/factor,{size,disk},duration)
+      assert.deepEqual([v.w,v.h,v.tiles],[W,H,true])
+      assert.throws(()=>videoSize(W/factor+2,H/factor,{size,disk},1),/Real-ESRGAN/)
+    }
+  }
+  assert.throws(()=>videoSize(960,540,{size},61),/60 s/)
+}
+assert.throws(()=>videoSize(321,180,{size:'sr3',disk:true},1),/sudé/)
 assert.equal(videoSize(3840,2160,{size:'native',disk:true,videoMbps:16},900).bitrate,16000000)
 assert.throws(()=>videoSize(3840,2160,{size:'native',disk:true,videoMbps:0},900))
 
