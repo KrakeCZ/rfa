@@ -42,7 +42,23 @@ def split_transfer(browser, url):
     page.evaluate("""async graphs=>{
       const {checkedGraph}=await import('../assets/rt/checked-graph.js')
       const [full,trunk,head]=graphs.map(b=>new Uint8Array(b))
-      const graph=await checkedGraph(full,true,false,undefined,{trunk,head})
+      const {openGraph}=await import('../assets/rt/onnx.js?v=check95')
+      let bound
+      async function open(...args){
+        const runtime=await openGraph(...args)
+        if(args[1]==='webgpu'){
+          const run=runtime.session.run.bind(runtime.session)
+          runtime.session.run=feeds=>{
+            const tensor=feeds.packed
+            if(tensor.location!=='gpu-buffer'||(bound&&bound!==tensor.gpuBuffer))
+              throw Error('Expected one shared GPU input')
+            bound=tensor.gpuBuffer
+            return run(feeds)
+          }
+        }
+        return runtime
+      }
+      const graph=await checkedGraph(full,true,false,open,{trunk,head})
       const dims=[1,28,128,128],a=new Float32Array(28*128*128)
       try{
         for(let k=0;k<8;k++){
@@ -52,6 +68,7 @@ def split_transfer(browser, url):
             throw Error('Split handoff mismatch at step '+k)
         }
       }finally{await graph.close()}
+      if(!bound)throw Error('Missing GPU input')
     }""", [model(b'frames', b'result'), model(b'frames', b'packed'), model(b'packed', b'result')])
     page.close()
     print('8/8 ONNX WASM -> WebGPU split handoffs passed', flush=True)

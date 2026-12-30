@@ -470,3 +470,77 @@ for(const bits of [10,12,14,16])for(const le of [true,false])for(const nested of
   assert.equal(strip.at(3,1),2**(bits-1)+40)
 }
 console.log('ActiveArea in packed strips and padded tiles, masks and sensor identity passed')
+
+{
+  for(const [w,h,c] of [[17,23,3],[128,128,4],[131,129,4],[259,355,3],[173,412,4]]){
+    const scratch={},shape=[1,3,h,w,c]
+    const packed=c===4?{shape,sensors}:{shape,images:[0,1,2].map(t=>new Uint8Array(w*h*c).fill(t))}
+    let old
+    for(const frame of [1,2]){
+      let n=0
+      const predict=async tile=>{
+        const i=++n
+        return Float32Array.from(tile.subarray(0,128*128*c),(v,k)=>v+frame+i/13+k%9)
+      }
+      const expected=await blendFrames(packed,predict,()=>{})
+      n=0
+      const actual=new Float32Array(w*h*c)
+      let end=0
+      await blendFrames(packed,predict,()=>{},{scratch,writeRows(values,y){
+        assert.equal(y*w*c,end)
+        actual.set(values,end)
+        end+=values.length
+      }})
+      assert.equal(end,actual.length)
+      assert.deepEqual(actual,expected)
+      assert.equal(scratch.sums.length,Math.min(128,h)*w*c)
+      if(old)assert.equal(old===scratch.sums,true)
+      old=scratch.sums
+    }
+  }
+  console.log('RGB and RGGB video bands match full float frames, including reused scratch')
+}
+
+{
+  const {checkedGraph}=await import('../assets/rt/checked-graph.js')
+  const previous=globalThis.GPUBufferUsage
+  globalThis.GPUBufferUsage={STORAGE:1,COPY_DST:2,COPY_SRC:4}
+  let allocated=0,writes=0,destroyed=0,released=0
+  const device={
+    createBuffer({size}){
+      assert.equal(size,28*128*128*4)
+      allocated++
+      return {destroy(){destroyed++}}
+    },
+    queue:{writeBuffer(buffer,offset,data){assert.equal(data[0],++writes);buffer.first=data[0]}}
+  }
+  class Tensor{
+    constructor(type,data){this.data=data}
+    dispose(){}
+    static fromGpuBuffer(buffer){return {buffer,dispose(){released++}}}
+  }
+  const open=async name=>({ort:{Tensor,env:{webgpu:{device}}},verify(){},session:{
+    release(){},
+    async run(feeds){
+      const trunk=name==='trunk'
+      const first=feeds.frames?.data[0]??feeds.packed.buffer.first
+      const data=new Float32Array(trunk?28*128*128:1)
+      data[0]=first
+      return {[trunk?'packed':'result']:{type:'float32',dims:trunk?[1,28,128,128]:[1],
+        getData:async()=>data,dispose(){}}}
+    }
+  }})
+  const graph=await checkedGraph('full',true,false,open,{trunk:'trunk',head:'head'})
+  try{
+    for(let i=1;i<=8;i++){
+      const values=await graph.run('frames','result',Float32Array.of(i),[1],[1])
+      assert.equal(values[0],i)
+    }
+  }finally{
+    await graph.close()
+    if(previous===undefined)delete globalThis.GPUBufferUsage
+    else globalThis.GPUBufferUsage=previous
+  }
+  assert.deepEqual([allocated,writes,destroyed,released],[1,8,1,1])
+  console.log('BRVE input buffer allocated once, refreshed every tile and released')
+}

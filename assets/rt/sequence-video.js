@@ -1,4 +1,4 @@
-import {openTemporal,previewRaw} from './temporal.js?v=brve96'
+import {openTemporal,previewRaw} from './temporal.js?v=band100'
 import {nativeShape} from './sequences.js?v=raw93'
 import {readCFA} from '../lab/cfa.js?v=brve96'
 import {videoSize} from '../lab/video-size.js?v=rate'
@@ -88,7 +88,7 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
   const raw=family==='brve'
   if(!globalThis.VideoEncoder||(!raw&&!globalThis.VideoDecoder))throw Error('Pro video potřebuješ WebCodecs.')
   const m=await import('../media/mediabunny.min.mjs')
-  const colors=raw&&color&&await import('./dng-color.js')
+  const colors=raw&&color&&await import('./dng-color.js?v=band100')
   let matrix
   let input,track,audio,source,size,graph,output,origin=0,duration
   try{
@@ -138,18 +138,22 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
     if(sound)output.addAudioTrack(sound)
     await output.start()
     let frames=0,end=0,last=-Infinity
+    const rgb=raw?new Float32Array(w*Math.min(h,128)*3):null
+    function writeRows(values,y){
+      const band=rgb?.subarray(0,values.length/4*3)
+      const pixels=matrix?colors.colorPreview(values,matrix,band):raw?previewRaw(values,band):values
+      for(let i=0,j=y*w*4;i<pixels.length;){
+        image.data[j++]=255*pixels[i++];image.data[j++]=255*pixels[i++]
+        image.data[j++]=255*pixels[i++];image.data[j++]=255
+      }
+    }
     async function pictures(){
       for await(const group of windows(source,count)){
         const {timestamp,duration:dt}=group[count>>1]
         if(!(timestamp>last&&dt>0))throw Error('Neplatné časování videa.')
         last=timestamp
         const packed=raw?{shape,sensors:group.map(f=>f.raw)}:{shape,images:group.map(f=>f.rgb)}
-        const {values}=await graph.render(packed,tile=>progress('Snímek '+(frames+1)+' · dlaždice '+tile,timestamp/duration))
-        const pixels=matrix?colors.colorPreview(values,matrix):raw?previewRaw(values):values
-        for(let i=0,j=0;i<pixels.length;){
-          image.data[j++]=255*pixels[i++];image.data[j++]=255*pixels[i++]
-          image.data[j++]=255*pixels[i++];image.data[j++]=255
-        }
+        await graph.render(packed,tile=>progress('Snímek '+(frames+1)+' · dlaždice '+tile,timestamp/duration),writeRows)
         ctx.putImageData(image,0,0)
         await video.add(timestamp,dt)
         end=timestamp+dt

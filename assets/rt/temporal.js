@@ -42,14 +42,22 @@ export function starts(length,edge=128){
   return Array.from({length:steps+1},(_,i)=>steps?Math.round(i*span/steps):0)
 }
 
-export async function blendFrames({data,shape,sensors,images},predict,report,{edge=128,ratio=1,lrid=false}={}){
+export async function blendFrames({data,shape,sensors,images},predict,report,{edge=128,ratio=1,lrid=false,writeRows,scratch={}}={}){
   const [,count,h,w,c]=shape
   const xs=starts(w,edge),ys=starts(h,edge)
-  const sums=new Float32Array(h*w*c),weights=new Float32Array(w*h)
-  const tile=new Float32Array(count*edge*edge*c)
+  // Only video consumes completed rows immediately. Still images retain
+  // their full float output for the caller's raw download.
+  const rows=writeRows?Math.min(edge,h):h
+  function buffer(key,length){
+    if(scratch[key]?.length!==length)scratch[key]=new Float32Array(length)
+    else scratch[key].fill(0)
+    return scratch[key]
+  }
+  const sums=buffer('sums',rows*w*c),weights=buffer('weights',rows*w)
+  const tile=buffer('tile',count*edge*edge*c)
   const ramp=Array.from({length:edge},(_,i)=>Math.min(i+1,edge-i,32)/32)
   let done=0
-  for(const y of ys)for(const x of xs){
+  async function addTile(x,y){
     let dst=0
     for(let t=0;t<count;t++)for(let row=0;row<edge;row++){
       const start=((t*h+Math.min(y+row,h-1))*w+x)*c
@@ -75,19 +83,33 @@ export async function blendFrames({data,shape,sensors,images},predict,report,{ed
     if(!(result instanceof Float32Array)||result.length!==edge*edge*c||!result.every(Number.isFinite))
       throw Error('Chybná dlaždice modelu.')
     for(let j=0;j<edge&&y+j<h;j++)for(let i=0;i<edge&&x+i<w;i++){
-      const p=(y+j)*w+x+i,weight=ramp[j]*ramp[i]
+      const p=((writeRows?0:y)+j)*w+x+i,weight=ramp[j]*ramp[i]
       weights[p]+=weight
       for(let k=0;k<c;k++)sums[p*c+k]+=result[(j*edge+i)*c+k]*weight
     }
     report(++done+' / '+xs.length*ys.length)
   }
-  for(let p=0;p<weights.length;p++)for(let k=0;k<c;k++)sums[p*c+k]/=weights[p]
-  if(!sums.every(Number.isFinite))throw Error('Neplatné sloučení dlaždic.')
-  return sums
+  function normalize(pixels){
+    const values=sums.subarray(0,pixels*c)
+    for(let p=0;p<pixels;p++)for(let k=0;k<c;k++)values[p*c+k]/=weights[p]
+    if(!values.every(Number.isFinite))throw Error('Neplatné sloučení dlaždic.')
+    return values
+  }
+  for(const [index,y] of ys.entries()){
+    for(const x of xs)await addTile(x,y)
+    if(!writeRows)continue
+    // Nothing below the next origin can contribute to these rows.
+    const pixels=((ys[index+1]??h)-y)*w
+    writeRows(normalize(pixels),y)
+    for(const [array,n] of [[sums,pixels*c],[weights,pixels]]){
+      array.copyWithin(0,n)
+      array.fill(0,array.length-n)
+    }
+  }
+  if(!writeRows)return normalize(h*w)
 }
 
-export function previewRaw(raw){
-  const rgb=new Float32Array(raw.length/4*3)
+export function previewRaw(raw,rgb=new Float32Array(raw.length/4*3)){
   const gamma=v=>Math.pow(Math.max(0,Math.min(1,v)),1/2.2)
   for(let i=0,j=0;i<raw.length;i+=4){
     rgb[j++]=gamma(raw[i])
@@ -119,14 +141,15 @@ export async function openTemporal(family,file,ratio=1,gpu=false){
   const lrid=name==='lrid_net_final'
   const max=lrid?16:300
   if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
-  const {checkedGraph}=await import('./checked-graph.js?v=brve96')
+  const {checkedGraph}=await import('./checked-graph.js?v=band100')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
   const split=gpu&&family==='brve'?await splitBrve(bytes):null
   const graph=await checkedGraph(bytes,gpu,glow,undefined,split)
-  async function render(packed,report){
+  const scratch={}
+  async function render(packed,report,writeRows){
     const [,,h,w,c]=packed.shape
     const values=await blendFrames(packed,(tile,dims)=>
-      graph.run('frames','result',tile,dims,[1,edge,edge,c]),report,{edge,ratio:shots?ratio:1,lrid})
+      graph.run('frames','result',tile,dims,[1,edge,edge,c]),report,{edge,ratio:shots?ratio:1,lrid,writeRows,scratch:writeRows?scratch:undefined})
     return {name:shots?(lrid?'two-shots-lrid-rggb':'two-shots-sid-eld-rggb'):glow?'glow-fm-s-generative':raw?'brve-llrvd-rggb':'fastllve-'+name,shape:[1,h,w,c],values,raw}
   }
   return {render,close:graph.close}

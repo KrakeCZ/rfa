@@ -138,7 +138,7 @@ V Adaptérech ONNX lze pro FastLLVE, BRVE, 2-Shots, GLOW-FM-S a SID Sony zapnout
 
 Při chybě GPU, neshodě nebo dvou minutách bez pokroku se úloha jednou zopakuje od začátku na CPU. Pro dlouhé video nejprve ověř krátký klip. Ve zkoušce na softwarovém WebGPU prošel FastLLVE Indoor. Na telefonu ověř rychlost zvlášť.
 
-**BRVE LLRVD** používá při zapnutém WebGPU dva výpočetní grafy. CPU/WASM zpracuje časové okno a binární vrstvy. Z prostředního snímku předá 24 kanálů příznaků a 4 kanály RAW. WebGPU provede výstupní konvoluci 3 × 3, přičtení vstupu, převod rozsahu a změnu pořadí os. Rekonstrukce sousedních snímků se vynechá. Předání příznaků používá stejné pole až do dokončení rekonstrukce. Ušetří tím jednu kopii 1,75 MiB v JavaScriptu na dlaždici 128 × 128 px. Přenos do GPU zůstává. Stav **WebGPU + CPU · rekonstrukce na GPU** označuje tuto kombinaci. Přenos dat a kontrola první dlaždice mohou převážit nad úsporou výpočtu. CPU zůstává výchozí.
+**BRVE LLRVD** používá při zapnutém WebGPU dva výpočetní grafy. CPU/WASM zpracuje časové okno a binární vrstvy. Z prostředního snímku předá 24 kanálů příznaků a 4 kanály RAW. WebGPU provede výstupní konvoluci 3 × 3, přičtení vstupu, převod rozsahu a změnu pořadí os. Rekonstrukce sousedních snímků se vynechá. Předání příznaků používá stejné pole až do dokončení rekonstrukce. Ušetří tím jednu kopii 1,75 MiB v JavaScriptu na dlaždici 128 × 128 px. Přenos do GPU zůstává. Pro každou dlaždici se aktualizuje obsah stejného vstupního bufferu WebGPU. Po skončení úlohy se buffer uvolní. Stav **WebGPU + CPU · rekonstrukce na GPU** označuje tuto kombinaci. Přenos dat a kontrola první dlaždice mohou převážit nad úsporou výpočtu. CPU zůstává výchozí.
 
 Generátor uloží konstantní meze −1 a +1 přímo v přesnosti float32 a odstraní zbytečné převody konstant int64. Obě části se sestaví z ověřeného plného grafu. Každá má vlastní kontrolní otisk. Uložené původní váhy zůstávají stejné.
 
@@ -152,6 +152,8 @@ Vyber **Výstup adaptéru → Souvislé video** a po výběru vstupu stiskni **V
 Oba režimy mají limit 15 minut a odhad výstupu do 512 MiB. Komprimovaný soubor MP4 nebo WebM vzniká v paměti. Zastavení zahodí rozpracovaný výstup. Před stažením Studio kontroluje počet snímků, délku a případnou synchronizaci zvuku. Rychlost exportu závisí na zařízení a počtu dlaždic. Nejde o živou kameru.
 
 #### Reprodukce časových modelů
+
+Při exportu videa FastLLVE a BRVE se součty a váhy překryvů ukládají jen pro pás vysoký nejvýše 128 řádků. Hotové řádky se průběžně zapisují do obrazu pro enkodér. Například u BRVE s DNG 4000 × 3000 px a výstupem 2000 × 1500 px klesá velikost těchto dvou polí z 57,2 na 4,9 MiB. V paměti zůstává i časové okno vstupů, model, výstupní obraz a zakódované video. Export samostatného souboru float32 si zachovává celý výsledek.
 
 Export ověříš po sestavení webu příkazem `python tests/sequence_video.py /cesta/k/vaham`. Test používá indoor.pth a brve.pth, Playwright s Chromiem, FFmpeg s libx264 a ffprobe. Kontroluje dekódované snímky, zvukovou stopu a pořadí syntetických DNG. Pro volitelný test nastav CHECK_DNG_COLOR=1 a CHECK_GPU=1. Pro samostatnou kontrolu BRVE nastav VIDEO_FAMILY=brve. SWIFTSHADER=1 zvolí softwarové WebGPU pro ověření správnosti.
 

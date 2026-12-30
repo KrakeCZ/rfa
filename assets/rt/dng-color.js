@@ -29,8 +29,7 @@ export function displayMatrix({matrix,neutral,balance,calibration}){
   check(transform.every(v=>Number.isFinite(v)&&Math.abs(v)<100))
   return transform
 }
-export function colorPreview(raw,m){
-  const rgb=new Float32Array(raw.length/4*3)
+export function colorPreview(raw,m,rgb=new Float32Array(raw.length/4*3)){
   for(let i=0,j=0;i<raw.length;i+=4){
     const r=raw[i],g=(raw[i+1]+raw[i+2])/2,b=raw[i+3]
     for(let k=0;k<9;k+=3){
