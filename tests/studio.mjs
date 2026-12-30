@@ -649,27 +649,36 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
 
 {
   const {checkedGraph}=await import('../assets/rt/checked-graph.js')
-  let tile=0,released=0
+  let tile=0,released=0,passes=0,disposed=0
+  const result=(values,dims=[2])=>({type:'float32',dims,dispose(){disposed++},getData:async()=>values})
   const mock=async name=>({ort:{Tensor:class {dispose(){}}},verify(){},session:{
     release(){released++},
     async run(){
-      const trunk=name==='trunk'
-      const dims=trunk?[1,64,128,128]:[2]
-      const values=trunk?new Float32Array(64*128*128):name==='head'?
-        Float32Array.of(.001,++tile===2?.01:0):Float32Array.of(0,0)
-      return {[trunk?'packed':'result']:{type:'float32',dims,dispose(){},getData:async()=>values}}
+      if(name==='trunk'){
+        passes++
+        const packed=result(new Float32Array(64*128*128),[1,64,128,128])
+        if(passes===4)return {packed}
+        return {packed,result:result(Float32Array.of(0,0))}
+      }
+      assert.equal(name,'head')
+      return {result:result(Float32Array.of(.001,++tile===2?.01:0))}
     }
   }})
-  const graph=await checkedGraph('full',true,false,mock,{trunk:'trunk',head:'head',channels:64,verifyEvery:true})
+  const graph=await checkedGraph(null,true,false,mock,{trunk:'trunk',head:'head',channels:64,verifyEvery:true})
   const run=()=>graph.run('frames','result',null,[1,3,128,128,4],[2])
   try{
     assert.equal((await run())[0],Math.fround(.001))
     assert.deepEqual([...(await run())],[0,0])
     assert.equal((await run())[0],Math.fround(.001))
     assert.deepEqual(graph.quality,{checked:3,replaced:1,maxError:Math.fround(.01)})
+    assert.equal(passes,3)
+    assert.equal(disposed,9)
+    await assert.rejects(run(),error=>error.retryCPU===true)
+    assert.equal(disposed,10)
+    assert.equal(tile,3)
   }finally{await graph.close()}
-  assert.equal(released,3)
-  console.log('BRVE checks later tiles, replaces the entire drifting tile and resumes')
+  assert.equal(released,2)
+  console.log('BRVE shares one CPU pass, replaces drift and rejects a missing reference')
 }
 
 {

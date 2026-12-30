@@ -62,7 +62,7 @@ const refresh=library($('#library'),()=>{
 for(const selector of ['#families select','#portModel','#portManifest','#sequenceMode','#sidMode']){
   $(selector).addEventListener('change',()=>queueMicrotask(refresh))
 }
-import {tools} from './lab/tools.js?v=full110'
+import {tools} from './lab/tools.js?v=shared111'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,

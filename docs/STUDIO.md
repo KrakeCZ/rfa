@@ -158,7 +158,7 @@ Pro BRVE lze po zapnutí WebGPU zvolit také **poslední blok dekodéru**. Tento
 
 U rekonstrukce a posledního bloku můžeš pro série i video zapnout **BRVE · kontrolovat každou dlaždici proti CPU**. Bez zaškrtnutí se kontroluje první dlaždice každé velikosti. U dvou úrovní je úplná kontrola povinná.
 
-Při úplné kontrole každou dlaždici ověřujeme původním grafem na CPU/WASM. Porovnáváme jednotlivé hodnoty RAW před skládáním a barevnými úpravami. Přesáhne-li maximální absolutní odchylka 1/255, do výstupu jde celá odpovídající dlaždice CPU. Stav ukazuje počet kontrol, náhrad a nejhorší odchylku před náhradou. Při chybě WebGPU se úloha opakuje na CPU. Počítej s vyšší spotřebou paměti a delší dobou. Pro běžnou práci zůstává výchozí CPU.
+Při úplné kontrole všech tří hybridních režimů počítá CPU/WASM každou dlaždici jedním průchodem. Graf zachovává původní výstup RAW a přidává druhý výstup pro předání mezivýsledků do WebGPU. CPU tak nemusí znovu počítat společné vrstvy. Porovnáváme jednotlivé hodnoty RAW před skládáním a barevnými úpravami. Přesáhne-li maximální absolutní odchylka 1/255, do výstupu jde celá odpovídající dlaždice CPU. Stav ukazuje počet kontrol, náhrad a nejhorší odchylku před náhradou. Při chybě WebGPU se úloha opakuje na CPU. Počítej s vyšší spotřebou paměti a delší dobou. Pro běžnou práci zůstává výchozí CPU.
 
 Při testu celého grafu s poskytovatelem WebGPU na SwiftShaderu jsme u vstupu `frames[i] = (i % 199) / 1000` našli v encoder_level3.2 první rozdíl znaménka mezi dvanácti sledovanými aktivacemi. Výstup Sign přešel z −1 na +1. Celý graf přes WebGPU proto nenabízíme. Pro test přenosu a kontroly videa nastav `CHECK_GPU=1 CHECK_DECODER=deep VIDEO_FAMILY=brve` při spuštění `tests/sequence_video.py` s adresářem obsahujícím brve.pth.
 
@@ -243,6 +243,10 @@ Pro vlastní FastLLVE s proměnnou délkou série a rozlišením může profil v
 
 Po výpočtu zůstane dostupný původní výstup .f32. Pro náhled a stažení PNG se očekává RGB v rozsahu 0–1 v pořadí NHWC bez další gama korekce. PNG zaokrouhluje na 8 bitů a hlásí počet hodnot mimo rozsah. Při chybě tvorby PNG lze stále uložit tenzor. Test Chromium v `tests/batch.py` prochází výpočet v ONNX Runtime, stažení tenzoru a kontrolu pixelů PNG pomocí malých kontrolních grafů bez trénovaných vah.
 
+
+### Ověření společného výpočtu BRVE
+
+Po sestavení spusť `python tests/brve_shared.py cesta/brve.pth` s Playwrightem a Chromiem. Pro dvě syntetické série se skutečnými vahami test porovná každou hodnotu referenčního RAW s původním modelem a každý mezivýsledek pro GPU s původním odděleným grafem. Vyžaduje přesnou shodu v rámci stejného běhu WASM. Tolerance 1/255 se používá až pro výstup z WebGPU.
 
 ### Diagnostika binárních aktivací BRVE
 

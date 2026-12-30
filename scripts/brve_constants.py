@@ -110,11 +110,19 @@ def hybrid_recipe(model, extended=False, deep=False):
     del g.output[:]
     names = ['middle', 'skip1', 'fusion'] if deep else ['middle', 'fusion'][:len(maps)]
     gathered = ['middleLow', *names[1:]] if deep else names
-    g.node.extend([
+    pack = [
         node('Constant', [], ['centreIndex'], value=numpy_helper.from_array(np.array([1], np.int64))),
         *(node('Gather', [source, 'centreIndex'], [name], axis=0) for source,name in zip(maps,gathered)), *before,
         node('Gather', [skip, centre], ['residual'], axis=1),
-        node('Concat', [*names, 'residual'], ['packed'], axis=1)])
+        node('Concat', [*names, 'residual'], ['packed'], axis=1)]
+    g.node.extend(pack)
+    # Strict verification keeps all original nodes, parameters and result.
+    # A second output exposes exactly the same features as the split trunk.
+    checked = deepcopy(model)
+    original = model.graph
+    checked.graph.node.extend(pack)
+    checked.graph.output.append(info('packed', channels))
+    onnx.checker.check_model(checked)
     g.output.append(info('packed', channels))
     onnx.checker.check_model(trunk)
     onnx.checker.check_model(head)
@@ -137,4 +145,6 @@ def hybrid_recipe(model, extended=False, deep=False):
     spans = [(decoder[0], conv)] if extended else []
     spans.append((head.graph.initializer[0], head.graph.initializer[-2]))
     return dict(trunk=recipe(trunk, [(g.node[0], last_cpu), (g.initializer[0], g.initializer[-1])]),
+                checked=recipe(checked, [(original.node[0], original.node[-1]),
+                                         (original.initializer[0], original.initializer[-1])]),
                 head=recipe(head, spans))

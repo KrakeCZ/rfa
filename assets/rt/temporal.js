@@ -122,18 +122,25 @@ export function previewRaw(raw,rgb=new Float32Array(raw.length/4*3)){
 // Reuse spans from the verified full model. Neither split contains
 // independent model weights or accepts a user-supplied graph.
 export async function splitBrve(bytes,decoder=false){
-  const {default:recipes}=await import('./brve-split.js?v=deep108')
+  const {default:recipes}=await import('./brve-split.js?v=shared111')
   const last=decoder===true||decoder==='last-checked'
   const verifyEvery=decoder==='deep'||decoder==='base-checked'||decoder==='last-checked'
   const recipe=decoder==='deep'?recipes.deep:last?recipes.decoder:recipes.base
   async function assemble({parts,digest}){
-    const data=new Blob(parts.map(p=>typeof p==='string'?
-      Uint8Array.from(atob(p),c=>c.charCodeAt(0)):bytes.subarray(...p)))
-    const result=new Uint8Array(await data.arrayBuffer())
+    // Spans are views into the verified model. Copy straight to the
+    // destination so the browser need not snapshot a second model in a Blob.
+    const spans=parts.map(p=>typeof p==='string'?
+      Uint8Array.from(atob(p),c=>c.charCodeAt(0)):bytes.subarray(...p))
+    const result=new Uint8Array(spans.reduce((size,part)=>size+part.byteLength,0))
+    let pos=0
+    for(const part of spans){
+      result.set(part,pos)
+      pos+=part.byteLength
+    }
     if(await sha(result)!==digest)throw Error('Nesouhlasí otisk části BRVE.')
     return result
   }
-  return {verifyEvery,channels:decoder==='deep'?64:last?52:28,trunk:await assemble(recipe.trunk),head:await assemble(recipe.head)}
+  return {verifyEvery,channels:decoder==='deep'?64:last?52:28,trunk:await assemble(verifyEvery?recipe.checked:recipe.trunk),head:await assemble(recipe.head)}
 }
 
 export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false){
@@ -144,11 +151,11 @@ export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false){
   const lrid=name==='lrid_net_final'
   const max=lrid?16:300
   if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
-  const {checkedGraph}=await import('./checked-graph.js?v=full110')
+  const {checkedGraph}=await import('./checked-graph.js?v=shared111')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
   const split=gpu&&family==='brve'?
     (decoder==='full'?{full:true}:await splitBrve(bytes,decoder)):null
-  const graph=await checkedGraph(bytes,gpu,glow,undefined,split,family==='fastllve')
+  const graph=await checkedGraph(split?.verifyEvery?null:bytes,gpu,glow,undefined,split,family==='fastllve')
   const scratch={}
   async function render(packed,report,writeRows){
     const [,,h,w,c]=packed.shape

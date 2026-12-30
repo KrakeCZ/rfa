@@ -83,16 +83,39 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
       return target?values:values.slice()
     }finally{if(result!==readback?.tensor)result?.dispose();if(!shared)tensor.dispose()}
   }
+  // Strict BRVE adds a second output to the original CPU graph. Keep the
+  // reference independent of GPU work and run the temporal layers only once.
+  async function checkedSplit(input,output,data,shape,expected,dims){
+    const tensor=new trunk.ort.Tensor('float32',data,shape)
+    let results
+    async function read(t,shape){
+      if(t?.type!=='float32'||t.dims.join()!==shape.join())throw Error('Chybný tvar výstupu BRVE.')
+      trunk.verify(t)
+      const values=await t.getData()
+      if(!values.every(Number.isFinite))throw Error('Neplatné hodnoty výstupu BRVE.')
+      return values
+    }
+    try{
+      results=await trunk.session.run({[input]:tensor})
+      const reference=(await read(results[output],expected)).slice()
+      const packed=await read(results.packed,dims)
+      const values=await predict(engine,'packed',output,packed,dims,expected)
+      return {reference,values}
+    }finally{
+      for(const result of Object.values(results??{}))result.dispose()
+      tensor.dispose()
+    }
+  }
   async function run(input,output,data,shape,expected){
     const key=shape.join()
     const args=[input,output,data,shape,expected]
     let reference
-    if(gpu&&verifyEvery){
+    if(gpu&&full){
       // A tiny drift at a Sign input can affect a later frame even when
       // the first tile passed. Keep the unmodified CPU graph for this job.
       baseline??=await create('wasm')
       reference=await predict(baseline,...args)
-    }else if(gpu&&!tested.has(key)){
+    }else if(gpu&&!verifyEvery&&!tested.has(key)){
       const cpu=await create('wasm')
       try{reference=await predict(cpu,...args)}
       finally{await cpu.session.release()}
@@ -103,8 +126,14 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
         trunk??=await open(split.trunk,'wasm',1)
         const dims=[1,split.channels??28,128,128]
         engine??=await open(split.head,'webgpu',1)
-        values=await predict(trunk,input,'packed',data,shape,dims,
-          packed=>predict(engine,'packed',output,packed,dims,expected))
+        if(verifyEvery){
+          const pair=await checkedSplit(...args,dims)
+          reference=pair.reference
+          values=pair.values
+        }else{
+          values=await predict(trunk,input,'packed',data,shape,dims,
+            packed=>predict(engine,'packed',output,packed,dims,expected))
+        }
       }else{
         engine??=await create(gpu?'webgpu':'wasm')
         values=await predict(engine,...args)

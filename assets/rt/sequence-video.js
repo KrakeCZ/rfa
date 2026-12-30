@@ -1,4 +1,4 @@
-import {openTemporal,previewRaw} from './temporal.js?v=full110'
+import {openTemporal,previewRaw} from './temporal.js?v=shared111'
 import {nativeShape} from './sequences.js?v=raw107'
 import {readCFA} from '../lab/cfa.js?v=raw107'
 import {videoSize} from '../lab/video-size.js?v=sr103'
