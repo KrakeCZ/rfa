@@ -297,3 +297,48 @@ def startup_recovery(browser, url, video):
     assert not errors, errors
     p.close()
     print('Cold startup, late permission, stalled lens list and GPU probe recovery passed', flush=True)
+
+
+def frame_recovery(browser, url, video):
+    """Lose a callback, pause playback and then stop real delivery."""
+    p = browser.new_page(viewport={'width': 390, 'height': 820})
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.goto(url+'kamera/?mode=fast')
+    p.evaluate(video)
+    p.select_option('#accelerator', 'wasm')
+    p.click('#start')
+    state = p.locator('#state')
+    expect(state).to_have_text('Živě', timeout=15000)
+    p.evaluate("""() => {
+      const v=document.querySelector('#video'),request=v.requestVideoFrameCallback.bind(v)
+      window.firstTrack=videoTrack
+      window.dropped=0;window.registrations=0
+      v.requestVideoFrameCallback=fn=>{
+        v.requestVideoFrameCallback=next=>{window.registrations++;v.dataset.rearmed="yes";return request(next)}
+        return request((...args)=>{
+          window.dropped++
+          window.lateFrame=()=>fn(...args)
+        })
+      }
+    }""")
+    expect(p.locator('#video')).to_have_attribute('data-rearmed','yes',timeout=6000)
+    expect(state).to_have_text('Živě')
+    assert p.evaluate('dropped===1')
+    assert p.evaluate("()=>{const n=registrations;lateFrame();return registrations===n}")
+    p.evaluate("document.querySelector('#video').pause()")
+    expect(p.locator('#video')).to_have_js_property('paused', False, timeout=4500)
+    expect(state).to_have_text('Živě')
+    assert p.evaluate("calls===1 && firstTrack===videoTrack && videoTrack.readyState==='live'")
+    p.locator('#benchmark').evaluate('d=>d.open=true')
+    with p.expect_download() as save:
+        p.click('#report')
+    data = json.loads(save.value.path().read_text(encoding='utf-8'))
+    assert data['sourceRetries'] >= data['sourceRecoveries'] >= 2, data
+    p.evaluate('window.pauseSource=true')
+    expect(state).to_have_attribute('data-state','missing')
+    expect(state).to_have_attribute('data-state','error',timeout=8000)
+    assert p.evaluate("calls===1 && firstTrack.readyState==='ended'")
+    assert not errors, errors
+    p.close()
+    print('Lost frame callback, paused playback and real source outage passed', flush=True)

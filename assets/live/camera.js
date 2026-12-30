@@ -72,7 +72,7 @@ function measure(s) {
     ...(s.test?{}:{correction:s.flow?.report(),adaptivePreview:s.previewBudget,adaptiveIntervalMs:s.adaptiveIntervalMs,framePath:s.path,videoFallback:s.videoError,pipeline:s.pipeline.report(),requestedCameraFps:s.requestedCameraFps,browserFrameMs:round(s.frameMs),inputLevels:s.levels,
       sourceCallbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,
       discardedResults:s.discarded,
-      previewState:session?.phase||'frozen',sourceGaps:s.gaps,slowFrames:s.slowFrames}),
+      previewState:session?.phase||'frozen',sourceGaps:s.gaps,sourceRetries:s.sourceRetries,sourceRecoveries:s.sourceRecoveries,slowFrames:s.slowFrames}),
     previewFps:Number.isFinite(fps)&&!['late','missing','waiting'].includes(session?.phase)?round(fps):null,
     lastMs:round(ms),medianMs:round(mid),samplesMs:s.durations.map(round)
   }
@@ -444,8 +444,7 @@ function release() {
     clearTimeout(old.playTimer)
     clearTimeout(old.timeout)
     clearTimeout(old.watch)
-    if(old.vfc!=null) video.cancelVideoFrameCallback?.(old.vfc)
-    if(old.raf!=null) cancelAnimationFrame(old.raf)
+    cancelFrame(old)
     old.worker?.terminate()
     safeStop(old.stream)
   }
@@ -526,10 +525,30 @@ function camError(e) {
 }
 // Keep observing delivery even while inference is in progress. Never queue
 // pixels or resubmit an old frame just because the worker became available.
+function cancelFrame(s){
+  // Cancellation cannot retract a callback already queued for dispatch.
+  s.frameGeneration=(s.frameGeneration??0)+1
+  if(s.vfc!=null)video.cancelVideoFrameCallback?.(s.vfc)
+  if(s.raf!=null)cancelAnimationFrame(s.raf)
+  s.vfc=s.raf=null
+}
+function recoverFrames(s,age){
+  if(age<SOURCE_LIMIT||document.hidden||s.track.readyState!=='live'||
+    s.track.muted||s.muted||video.srcObject!==s.stream)return
+  const attempts=s.gapRetries||0
+  if(attempts>=2||attempts&&age<3000)return
+  s.gapRetries=attempts+1
+  s.sourceRetries++
+  cancelFrame(s)
+  waitFrame(s)
+  // Reuse the granted stream. Only a delivered frame ends the gap.
+  if(video.paused)video.play().catch(()=>{})
+}
 function waitFrame(s) {
   if(session!==s)return
+  const generation=s.frameGeneration
   const capture=()=>{
-    if(session!==s)return
+    if(session!==s||generation!==s.frameGeneration)return
     waitFrame(s)
     if(!video.videoWidth||!video.videoHeight||video.readyState<2||s.track.muted||s.muted)return
     if(!video.requestVideoFrameCallback) {
@@ -538,6 +557,7 @@ function waitFrame(s) {
       if(delivered>0&&delivered===s.delivered||s.time===video.currentTime)return
       s.delivered=delivered
     }
+    if(s.gapRetries){s.sourceRecoveries++;s.gapRetries=0}
     s.time=video.currentTime
     s.sourceAt=performance.now()
     if(s.phase==='missing')monitor(s)
@@ -571,6 +591,7 @@ function monitor(s,force=false) {
   if(now-s.sourceAt>=STOP_LIMIT)return stop('Kamera 5 sekund nedodala nový obraz. Zkus ji spustit znovu.',true)
   const phase=freshness(now,s.sourceAt,s.resultAt,s.track.muted||s.muted)
   const missing=phase==='missing'
+  if(missing)recoverFrames(s,now-s.sourceAt)
   // A displayed pair can survive a temporary source gap without becoming
   // a valid result again. Never carry it into a new session or camera.
   const held=s.displayedAt!=null && !s.direct && (!s.switching||mode==='mir')
@@ -895,7 +916,7 @@ function draw(s,data) {
   s.lastResult={flow:s.flow,videoError:s.videoError,previewBudget:s.previewBudget,adaptiveIntervalMs:$('#adaptiveRate').checked?s.pace?.interval:undefined,path:s.path,pipeline:s.pipeline,requestedCameraFps:s.requestedCameraFps,mirTimings:data.mirTimings,night:{...s.night,rate:s.nightRate},tracking:data.tracking,model:s.model,tuning:s.tuning,cameraSettings:s.cameraSettings,count:s.count-s.discarded,ms:data.ms,fps,
     callbacks:s.callbacks,skippedBusy:s.skippedBusy,skippedRate:s.skippedRate,discarded:s.discarded,
     policy:s.policy,nnPage:s.nnPage,retries:s.retries,retryReason:s.retryReason,support:s.support,
-    frameMs:now-s.frameAt,levels:s.levels,gaps:s.gaps,slowFrames:s.slowFrames,
+    frameMs:now-s.frameAt,levels:s.levels,gaps:s.gaps,sourceRetries:s.sourceRetries,sourceRecoveries:s.sourceRecoveries,slowFrames:s.slowFrames,
     setupMs:s.setupMs,firstMs:s.firstMs,benchmark:s.benchmark,
     backend:s.backend,requested:s.requested,reason:s.reason,test:s.test,durations:s.durations.slice(),preview:[w,h]}
   if(!s.test)monitor(s)
@@ -1013,7 +1034,7 @@ function start(test=false,benchmark=false) {
   release()
   frozen=false
   wipe()
-  const s={test,benchmark,capture:new AbortController(),gaps:0,direct:false,frameLimit:mode==='mir'||mode==='custom'?120000:30000}
+  const s={test,benchmark,capture:new AbortController(),gaps:0,sourceRetries:0,sourceRecoveries:0,direct:false,frameLimit:mode==='mir'||mode==='custom'?120000:30000}
   cancelHardware()
   session=s
   ui(true)

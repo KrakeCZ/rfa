@@ -35,14 +35,14 @@ Tlačítko **Přímý obraz** zobrazí video z prohlížeče bez digitálního v
 | --- | --- |
 | Živě | Na obrazovce je zpracovaná dvojice. Stáří se počítá od převzetí snímku prohlížečem. Prodlevu senzoru a displeje tím nezměříš. |
 | Zpoždění | Poslední dvojice zůstane vidět s upozorněním během výpočtu. Dvojice je stará alespoň 750 ms. Přepni na přímý obraz nebo zkus menší výpočet. |
-| Výpadek | Prohlížeč oznámil přerušení nebo sekundu nedodal nový snímek. Náhled se zakryje a opožděné odpovědi se zahodí. Po pěti sekundách bez snímku se uvolní kamera. |
+| Výpadek | Prohlížeč oznámil přerušení nebo sekundu nedodal nový snímek. Náhled se zakryje a opožděné odpovědi se zahodí. Po jedné a třech sekundách bez snímku se aplikace pokusí obnovit odběr ze stejného aktivního přenosu. Pozastavené přehrávání znovu spustí. Po pěti sekundách bez snímku se uvolní kamera. |
 | Zmrazeno | Porovnání je zastavené a kamera vypnutá. |
 
 Časy kontrolujeme přibližně po 125 ms. Jde o orientační limity rozhraní. Ovladač může posílat stále stejný obraz jako nové snímky. Při zablokování hlavního vlákna se zastaví i kontrola.
 
 Z RGB vstupu před filtrem odhadujeme podíl tmavých a světlých vzorků. Jas počítáme jako 0,299 R + 0,587 G + 0,114 B. Hranice jsou ≤ 8 a ≥ 247 na stupnici 0–255. Od 90 % po zaokrouhlení upozorníme na šum nebo přepal. Tmavá plocha může být i správně exponovaná. [Pokus s černým vstupem a šumem](KOMPATIBILITA.md#co-udělá-model-ve-tmě) ukazuje omezení této úpravy. Web nezjišťuje přítomnost osoby, překážky ani bezpečnou cestu. Používej ho k experimentům mimo nebezpečí.
 
-V JSON najdeš čas mezi předáním snímku stránce a začátkem kreslení výsledku (`browserFrameMs`), úrovně vstupu poslední úpravy (`inputLevels`), stav porovnání (`previewState`), počet výpadků (`sourceGaps`) a počet výsledků starých při převzetí alespoň 750 ms (`slowFrames`). Při výpadku zůstávají poslední naměřené hodnoty a `previewFps` je prázdné.
+V JSON najdeš čas mezi předáním snímku stránce a začátkem kreslení výsledku (`browserFrameMs`), úrovně vstupu poslední úpravy (`inputLevels`), stav porovnání (`previewState`), počet výpadků (`sourceGaps`), pokusů o obnovu (`sourceRetries`), výpadků s obnoveným přísunem snímků po pokusu (`sourceRecoveries`) a počet výsledků starých při převzetí alespoň 750 ms (`slowFrames`). Při výpadku zůstávají poslední naměřené hodnoty a `previewFps` je prázdné.
 
 ## První minuta
 

@@ -642,10 +642,11 @@ def main():
             from storage import storage
             storage(browser, url, sqrt_graph(), name == 'chromium')
             if name == 'chromium':
-                from camera_recovery import recovery, map_preview, startup_recovery
+                from camera_recovery import recovery, map_preview, startup_recovery, frame_recovery
                 map_preview(browser, url, VIDEO)
                 recovery(browser, url, VIDEO)
                 startup_recovery(browser, url, VIDEO)
+                frame_recovery(browser, url, VIDEO)
                 from night import night
                 night(browser,url,VIDEO)
                 from batch import batch_test, queue_recovery
