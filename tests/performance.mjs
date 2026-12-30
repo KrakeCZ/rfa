@@ -337,3 +337,21 @@ for(const [w,h,nw,nh] of [[1,1,1,1],[9,17,4,8],[9,13,16,24],[360,640,144,256],[6
   }
 }
 console.log('WebNN RGB packing matched both reference tensors across 12 frames')
+
+{
+  const {srModels,checkONNX}=await import('../assets/rt/known.js')
+  assert.equal(new Set(srModels.map(m=>m.size)).size,srModels.length)
+  assert.throws(()=>checkONNX('0'.repeat(64),true))
+  for(const model of srModels){
+    assert.equal(checkONNX(model.hash,true),model.title)
+    assert.throws(()=>checkONNX(model.hash,false))
+    const make=({accelerator:backend})=>({backend,close(){},async process(input,w,h){
+      time+=5
+      const scale=model.scale
+      return {w:w*scale,h:h*scale,pixels:new Uint8ClampedArray(input.length*scale*scale)}
+    }})
+    const test=await benchmark({...config,kind:'sr',nativeScale:model.scale},new AbortController().signal,()=>{},make,()=>time)
+    assert.equal(test.rows[0].ms,5)
+  }
+  console.log('Pinned SR models, Astro isolation and native benchmark dimensions passed')
+}

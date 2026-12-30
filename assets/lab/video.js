@@ -1,6 +1,6 @@
 import {nightFilter} from '../live/night.js?v=1'
-import {videoSize} from './video-size.js?v=sr103'
-import {canvas,ctx,tiled} from './tiles.js?v=run115'
+import {videoSize} from './video-size.js?v=sr116'
+import {canvas,ctx,tiled} from './tiles.js?v=sr116'
 
 export async function video(file,config,process,signal,status) {
   if(!file||!Number.isSafeInteger(file.size)||file.size<=0)throw Error('Vyber neprázdné video.')

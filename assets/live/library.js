@@ -1,7 +1,7 @@
 // Keep large blobs out of list queries. One transaction updates both stores.
 // Re-opening a file still runs the original validation and worker checks.
 import {ZERO,LOCAL_FP32,MIR,downloadZero,readWeights} from './models.js?v=prep1'
-import {SR,checkONNX} from '../rt/known.js?v=1'
+import {SR,checkONNX} from '../rt/known.js?v=sr116'
 
 const dbName='rfa-vision-v1:'+new URL('../../',import.meta.url).pathname
 async function transaction(mode,work){
@@ -50,7 +50,7 @@ async function save(kind,file,validate){
     if((await readWeights(file)).name!=='zero')throw Error('Chybí Zero-DCE.')
   }
   if(!file)throw Error('Nejdřív vyber model.')
-  if(file.size>(['astro','sr'].includes(kind)?20:140)*1024*1024)throw Error('Soubor je příliš velký.')
+  if(file.size>(kind==='astro'?20:kind==='sr'?68:140)*1024*1024)throw Error('Soubor je příliš velký.')
   const bytes=await file.arrayBuffer()
   const hash=await fingerprint(bytes)
   if(validate)await validate(kind,hash)

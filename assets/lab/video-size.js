@@ -8,7 +8,7 @@ export function videoSize(iw,ih,c,duration){
   const tiles=!!sr||['fill1080','fill2160','1080','2160','native','custom'].includes(c.size)
   let w,h
   if(sr){
-    if(!c.disk&&duration>60)throw Error('Pro Real-ESRGAN nad 60 s zapni průběžný zápis na disk.')
+    if(!c.disk&&duration>60)throw Error('Pro AI zvětšení nad 60 s zapni průběžný zápis na disk.')
     w=iw*sr;h=ih*sr
   }else if(c.size==='custom'){
     w=c.customWidth
@@ -22,7 +22,7 @@ export function videoSize(iw,ih,c,duration){
   const large=c.disk&&(sr||['native','custom'].includes(c.size))
   const max=large?7680:3840
   if(sr&&(long*sr>max||short*sr>max*9/16))
-    throw Error('Real-ESRGAN ×'+sr+' podporuje vstup do '+max/sr+' × '+max*9/16/sr+' px nebo na výšku.'+
+    throw Error('AI zvětšení ×'+sr+' podporuje vstup do '+max/sr+' × '+max*9/16/sr+' px nebo na výšku.'+
       (!c.disk?' Pro větší obraz zapni zápis na disk.':sr>2?' Zkus menší násobek.':''))
   if(![w,h].every(n=>Number.isSafeInteger(n)&&n>=2&&n%2===0)||Math.max(w,h)>max||Math.min(w,h)>max*9/16)
     throw Error(large?'Zadej sudé rozměry do 7680 × 4320 px nebo na výšku.':'Zadej sudé rozměry do 3840 × 2160 px nebo na výšku. Pro větší obraz zapni zápis na disk.')

@@ -62,7 +62,7 @@ const refresh=library($('#library'),()=>{
 for(const selector of ['#families select','#portModel','#portManifest','#sequenceMode','#sidMode']){
   $(selector).addEventListener('change',()=>queueMicrotask(refresh))
 }
-import {tools} from './lab/tools.js?v=run115'
+import {tools} from './lab/tools.js?v=sr116'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -390,7 +390,7 @@ function run(chain) {
   const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+
     backendLabel(requested,backend,reason)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=computeWorker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=auto1':'./assets/rt/camera-worker.js?v=lite109',accelerator,mode)
+    pending=computeWorker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=sr116':'./assets/rt/camera-worker.js?v=lite109',accelerator,mode)
     pending.onmessageerror=pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return

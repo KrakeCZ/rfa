@@ -1,17 +1,18 @@
+import {srModels} from '../rt/known.js?v=sr116'
 import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
-import {videoSize,videoScale} from './video-size.js?v=sr103'
+import {videoSize,videoScale} from './video-size.js?v=sr116'
 import {queueStore} from './queue-store.js?v=1'
 import {ports,showPorts} from './ports.js?v=run115'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
 import {threadLimit,policy} from './policy.js?v=auto1'
-import {library} from '../live/library.js?v=weights'
+import {library} from '../live/library.js?v=sr116'
 import {setupSR} from '../live/controls.js?v=auto1'
-import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=140'
-import {layout,render} from './large.js?v=run115'
-import {canvas,ctx,tiled,tileCount} from './tiles.js?v=run115'
-import {session,labels} from './session.js?v=run115'
+import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=sr116'
+import {layout,render} from './large.js?v=sr116'
+import {canvas,ctx,tiled,tileCount} from './tiles.js?v=sr116'
+import {session,labels} from './session.js?v=sr116'
 
 import {preference} from '../live/preferences.js?v=1'
 const el=id=>document.getElementById(id)
@@ -101,7 +102,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
     }
     const data={version:'V1',release:'V1.0',date:new Date().toISOString(),model:c.kind,hash:c.hash,
-      width:c.w,height:c.h,scale:c.kind==='sr'?4:c.scale,tuning:c.frameTuning,hardwarePolicy:c.policy,device,...record}
+      width:c.w,height:c.h,scale:c.kind==='sr'?c.nativeScale:c.scale,tuning:c.frameTuning,hardwarePolicy:c.policy,device,...record}
     if(benchUrl)URL.revokeObjectURL(benchUrl)
     benchUrl=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
     Object.assign(el('exportBench'),{href:benchUrl,download:'vision-v1.json'})
@@ -109,11 +110,15 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('performanceBox').open=true
   }
   const srTuning=setupSR()
-  let srFile
+  let srFile,spec=srModels[0]
   function selectSR(file){
-    srFile=file
-    el('srName').textContent=file?.name||''
-    el('srBest').disabled=!file
+    // Size is a UI hint only. The worker and library authenticate the bytes.
+    spec=srModels.find(m=>m.size===file?.size)
+    srFile=spec?file:null
+    if(!spec)spec=srModels[0]
+    else el('srScale').value=String(spec.scale)
+    el('srName').textContent=srFile?spec.title+' · '+file.name:'Vyber původní ONNX nebo ZIP z katalogu.'
+    el('srBest').disabled=!srFile
     refreshSR()
     clear()
     describe()
@@ -188,8 +193,8 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       const value=el('srScale').value
       const target=value==='fit'?'fit':value==='mp'?el('srMP').valueAsNumber:undefined
       const scale=target===undefined?Number(value):4
-      Object.assign(c,{kind:'sr',hash:undefined,w:128,h:128,edge:128,scale,
-        target,file:srFile,title:'Real-ESRGAN ×4'+(target!==undefined?' → PNG dle rozměrů':scale===4?'':' → ×'+scale),
+      Object.assign(c,{kind:'sr',hash:spec.hash,nativeScale:spec.scale,w:128,h:128,edge:128,scale,
+        target,file:srFile,title:spec.title+(target!==undefined?' → PNG dle rozměrů':scale===spec.scale?'':' → ×'+scale),
         tuning:srTuning()})
     }
     if(c.kind==='zero')c.onVerified=onZero
@@ -205,7 +210,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   }
   function plan(c){
     const l=layout(...dims(input),c,canWrite&&el('toDisk').checked)
-    if(!l.disk&&(c.kind!=='sr'||(c.scale===4&&!l.custom)))l.count=tileCount(l.width,l.height,c.w,c.h)
+    if(!l.disk&&(c.kind!=='sr'||(c.scale===c.nativeScale&&!l.custom)))l.count=tileCount(...dims(input),c.w,c.h)
     return l
   }
   function estimate(c){
@@ -245,7 +250,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     const video=videoBounds(config)
     const factor=videoScale(size),disk=el('videoDisk').checked
     const max=disk?7680:3840
-    el('videoBackend').textContent=factor?(srFile?'Real-ESRGAN ×'+factor+' · '+srFile.name:'Vyber ONNX v Real-ESRGAN.')+
+    el('videoBackend').textContent=factor?(srFile?spec.title+' → ×'+factor+' · '+srFile.name:'Vyber model v sekci Zvětšení.')+
       ' · Vstup do '+max/factor+' × '+max*9/16/factor+' px nebo na výšku.'+
       (disk?' Délka podle dostupného místa.':' Nejvýše 60 sekund. Pro delší video zapni zápis na disk.'):
       config.title+' · '+target+(Number(size)<=512?' · nejvýše ':' · dlaždice ')+video.w+' × '+video.h+' px.'
@@ -254,7 +259,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('backendInfo').textContent=(preview.accelerator===config.accelerator&&config.accelerator===sr.accelerator&&
       !el('labBackend').value&&!el('srBackend').value?
         'Plán pro náhled, fotku, video i zvětšení · '+selection+'.':
-        'Náhled · '+selection+' · Celá fotka a video · '+target+' · Real-ESRGAN · '+labels[sr.accelerator]+'.')+
+        'Náhled · '+selection+' · Celá fotka a video · '+target+' · Zvětšení · '+labels[sr.accelerator]+'.')+
       (requested.includes('webnn')?' WebNN nezaručuje použití NPU.':'')+
       (requested.includes('webnn')&&policy().gpu?' Při chybě WebNN zkusím WebGPU a potom CPU.':requested.some(id=>id!=='wasm')?' Pokud akcelerace selže, zkusím CPU.':'')
     el('bestInfo').textContent=config.title+' · '+(best?'uloženo '+labels[best]:'bez uloženého měření')
@@ -413,8 +418,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
       const srVideo=task==='video'&&videoScale(el('videoSize').value)
       const c=settings(srVideo||task==='sr'||task==='srBench'||task==='srThreads',true)
-      if(srVideo){c.scale=srVideo;c.target=undefined;c.title='Real-ESRGAN ×'+srVideo}
-      if(c.kind==='sr'&&c.file?.size>20*1024*1024)throw Error('Vyber ONNX do 20 MiB.')
+      if(srVideo){c.scale=srVideo;c.target=undefined;c.title=spec.title+' → ×'+srVideo}
       if(!['zero','fast'].includes(c.kind)&&!c.file)throw Error('Nejdřív vyber soubor pro '+c.title+'.')
       const tiledVideo=!!srVideo||task==='video'&&['fill1080','fill2160','native','1080','2160','custom'].includes(el('videoSize').value)
       c.frameTuning={...c.tuning,contrast:task==='video'&&!tiledVideo&&c.tuning.contrast}
@@ -516,7 +520,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
       engine=session({...c,transferFrames:true},signal,status)
       if(task==='video'){
-        const {video}=await import('./video.js?v=run115')
+        const {video}=await import('./video.js?v=sr116')
         signal.throwIfAborted()
         Object.assign(c,videoConfig(c))
         const data=await video(el('clip').files[0],c,engine.process,signal,(n,p,full,tiles)=>
@@ -560,7 +564,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
           }else await exportFile()
           return
         }
-        const img=c.kind==='sr'&&(c.scale!==4||l.custom)
+        const img=c.kind==='sr'&&(c.scale!==c.nativeScale||l.custom)
           ?await render(input,c,engine.process,progress,signal,l)
           :await tiled(input,c,engine.process,progress)
         signal.throwIfAborted()

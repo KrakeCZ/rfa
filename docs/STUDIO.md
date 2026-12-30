@@ -17,7 +17,7 @@ Kopie obsahují původní metadata fotografií. Úložiště sdílejí skripty s
 
 U videa zachovává rychlá volba rozměry omezené modelem. Pro větší obraz vyber původní rozlišení, Full HD, 4K nebo vlastní sudé rozměry. Volby Do Full HD a Do 4K zachovají poměr stran a menší záběr nezvětší. Volby Přizpůsobit zvětšují interpolací do obdélníku Full HD nebo 4K, také na výšku. Při povoleném místním úložišti se ukládá i vlastní šířka, výška a zámek poměru stran. U vlastních rozměrů zámek odvodí výšku ze šířky. Překryvy zmírňují viditelnost hran dlaždic. Ověř krátký úsek včetně střihu a pohybu. Výstup závisí na enkodéru. Bez zápisu na disk platí limit 15 minut a 512 MiB na vstupu a odhad výstupu do 512 MiB. Výstup je v paměti. Délka hlavních stop se kontroluje s tolerancí 250 ms, přesnou synchronizaci ověř poslechem.
 
-Pro experimentální zvětšení vyber podporovaný ONNX v Real-ESRGAN a v sekci Video zvol ×2, ×3 nebo ×4. Model počítá ×4. Pro ×2 a ×3 se každá dlaždice před spojením zmenší. Detaily se mohou mezi snímky měnit. Výpočet jediného snímku může trvat i několik minut.
+Pro experimentální zvětšení vyber ONNX nebo ZIP v sekci Zvětšení a v sekci Video zvol ×2, ×3 nebo ×4. x2plus počítá ×2, x4v3 a QuickSRNet Small ×4. Jiný násobek se přepočítá před spojením dlaždic. Detaily se mohou mezi snímky měnit. Výpočet jediného snímku může trvat i několik minut.
 
 | Zvětšení | Největší vstup v paměti | Největší vstup při zápisu na disk |
 | --- | --- | --- |

@@ -1,18 +1,33 @@
-// Six Cosmic Clarity graphs and a separate pinned Real-ESRGAN conversion.
+// Six Cosmic Clarity graphs and pinned super-resolution models.
 // No external data or user-provided graph is executed before the hash check.
 let session,ort,codec,effects,title,verify
-let shape,outCodec,upscale
+let shape,outCodec,upscale,side
+// Only called after checking the entire Qualcomm v0.70.0 ZIP digest.
+// Read exactly its two DEFLATE streams, never filenames from the archive.
+async function quickSR(bytes){
+  async function extract(start,length,size){
+    const stream=new Blob([new Uint8Array(bytes,start,length)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))
+    const data=new Uint8Array(await new Response(stream).arrayBuffer())
+    if(data.length!==size)throw Error('Chybná velikost dat QuickSRNet.')
+    return data
+  }
+  return {model:await extract(125461,3196,21632),
+    externalData:[{path:'quicksrnetsmall.data',data:await extract(799,124564,132480)}]}
+}
 async function setup(file,accelerator,sr,threads,target) {
   const gpu=accelerator==='webgpu',nn=accelerator==='webnn'
   upscale=sr
   shape=sr?[1,3,128,128]:[1,3,256,256]
-  if(!file||file.size>20*1024*1024)throw Error('Vyber ONNX z tabulky Cosmic Clarity do 20 MiB.')
+  if(!file||file.size>(sr?68:20)*1024*1024)throw Error('Soubor modelu chybí nebo je příliš velký.')
   const bytes=await file.arrayBuffer()
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
   const hash=Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')
-  const {checkONNX}=await import('./known.js?v=1')
+  const {checkONNX,srModels,SR}=await import('./known.js?v=sr116')
   title=checkONNX(hash,sr)
-  if(sr) {
+  const spec=sr&&srModels.find(m=>m.hash===hash)
+  side=sr?128*spec.scale:256
+  const bundle=spec?.archive?await quickSR(bytes):{model:bytes}
+  if(sr&&hash===SR) {
     // This exact x4v3 conversion reuses the input dim_param names for
     // output H/W. ORT's NHWC planner then reuses a 128² buffer for 512².
     // Rename only the two output symbols, retaining protobuf field lengths.
@@ -27,13 +42,13 @@ async function setup(file,accelerator,sr,threads,target) {
   postMessage({type:'note',message:'Ověřeno · '+title+' · spouštím ONNX Runtime…'})
   const api=await import('../live/custom.js?v=lite109')
   effects=await import('../live/effects.js?v=studio2')
-  const {openGraph}=await import('./onnx.js?v=auto1')
-  const graph=await openGraph(bytes,accelerator,threads,target)
+  const {openGraph}=await import('./onnx.js?v=sr116')
+  const graph=await openGraph(bundle.model,accelerator,threads,target,false,bundle.externalData)
   ;({ort,session,verify}=graph)
   const image=api.imageSpec(shape,'float32')
   codec=api.codec({input:image,output:image},{inRange:'unit',outRange:'unit',order:'rgb'})
   if(sr){
-    const out=api.imageSpec([1,3,512,512],'float32')
+    const out=api.imageSpec([1,3,side,side],'float32')
     outCodec=api.codec({input:out,output:out},{inRange:'unit',outRange:'unit',order:'rgb'})
   }
   postMessage({type:'ready',confirmed:!nn,backend:graph.backend,title})
@@ -47,11 +62,11 @@ self.onmessage=async({data})=>{
     const input=new ort.Tensor('float32',codec.pack(rgba,w,h),shape)
     let output
     try {
-      ;({output}=await session.run({input}))
-      if(output.dims.join()!==(upscale?'1,3,512,512':shape.join()))throw Error('Nečekaný rozměr ONNX.')
+      output=(await session.run({[session.inputNames[0]]:input}))[session.outputNames[0]]
+      if(output.dims.join()!==[1,3,side,side].join())throw Error('Nečekaný rozměr ONNX.')
       verify(output)
       if(upscale) {
-        w=h=512
+        w=h=side
         rgba=new Uint8ClampedArray(w*h*4).fill(255)
         outCodec.unpack(rgba,w,h,await output.getData())
       } else codec.unpack(rgba,w,h,await output.getData())

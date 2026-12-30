@@ -46,11 +46,11 @@ export async function tiled(img,config,process,progress) {
   const xs=plan(iw,w),ys=plan(ih,h)
   const tile=ctx(canvas(w,h))
   tile.imageSmoothingEnabled=false
-  // The network emits 4x tiles. Resample before blending to avoid a
-  // full 4x intermediate frame when exporting a smaller video scale.
-  const shrink=config.kind==='sr'&&scale<4
-  const full=shrink&&ctx(canvas(w*4,h*4)),scaled=shrink&&ctx(canvas(w*scale,h*scale))
-  if(shrink)scaled.imageSmoothingQuality='high'
+  // Resample each tile before blending, without a full intermediate frame.
+  const native=config.kind==='sr'?(config.nativeScale??4):scale
+  const resample=scale!==native
+  const full=resample&&ctx(canvas(w*native,h*native)),scaled=resample&&ctx(canvas(w*scale,h*scale))
+  if(resample)scaled.imageSmoothingQuality='high'
   const row=ctx(canvas(W,h*scale)),out=ctx(canvas(W,H))
   let done=0
   for(const y of ys){
@@ -67,10 +67,10 @@ export async function tiled(img,config,process,progress) {
       try{pixels=index+1<xs.length?prepare(xs[index+1]):null}
       catch(error){await Promise.resolve(current).catch(()=>{});throw error}
       const result=await current
-      const factor=shrink?4:scale
+      const factor=native
       if(result.w!==w*factor||result.h!==h*factor)throw Error('Chybná velikost výsledku.')
       let patch=new ImageData(result.pixels,result.w,result.h)
-      if(shrink){
+      if(resample){
         full.putImageData(patch,0,0)
         scaled.drawImage(full.canvas,0,0,w*scale,h*scale)
         patch=scaled.getImageData(0,0,w*scale,h*scale)

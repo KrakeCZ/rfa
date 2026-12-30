@@ -1,5 +1,5 @@
 import {nnStatus} from '../live/nn-support.js?v=auto1'
-import {session,labels} from './session.js?v=lite109'
+import {session,labels} from './session.js?v=sr116'
 
 export function eta(seconds,part){
   if(seconds<2||part<=0||part>=1)return ''
@@ -91,7 +91,7 @@ export async function benchmark(config,signal,notify,create=session,now=()=>perf
       notify(label+' · zahřívání…')
       const run=async()=>{
         const result=await engine.process(input,w,h)
-        const scale=c.kind==='sr'?4:1
+        const scale=c.kind==='sr'?(c.nativeScale??4):1
         if(result.w!==w*scale||result.h!==h*scale||result.pixels?.length!==4*result.w*result.h)
           throw Error('Neplatné rozměry')
         if(result.devices){

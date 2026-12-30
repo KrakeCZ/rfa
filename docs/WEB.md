@@ -27,7 +27,9 @@ Pod [fotografií](https://krakecz.github.io/rfa/#foto) vyber **Originální kval
 2. Ulož mezivýsledek. Klepni pod ním na **Použít výsledek jako vstup**, vyber další model a spusť nový výpočet. Pro rychlý pokus existuje také **Použít náhled jako vstup**, který přebírá nejvýše 512 px na delší straně.
 3. **Vrátit originál** vrací první vstup. Nový import nebo zavření stránky zahodí předchozí pracovní obraz.
 
-### Real-ESRGAN
+### Real-ESRGAN a QuickSRNet
+
+V katalogu vyber [x2plus](https://huggingface.co/swyrocks/unfade-realesrgan-x2plus-onnx) pro nativní ×2 nebo [QuickSRNet Small](https://huggingface.co/qualcomm/QuickSRNetSmall) pro ×4. QuickSRNet načti jako celý ZIP ONNX float v0.70.0. Síť a data se čtou až po ověření otisku archivu. Modely mají společnou místní knihovnu a oddělené výsledky ručního měření. Výstup videa nastav samostatně. Menší násobek nezaručuje kratší běh.
 
 V [sekci zvětšení](https://krakecz.github.io/rfa/#more) otevři odkaz na [ONNX převod od Heliosoph](https://huggingface.co/Heliosoph/realesrgan-onnx/tree/488e5dda07333179f229a6205d92135eea4c25e9), stáhni soubor a vyber ho ze zařízení. [Původní projekt](https://github.com/xinntao/Real-ESRGAN) a převod mají vlastní podmínky. Web kontroluje SHA-256 souboru před spuštěním. Váhy se na Pages nekopírují.
 

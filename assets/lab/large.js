@@ -61,7 +61,7 @@ export async function render(img,c,process,progress,signal,l,stream,cache) {
   const {w,h,scale,tuning}=c
   const {width,height,dx,dy,count,block}=l
   const a=Math.floor((w-dx)/2),b=Math.floor((h-dy)/2)
-  const native=c.kind==='sr'?4:1
+  const native=c.kind==='sr'?(c.nativeScale??4):1
   const input=ctx(canvas(w,h)),patch=ctx(canvas(w*native,h*native))
   input.imageSmoothingEnabled=false
   const tile=l.custom?null:ctx(canvas(dx*scale,dy*scale))

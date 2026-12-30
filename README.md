@@ -58,7 +58,7 @@ V režimu vybraného modelu otevři **Místní knihovna modelů** a ulož si kop
 
 Porovnej stejnou fotku v Zero-DCE, MIRNetu, Fast Retinexu a vlastním TFLite. Pro DPRNet 512 a Zero-DCE FP16 zvol Vlastní model. V režimu Astro ONNX můžeš vyzkoušet šest ověřených obrazových sítí Cosmic Clarity. Vlastní fotografie začíná v režimu **Originální kvalita** s rozměry vstupu. **Rychlý náhled** má delší stranu do 512 px. V části **Kde zpracovat obraz** zvol výpočet zvlášť pro rychlý náhled a pro celou fotku s videem. Zvětšení má vlastní volbu u Real-ESRGAN. Pro měření a lékařské hodnocení zachovej původní data.
 
-**[Vision Studio V1.0 · vývoj](https://krakecz.github.io/rfa/#labTools)** umí celou fotku do 210 Mpx s překryvem dlaždic (PNG do 64 Mpx, větší výstup přímo do BigTIFF), řetězení modelů, Real-ESRGAN ×4 s volbou výstupu 2× až 8×, 16×, 24×, 32× nebo podle Mpx, video s hlavní zvukovou stopou a průměrování zarovnaných FITS. V nastavení fotky a kamery můžeš kromě WebGPU zkusit experimentální WebNN. [Návod a limity](docs/WEB.md#celá-fotka-a-další-model)
+**[Vision Studio V1.0 · vývoj](https://krakecz.github.io/rfa/#labTools)** umí celou fotku do 210 Mpx s překryvem dlaždic (PNG do 64 Mpx, větší výstup přímo do BigTIFF), řetězení modelů, Real-ESRGAN x2plus ×2, x4v3 ×4 a QuickSRNet Small ×4 s volbou výstupu 2× až 8×, 16×, 24×, 32× nebo podle Mpx, video s hlavní zvukovou stopou a průměrování zarovnaných FITS. V nastavení fotky a kamery můžeš kromě WebGPU zkusit experimentální WebNN. [Návod a limity](docs/WEB.md#celá-fotka-a-další-model)
 
 ## Vyzkoušej svůj model bez instalace
 

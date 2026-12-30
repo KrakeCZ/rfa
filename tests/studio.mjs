@@ -253,7 +253,7 @@ for(const [size,factor] of [['sr2',2],['sr3',3],['sr',4]]){
     for(const [W,H] of [[w,h],[h,w]]){
       const v=videoSize(W/factor,H/factor,{size,disk},duration)
       assert.deepEqual([v.w,v.h,v.tiles],[W,H,true])
-      assert.throws(()=>videoSize(W/factor+2,H/factor,{size,disk},1),/Real-ESRGAN/)
+      assert.throws(()=>videoSize(W/factor+2,H/factor,{size,disk},1),/AI zvětšení/)
     }
   }
   assert.throws(()=>videoSize(960,540,{size},61),/60 s/)
