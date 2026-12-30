@@ -2,11 +2,15 @@
 export const profiles=[
   {
     "name": "MobileIE · LOL-v1",
+    "sizes": "mobile",
+    "nativeWidth": 600,
     "hash": "2ea09b840634469eceab5263bf7b549c33fcd5df2a25701ce5fefc585402ad44",
     "url": "https://raw.githubusercontent.com/AVC2-UESTC/MobileIE/7030d125e28a0b9c30075f84f79f165acd13bdc5/pretrain/lolv1.tflite"
   },
   {
     "name": "CPGA-Net",
+    "sizes": "cpga",
+    "nativeWidth": 256,
     "hash": "8b125569618cbc342b3c0a095f712dfc899ac739e896208baf13cb1769c4c319",
     "url": "https://huggingface.co/litert-community/CPGA-Net-LowLight-LiteRT/resolve/78840c16ce69a719a0f66abcec918aebb8acc41d/cpga_fp16.tflite?download=true"
   },

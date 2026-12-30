@@ -1,12 +1,12 @@
 import {liveMap} from './correction.js?v=rgb'
 import {pace,stability,previewBudget,tensorBudget,zeroBudget} from './sustained.js?v=map'
 import {pipeline,describe} from './pipeline.js?v=rgb'
-import {restoreInput,changeInput,showInput,sides} from './input-size.js?v=shape106'
+import {restoreInput,changeInput,showInput,sides,sized} from './input-size.js?v=lite109'
 import {computeWorker} from './nn-window.js?v=rgb'
 import {nnReasons,nnStatus} from './nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from '../lab/policy.js?v=auto1'
 import {mountHardware,cancelHardware} from '../lab/hardware.js?v=start97'
-import {catalog} from './catalog.js?v=shape106'
+import {catalog} from './catalog.js?v=lite109'
 catalog(document.querySelector('#families'),file=>{
   if(mode!=='custom')throw Error('Nejdřív zvol Vlastní model.')
   return openModel(file)
@@ -99,7 +99,7 @@ $('#report').onclick=()=>{
   const blob=new Blob([JSON.stringify(measurement,null,2)+'\n'],{type:'application/json'})
   download(blob,'AiChat-'+(measurement.model.hash||measurement.model.kind).slice(0,8)+'-'+Date.now()+'.json')
 }
-import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=shape106'
+import {backendLabel,fallbackReason,matches,labels as engines} from '../lab/session.js?v=lite109'
 import {preference,modelBackends} from './preferences.js?v=1'
 import {resolution,mirSizes} from './resolution.js?v=2'
 const mirResolution=resolution(select,'camera',64,()=>mode==='mir')
@@ -786,7 +786,7 @@ function sendFrame(s,videoFrame) {
     s.model.look=comparison()||'saved'
     if(s.adjust)s.model.adaptiveCeiling=s.ceiling
   }
-  if(mode==='custom')Object.assign(s.model,s.tuning.ranges,{shape:s.edge===s.ceiling?customSpec.input.shape:[1,3,s.edge,s.edge],profile:customSpec.profile?.name})
+  if(mode==='custom')Object.assign(s.model,s.tuning.ranges,{shape:s.edge===s.ceiling?customSpec.input.shape:sized(customSpec,s.edge).input.shape,profile:customSpec.profile?.name})
   if(mode==='mir'||mode==='zero'){
     s.model.hash=mode==='mir'?MIR:files.zero.size===336156?LOCAL_FP32:ZERO
     s.model.edge=s.edge
@@ -950,7 +950,7 @@ function draw(s,data) {
     if(next){
       s.rollback=s.edge
       s.edge=next
-      $('#tensorStatus').textContent=(mode==='zero'?'Zero-DCE · delší strana '+next:'Vstup '+next+' × '+next)+' px · strop '+s.ceiling+' px'
+      $('#tensorStatus').textContent=(mode==='zero'?'Zero-DCE · delší strana '+next:'Vstup '+next+' × '+(mode==='custom'?sized(customSpec,next).input.h:next))+' px · strop '+s.ceiling+' px'
       if(mode!=='zero')return boot(s,s.activeBackend,s.reason)
     }
   }
@@ -1080,7 +1080,7 @@ function boot(s,accelerator,reason) {
   trace.stop(s.videoError||reason||'Změna výpočtu')
   if(mode==='custom'){
     s.tensorW=s.edge
-    s.tensorH=s.edge===s.ceiling?customSpec.input.h:s.edge
+    s.tensorH=s.edge===s.ceiling?customSpec.input.h:sized(customSpec,s.edge).input.h
   }
   s.budgetKey=null
   s.pace=pace()
@@ -1103,7 +1103,7 @@ function boot(s,accelerator,reason) {
   }
   $('#backendStatus').textContent='Příprava · '+engines[accelerator]
   try {
-    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=shape106',accelerator,mode)
+    const worker=s.worker=computeWorker('../assets/rt/camera-worker.js?v=lite109',accelerator,mode)
     const current=()=>session===s&&s.worker===worker
     const fail=s.fail=(text,timedOut=false,lost=false)=>{
       if(!current())return
@@ -1254,7 +1254,7 @@ async function openModel(file){
   $('#modelState').textContent='Čtu soubor…'
   try {
     if(custom) {
-      const {readCustom}=await import('./custom.js?v=shape106')
+      const {readCustom}=await import('./custom.js?v=lite109')
       const {spec}=await readCustom(file)
       if(ticket!==verification)return
       files.custom=file

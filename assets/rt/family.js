@@ -1,4 +1,4 @@
-import {sides} from '../live/input-size.js?v=shape106'
+import {sides} from '../live/input-size.js?v=lite109'
 // The checkpoint is only a byte source. Never deserialize pickle, ZIP or user code.
 export async function materialize(bytes,hash){
   const {templates,recipes}=await import('./recipes.js?v=2')

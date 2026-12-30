@@ -11,7 +11,7 @@ import {setupSR} from '../live/controls.js?v=auto1'
 import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=140'
 import {layout,render} from './large.js?v=140'
 import {canvas,ctx,tiled,tileCount} from './tiles.js?v=5'
-import {session,labels} from './session.js?v=shape106'
+import {session,labels} from './session.js?v=lite109'
 
 import {preference} from '../live/preferences.js?v=1'
 const el=id=>document.getElementById(id)

@@ -1,4 +1,4 @@
-import {profiles} from '../rt/profiles.js?v=shape106'
+import {profiles} from '../rt/profiles.js?v=lite109'
 
 export function catalog(container,open){
   const select=container.querySelector('select')
@@ -34,10 +34,10 @@ export function catalog(container,open){
       }
       return
     }
-    const {edge,url,name,hash}=profiles[select.selectedIndex]
+    const {edge,url,name,hash,nativeWidth,sizes}=profiles[select.selectedIndex]
     download.href=url
     download.textContent='Stáhnout '+name+' ↗'
-    note.textContent=(edge?'ONNX · výchozí '+edge+' × '+edge:'LiteRT')+' · RGB 0 až 1 · SHA-256 '+hash.slice(0,12)+'…'
+    note.textContent=(edge?'ONNX · výchozí '+edge+' × '+edge:'LiteRT · výchozí '+nativeWidth+' × '+(sizes==='mobile'?nativeWidth*2/3:nativeWidth))+' · RGB 0 až 1 · SHA-256 '+hash.slice(0,12)+'…'
       +(/Retinexformer|HVI|^Multinex ·/.test(name)?' Náročnější model, začni náhledem.':'')
   }
   select.onchange()

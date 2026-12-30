@@ -1,5 +1,5 @@
 import {nnStatus} from '../live/nn-support.js?v=auto1'
-import {session,labels} from './session.js?v=shape106'
+import {session,labels} from './session.js?v=lite109'
 
 export function eta(seconds,part){
   if(seconds<2||part<=0||part>=1)return ''

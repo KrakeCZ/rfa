@@ -2,7 +2,7 @@ import {hash as retinexHash} from '../rt/retinex-template.js'
 // Local image-to-image TFLite files. Only read enough of the FlatBuffer to
 // check resource limits, image layout and quantization. LiteRT loads the
 // graph separately, in a disposable worker, after an explicit user action.
-import {profiles} from '../rt/profiles.js?v=shape106'
+import {profiles} from '../rt/profiles.js?v=lite109'
 export const maxBytes=128*1024*1024
 export const maxSide=1024
 const bad='Soubor nemá čitelnou strukturu TFLite. Vyber celý soubor .tflite.'
@@ -36,6 +36,9 @@ export function imageSpec(shape,dtype,scale,zero) {
 }
 
 export function inspectModel(bytes) {
+  return inspectLite(bytes)
+}
+function inspectLite(bytes,resize) {
   check(bytes.byteLength<=maxBytes,'Soubor překračuje limit 128 MiB.')
   const v=new DataView(bytes)
   const checkAt=(p,n)=>{check(p>=0&&p+n<=v.byteLength);return p}
@@ -120,6 +123,36 @@ export function inspectModel(bytes) {
     }
     return imageSpec(shape,dtype,scale,zero)
   }
+  // Called only on a fresh worker copy after an exact catalog SHA-256 match.
+  if(resize){
+    const {w,h}=resize.input,mobile=resize.profile.sizes==='mobile'
+    let changed=0
+    for(let i=0;i<tensors.length;i++){
+      const dims=vector(item(tensors,i),0)
+      for(let j=0;j<dims.length;j++){
+        const pos=dims.start+4*j,n=i32(pos)
+        if(n<=128)continue
+        const value=mobile?({400:h,600:w,404:h+4,604:w+4})[n]:n===256?w:null
+        check(value)
+        v.setInt32(pos,value,true)
+        changed++
+      }
+    }
+    check(changed===(mobile?42:161))
+    if(!mobile){
+      // CPGA-Net: Slice/Reshape constants (tensors 63,45,36), then
+      // global max pool kernel and stride (operators 90,60).
+      for(const pos of [784,788,22700,23392,55388,55392,55396,55400,56844,56848,56852,56856]){
+        check(i32(pos)===256)
+        v.setInt32(pos,w,true)
+      }
+      // Two spatial Sum -> Mul means. Leave the channel factor 1/16 alone.
+      for(const pos of [33496,33528]){
+        check(v.getFloat32(pos,true)===1/256)
+        v.setFloat32(pos,1/w,true)
+      }
+    }
+  }
   const input=io(1),output=io(2)
   check(input.w===output.w&&input.h===output.h,'Vstupní a výstupní obraz musí mít stejnou šířku a výšku.')
   // Bound declared intermediate sizes too. Runtime memory can still vary.
@@ -136,7 +169,7 @@ export function inspectModel(bytes) {
   return {input,output}
 }
 
-export async function readCustom(file) {
+export async function readCustom(file,side) {
   check(file&&file.size<=maxBytes,'Vyber model do 128 MiB.')
   const bytes=await file.arrayBuffer()
   const sum=await crypto.subtle.digest('SHA-256',bytes)
@@ -149,7 +182,15 @@ export async function readCustom(file) {
   if(!profile&&/\.(?:pt|pth|onnx)$/i.test(file.name)&&
      (bytes.byteLength<8||new DataView(bytes).getUint32(4,true)!==0x334c4654))
     throw Error('Neznámý otisk. Pro PT, PTH a ONNX vyber přesný soubor z nabídky. Pro Cosmic Clarity použij Astro ONNX.')
-  return {bytes,spec:{...inspectModel(bytes),hash,profile}}
+  const spec={...inspectModel(bytes),hash,profile}
+  if(profile?.nativeWidth&&side!=null&&side!==spec.input.w){
+    const {sized}=await import('./input-size.js?v=lite109')
+    const resized=sized(spec,side)
+    const actual=inspectLite(bytes,resized)
+    check(actual.input.shape.join()===resized.input.shape.join()&&actual.output.shape.join()===resized.output.shape.join())
+    return {bytes,spec:{...actual,hash,profile}}
+  }
+  return {bytes,spec}
 }
 export function matchRuntime(model,spec) {
   for(const [tensors,expected] of [[model.getInputDetails(),spec.input],[model.getOutputDetails(),spec.output]]) {

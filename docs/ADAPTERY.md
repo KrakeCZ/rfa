@@ -24,16 +24,22 @@ Vlastní TFLite nadále přijímá jeden obrazový vstup a výstup do 1024 px na
 
 Po otevření souboru v režimu **Vlastní model** zvol **Rozlišení vstupu modelu**. Vyšší hodnota zvyšuje nároky na paměť. Přechod z 192 na 384 px znamená čtyřnásobek pixelů. Nejdřív porovnej kresbu. Při chybě vrať položku označenou „výchozí“. Kamera a laboratoř si ukládají rozměr zvlášť podle SHA-256. Po změně rozměru zopakuj měření výkonu.
 
-| Profil | Dostupná strana čtvercového vstupu v px |
+| Profil | Rozměry vstupu v px (u čtverce délka strany) |
 |---|---|
+| MobileIE · LOL-v1 | 192 × 128, 240 × 160, 288 × 192, 384 × 256, 480 × 320, 600 × 400 |
+| CPGA-Net | 128, 160, 192, 224, 256 |
 | MobileIE-6Ch, SCI, Multinex a Multinex-Nano | 128, 160, 192, 224, 256, 320, 384, 448, 512 |
 | Retinexformer · LOL-v1 | 128, 160, 192 |
 | HVI-CIDNet · Generalization | 128, 160, 192, 224, 256 |
 | Zero-DCE++ | 144, 192, 240, 288, 336, 384, 432, 480 |
 
-Zero-DCE++ zmenšuje vstup faktorem 12. Pro ostatní rozměry ani jiné převody stejné rodiny podporu nepředpokládáme. MobileIE LOL-v1, CPGA-Net a vlastní TFLite zůstávají na rozměrech profilu. MIRNet DR má samostatnou předvolbu.
+Zero-DCE++ zmenšuje vstup faktorem 12. Pro ostatní rozměry ani jiné převody stejné rodiny podporu nepředpokládáme. Vlastní TFLite mimo katalog zůstávají na původních rozměrech. MIRNet DR má samostatnou předvolbu.
 
-HVI používá dynamické rozměry už v grafu. Retinexformer vyžaduje také kontrolu a přepočet 51 konstant pro rozměry a plochy uvnitř sítě. U statických grafů s podporou změny rozlišení pracovní kopie ONNX dostane po kontrole otisku grafu a přesné koncové struktury nové H a W na vstupu i výstupu. Pracovní vlákno kontroluje nabídku velikostí i skutečný tvar výsledku. Původní soubor a knihovna se nemění. Kontrolu všech šablon bez vah spustí `node tests/camera.mjs`. Po sestavení lze spustit `python tests/input_sizes.py cesta/k/model_best.pt` a připojit další soubory z tabulky jako argumenty. Test spouští dostupné varianty na CPU v Chromiu. Pro MobileIE-6Ch navíc ověří virtuální kameru a samostatnou volbu laboratoře.
+MobileIE a CPGA-Net používají pracovní kopii TFLite po kontrole SHA-256. MobileIE zachovává poměr 3∶2 i okraje. CPGA-Net upravuje také konstanty pro výřezy, změnu tvaru, globální maximum a průměry. Menší vstup může omezit detaily. Pro srovnání použij původních 600 × 400 nebo 256 × 256.
+
+HVI používá dynamické rozměry už v grafu. Retinexformer vyžaduje také kontrolu a přepočet 51 konstant pro rozměry a plochy uvnitř sítě. U statických grafů s podporou změny rozlišení pracovní kopie ONNX dostane po kontrole otisku grafu a přesné koncové struktury nové H a W na vstupu i výstupu. Pracovní vlákno kontroluje nabídku velikostí i skutečný tvar výsledku. Původní soubor a knihovna se nemění. Kontrolu všech šablon bez vah spustí `node tests/camera.mjs`. Po sestavení lze spustit `python tests/input_sizes.py cesta/k/model_best.pt` a připojit další soubory z tabulky jako argumenty. Test spouští dostupné varianty na CPU v Chromiu. Pro oba katalogové modely LiteRT a MobileIE-6Ch navíc ověří virtuální kameru a samostatnou volbu laboratoře.
+
+Číselnou shodu při stejném rozlišení na syntetickém obrazu ověří `python tests/lite_sizes.py mobile.tflite cpga.tflite` s oběma katalogovými soubory a balíčky ai-edge-litert, tflite a numpy.
 
 ## Volba režimu
 

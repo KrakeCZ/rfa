@@ -24,16 +24,46 @@ def check(page, url, files):
         if not profile.get('sizes') or profile['hash'] not in models:
             continue
         page.set_input_files('#file', models[profile['hash']])
-        expect(select).to_have_value(str(profile['edge']))
+        expect(select).to_have_value(str(profile.get('edge') or profile['nativeWidth']))
         for side in select.locator('option').evaluate_all('opts => opts.map(o => o.value)'):
             select.select_option(side)
             page.click('#tryDrawing')
             page.locator('#state[data-state=frozen],#state[data-state=error]').wait_for()
             assert page.inner_text('#state') == 'Test kresby', page.inner_text('#message')
-            assert page.inner_text('#size') == side + '×' + side
+            height = str(int(side)*2//3) if profile['sizes']=='mobile' else side
+            assert page.inner_text('#size') == side + '×' + height
             count += 1
         print(profile['name'], count, flush=True)
     assert count and page.evaluate('window.calls') == 0
+    for profile in profiles:
+        if not profile.get('nativeWidth') or profile['hash'] not in models:
+            continue
+        file = models[profile['hash']]
+        native = str(profile['nativeWidth'])
+        height = '128' if native == '600' else '192'
+        page.goto(url + 'kamera/?mode=custom')
+        page.evaluate(VIDEO)
+        page.set_input_files('#file', file)
+        expect(select).to_have_value(native)
+        page.click('#start')
+        for side, h in [(native, '400' if native == '600' else native), ('192', height)]:
+            select.select_option(side)
+            expect(page.locator('#size')).to_have_text(side + '×' + h, timeout=30000)
+        assert page.evaluate('window.calls') == 1
+        page.click('#stopCam')
+        page.goto(url)
+        page.wait_for_selector('#before[data-ready]')
+        page.click('#custom')
+        page.select_option('#accelerator', 'wasm')
+        page.set_input_files('#localModel', file)
+        expect(select).to_have_value(native)
+        select.select_option('192')
+        page.click('#run')
+        expect(page.locator('#savePhoto')).to_be_visible(timeout=30000)
+        expect(page.locator('#chosen')).to_contain_text('192 × ' + height)
+        print(profile['name'], 'live + photo OK', flush=True)
+    page.goto(url + 'kamera/?mode=custom')
+    page.evaluate(VIDEO)
     mobile = next(p for p in profiles if p['name'] == 'MobileIE-6Ch')
     if mobile['hash'] not in models:
         return
