@@ -1,7 +1,7 @@
 import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr103'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=seq104'
+import {ports,showPorts} from './ports.js?v=decoder105'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -660,6 +660,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   function adapterOptions(){
     const kind=portKind()
     el('gpuRow').hidden=el('gpuNote').hidden=!kind
+    el('decoderRow').hidden=kind!=='brve'||!el('portGPU').checked
     el('colorRow').hidden=kind!=='brve'
   }
   adapterOptions()
@@ -725,7 +726,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     }
   })
   el('runPorts').onclick=()=>run('ports')
-  for(const id of ['portModel','portManifest','portFiles','sequenceMode','sidMode','sidRatio','sidSIMD','portGPU','portColor'])el(id).onchange=()=>{showPorts();adapterOptions();refreshWeights()}
+  for(const id of ['portModel','portManifest','portFiles','sequenceMode','sidMode','sidRatio','sidSIMD','portGPU','portDecoder','portColor'])el(id).onchange=()=>{showPorts();adapterOptions();refreshWeights()}
   el('linearRaw').onclick=()=>run('linear')
   el('halt').onclick=()=>{cancel();report('Zpracování zastaveno.')}
   let queued=[]

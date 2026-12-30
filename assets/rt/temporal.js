@@ -121,8 +121,9 @@ export function previewRaw(raw,rgb=new Float32Array(raw.length/4*3)){
 
 // Reuse spans from the verified full model. Neither split contains
 // independent model weights or accepts a user-supplied graph.
-export async function splitBrve(bytes){
-  const {default:recipe}=await import('./brve-split.js')
+export async function splitBrve(bytes,decoder=false){
+  const {default:recipes}=await import('./brve-split.js?v=decoder105')
+  const recipe=decoder?recipes.decoder:recipes.base
   async function assemble({parts,digest}){
     const data=new Blob(parts.map(p=>typeof p==='string'?
       Uint8Array.from(atob(p),c=>c.charCodeAt(0)):bytes.subarray(...p)))
@@ -130,10 +131,10 @@ export async function splitBrve(bytes){
     if(await sha(result)!==digest)throw Error('Nesouhlasí otisk části BRVE.')
     return result
   }
-  return {trunk:await assemble(recipe.trunk),head:await assemble(recipe.head)}
+  return {channels:decoder?52:28,trunk:await assemble(recipe.trunk),head:await assemble(recipe.head)}
 }
 
-export async function openTemporal(family,file,ratio=1,gpu=false){
+export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false){
   const shots=family==='two-shots',glow=family==='glow-fm'
   const raw=family==='brve'||shots
   const edge=glow?256:128
@@ -141,9 +142,9 @@ export async function openTemporal(family,file,ratio=1,gpu=false){
   const lrid=name==='lrid_net_final'
   const max=lrid?16:300
   if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
-  const {checkedGraph}=await import('./checked-graph.js?v=band100')
+  const {checkedGraph}=await import('./checked-graph.js?v=decoder105')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
-  const split=gpu&&family==='brve'?await splitBrve(bytes):null
+  const split=gpu&&family==='brve'?await splitBrve(bytes,decoder):null
   const graph=await checkedGraph(bytes,gpu,glow,undefined,split)
   const scratch={}
   async function render(packed,report,writeRows){
@@ -155,8 +156,8 @@ export async function openTemporal(family,file,ratio=1,gpu=false){
   return {render,close:graph.close}
 }
 
-export async function runTemporal(family,file,packed,report,ratio=1,gpu=false){
-  const graph=await openTemporal(family,file,ratio,gpu)
+export async function runTemporal(family,file,packed,report,ratio=1,gpu=false,decoder=false){
+  const graph=await openTemporal(family,file,ratio,gpu,decoder)
   try{return await graph.render(packed,report)}
   finally{await graph.close()}
 }

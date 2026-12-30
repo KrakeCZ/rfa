@@ -1,4 +1,4 @@
-import {openTemporal,previewRaw} from './temporal.js?v=band100'
+import {openTemporal,previewRaw} from './temporal.js?v=decoder105'
 import {nativeShape} from './sequences.js?v=raw93'
 import {readCFA} from '../lab/cfa.js?v=brve96'
 import {videoSize} from '../lab/video-size.js?v=sr103'
@@ -87,7 +87,7 @@ async function verify(m,blob,frames,audio,track,end,progress){
   }finally{check.dispose()}
 }
 
-export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,color,disk=false,handle},progress){
+export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,color,decoder,disk=false,handle},progress){
   const raw=family==='brve'
   if(!globalThis.VideoEncoder||(!raw&&!globalThis.VideoDecoder))throw Error('Pro video potřebuješ WebCodecs.')
   const m=await import('../media/mediabunny.min.mjs')
@@ -133,7 +133,7 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
     const {format,codec,ext}=await encoder(m,w,h,bitrate,ac)
     if(disk)temp=await temporaryVideo(size.estimate,handle)
     progress('Ověřuji váhy a načítám model…',0)
-    graph=await openTemporal(family,file,1,gpu)
+    graph=await openTemporal(family,file,1,gpu,decoder)
     if(temp)await temp.start(ext)
     const target=temp?new m.StreamTarget(temp.writable,{chunked:true,chunkSize:2**20}):new m.BufferTarget()
     output=new m.Output({format,target})
@@ -146,7 +146,12 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
     await output.start()
     let frames=0,end=0,last=-Infinity
     const rgb=raw?new Float32Array(w*Math.min(h,128)*3):null
+    let nextRow=0
     function writeRows(values,y){
+      const rows=values.length/(w*(raw?4:3))
+      if(y!==nextRow||!Number.isInteger(rows)||rows<1||rows>128||y+rows>h)
+        throw Error('Neplatné pořadí nebo velikost pásů obrazu.')
+      nextRow+=rows
       const band=rgb?.subarray(0,values.length/4*3)
       const pixels=matrix?colors.colorPreview(values,matrix,band):raw?previewRaw(values,band):values
       for(let i=0,j=y*w*4;i<pixels.length;){
@@ -160,7 +165,9 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
         if(!(timestamp>last&&dt>0))throw Error('Neplatné časování videa.')
         last=timestamp
         const packed=raw?{shape,sensors:group.map(f=>f.raw)}:{shape,images:group.map(f=>f.rgb)}
+        nextRow=0
         await graph.render(packed,tile=>progress('Snímek '+(frames+1)+' · dlaždice '+tile,timestamp/duration),writeRows)
+        if(nextRow!==h)throw Error('Model nedodal celý snímek. Aktualizuj uloženou aplikaci.')
         ctx.putImageData(image,0,0)
         await video.add(timestamp,dt)
         end=timestamp+dt

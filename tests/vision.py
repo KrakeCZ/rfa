@@ -297,7 +297,8 @@ def sequence_disk(browser, url, clip):
     p = browser.new_page()
     p.route('**/rt/temporal.js*', lambda route: route.fulfill(content_type='application/javascript', body="""
       export function previewRaw(x,b){return b.fill(.35)}
-      export async function openTemporal(){return {close(){},async render({shape},report,write){
+      export async function openTemporal(family,file){return {close(){},async render({shape},report,write){
+        if(file.name==='missing.pth')return
         const [,,h,w,c]=shape
         report(1)
         for(let y=0;y<h;y+=128)write(new Float32Array(w*Math.min(h-y,128)*c).fill(.55),y)
@@ -325,5 +326,9 @@ def sequence_disk(browser, url, clip):
                 '-show_streams','-of','json',str(save.value.path())]))['streams']
             assert [int(s['nb_read_frames']) for s in streams if s['codec_type']=='video']==[4 if raw else 10]
             assert [s['codec_name'] for s in streams if s['codec_type']=='audio']==([] if raw else ['opus'])
+        p.set_input_files('#portModel', dict(name='missing.pth',buffer=b'fixture',mimeType='application/octet-stream'))
+        p.click('#runPorts')
+        expect(p.locator('#labStatus')).to_contain_text('nedodal celý snímek')
+        expect(p.locator('#labDownload')).to_be_hidden()
     finally:
         p.close()

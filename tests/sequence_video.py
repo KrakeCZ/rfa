@@ -25,6 +25,8 @@ def verify(browser, url, weights, folder, family):
     page.set_input_files('#portModel', weights / ('brve.pth' if raw else 'indoor.pth'))
     if os.getenv('CHECK_GPU') == '1':
         page.check('#portGPU')
+        if raw and os.getenv('CHECK_DECODER') == '1':
+            page.check('#portDecoder')
     if raw:
         if os.getenv('CHECK_DNG_COLOR') == '1':
             page.check('#portColor')
@@ -61,6 +63,7 @@ def verify(browser, url, weights, folder, family):
         assert 'WebGPU + CPU' in status, status
         if raw:
             assert 'rekonstrukce na GPU' in status, status
+            assert ('poslední blok dekodéru' in status) == (os.getenv('CHECK_DECODER') == '1')
     if raw and os.getenv('CHECK_DNG_COLOR') == '1':
         assert 'profil DNG' in status, status
     page.close()

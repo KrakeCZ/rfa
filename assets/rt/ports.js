@@ -67,12 +67,12 @@ async function rgbPreview(data,[,h,w]){
   ctx.putImageData(rgba,0,0)
   return {png:await canvas.convertToBlob({type:'image/png'}),clipped}
 }
-async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color}){
+async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,decoder}){
   if(video){
     if(!['brve','fastllve'].includes(family)||sid||!file||manifest)
       throw Error('Pro video vyber původní váhy FastLLVE nebo BRVE a nech JSON prázdný.')
-    const {sequenceVideo}=await import('./sequence-video.js?v=seq104')
-    return [await sequenceVideo(family,file,inputs,{...video,gpu,color},(progress,fraction)=>postMessage({progress,fraction}))]
+    const {sequenceVideo}=await import('./sequence-video.js?v=decoder105')
+    return [await sequenceVideo(family,file,inputs,{...video,gpu,color,decoder},(progress,fraction)=>postMessage({progress,fraction}))]
   }
   let packed
   if(family){
@@ -81,11 +81,11 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color})
     const native=!!file&&!manifest&&['brve','fastllve','two-shots','glow-fm'].includes(family)
     packed=await packSequence(family,inputs,simd,native)
     if(native){
-      const {runTemporal,previewRaw}=await import('./temporal.js?v=band100')
+      const {runTemporal,previewRaw}=await import('./temporal.js?v=decoder105')
       const calibrated=color&&family==='brve'
       const colors=calibrated&&await import('./dng-color.js')
       const matrix=calibrated&&colors.displayMatrix(packed.sensors[1].colorProfile())
-      const {name,shape,values,raw}=await runTemporal(family,file,packed,progress=>postMessage({progress,family}),ratio,gpu)
+      const {name,shape,values,raw}=await runTemporal(family,file,packed,progress=>postMessage({progress,family}),ratio,gpu,decoder)
       const output={name,shape,blob:new Blob([values]),raw,calibrated}
       try{Object.assign(output,await rgbPreview(matrix?colors.colorPreview(values,matrix):raw?previewRaw(values):values,shape))}
       catch{output.previewFailed=true}

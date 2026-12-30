@@ -440,6 +440,7 @@ console.log('DNG neutral, sRGB, invalid matrices and per-shape GPU checks passed
   const {splitBrve}=await import('../assets/rt/temporal.js')
   const {checkedGraph}=await import('../assets/rt/checked-graph.js')
   await assert.rejects(splitBrve(new Uint8Array(8)),/otisk/)
+  await assert.rejects(splitBrve(new Uint8Array(8),true),/otisk/)
   const calls=[],closed=[]
   let borrowed
   const mock=async(name,backend)=>{
@@ -523,14 +524,14 @@ console.log('ActiveArea in packed strips and padded tiles, masks and sensor iden
   console.log('RGB and RGGB video bands match full float frames, including reused scratch')
 }
 
-{
+for(const channels of [28,52]){
   const {checkedGraph}=await import('../assets/rt/checked-graph.js')
   const previous=globalThis.GPUBufferUsage
   globalThis.GPUBufferUsage={STORAGE:1,COPY_DST:2,COPY_SRC:4}
   let allocated=0,writes=0,destroyed=0,released=0
   const device={
     createBuffer({size}){
-      assert.equal(size,28*128*128*4)
+      assert.equal(size,channels*128*128*4)
       allocated++
       return {destroy(){destroyed++}}
     },
@@ -546,13 +547,13 @@ console.log('ActiveArea in packed strips and padded tiles, masks and sensor iden
     async run(feeds){
       const trunk=name==='trunk'
       const first=feeds.frames?.data[0]??feeds.packed.buffer.first
-      const data=new Float32Array(trunk?28*128*128:1)
+      const data=new Float32Array(trunk?channels*128*128:1)
       data[0]=first
-      return {[trunk?'packed':'result']:{type:'float32',dims:trunk?[1,28,128,128]:[1],
+      return {[trunk?'packed':'result']:{type:'float32',dims:trunk?[1,channels,128,128]:[1],
         getData:async()=>data,dispose(){}}}
     }
   }})
-  const graph=await checkedGraph('full',true,false,open,{trunk:'trunk',head:'head'})
+  const graph=await checkedGraph('full',true,false,open,{trunk:'trunk',head:'head',channels})
   try{
     for(let i=1;i<=8;i++){
       const values=await graph.run('frames','result',Float32Array.of(i),[1],[1])

@@ -36,7 +36,7 @@ def fold_brve_constants(model):
     nodes.extend(kept)
 
 
-def hybrid_recipe(model):
+def hybrid_recipe(model, extended=False):
     """Build two graphs as slices of the verified model plus weight-free literals."""
     import base64
     import hashlib
@@ -55,27 +55,40 @@ def hybrid_recipe(model):
     def info(name, channels):
         return helper.make_tensor_value_info(name, TensorProto.FLOAT, [1, channels, 128, 128])
 
+    # The last decoder block is frame-local. Pass its two input maps
+    # for the centre frame only. Its channel attention reduces spatial axes.
+    if extended:
+        decoder = list(g.node[-77:-7])
+        left, right = g.node[-78].output[0], g.node[-1233].output[0]
+        assert decoder[-1].output[0] == feature and decoder[-1].input[1] == right
+        assert decoder[-2].input[1] == left
+        minus_one = g.node[-13345]
+        assert numpy_helper.to_array(minus_one.attribute[0].t).item() == -1
+        maps, extra, params = [left, right], [minus_one, *decoder], 8
+    else:
+        maps, extra, params = [feature], [], 2
+    sizes = [24]*len(maps)+[4]
+    channels = sum(sizes)
     head = helper.make_model(helper.make_graph([
-        node('Split', ['packed', 'sizes'], [feature, 'residual'], axis=1),
-        conv, node('Add', [conv.output[0], 'residual'], ['sum']), divisor,
+        node('Split', ['packed', 'sizes'], [*maps, 'residual'], axis=1),
+        *extra, conv, node('Add', [conv.output[0], 'residual'], ['sum']), divisor,
         node('Div', ['sum', divisor.output[0]], ['scaled']),
         node('Transpose', ['scaled'], ['result'], perm=[0, 2, 3, 1])],
-        'BRVE reconstruction', [info('packed', 28)], list(g.output),
-        [*g.initializer[-2:], numpy_helper.from_array(np.array([24, 4], np.int64), 'sizes')]),
+        'BRVE reconstruction', [info('packed', channels)], list(g.output),
+        [*g.initializer[-params:], numpy_helper.from_array(np.array(sizes, np.int64), 'sizes')]),
         opset_imports=list(trunk.opset_import), ir_version=trunk.ir_version)
 
-    # Conv operates independently on the three frames. Select the middle
-    # features before reconstruction, avoiding both unused output frames.
     centre = gather.input[1]
-    del g.node[-7:]
-    del g.initializer[-2:]
+    del g.node[-(77 if extended else 7):]
+    del g.initializer[-params:]
     del g.output[:]
+    names = ['middle', 'fusion'][:len(maps)]
     g.node.extend([
         node('Constant', [], ['centreIndex'], value=numpy_helper.from_array(np.array([1], np.int64))),
-        node('Gather', [feature, 'centreIndex'], ['middle'], axis=0),
+        *(node('Gather', [source, 'centreIndex'], [name], axis=0) for source,name in zip(maps,names)),
         node('Gather', [skip, centre], ['residual'], axis=1),
-        node('Concat', ['middle', 'residual'], ['packed'], axis=1)])
-    g.output.append(info('packed', 28))
+        node('Concat', [*names, 'residual'], ['packed'], axis=1)])
+    g.output.append(info('packed', channels))
     onnx.checker.check_model(trunk)
     onnx.checker.check_model(head)
 
@@ -94,5 +107,7 @@ def hybrid_recipe(model):
             raise ValueError('Unexpected data outside shared BRVE spans')
         return dict(parts=pieces, digest=hashlib.sha256(binary).hexdigest())
 
-    return dict(trunk=recipe(trunk, [(g.node[0], g.node[-5]), (g.initializer[0], g.initializer[-1])]),
-                head=recipe(head, [(head.graph.initializer[0], head.graph.initializer[1])]))
+    spans = [(decoder[0], conv)] if extended else []
+    spans.append((head.graph.initializer[0], head.graph.initializer[-2]))
+    return dict(trunk=recipe(trunk, [(g.node[0], g.node[-4-len(maps)]), (g.initializer[0], g.initializer[-1])]),
+                head=recipe(head, spans))

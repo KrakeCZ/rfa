@@ -54,7 +54,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
       let values
       if(gpu&&split){
         trunk??=await open(split.trunk,'wasm',1)
-        const dims=[1,28,128,128]
+        const dims=[1,split.channels??28,128,128]
         engine??=await open(split.head,'webgpu',1)
         values=await predict(trunk,input,'packed',data,shape,dims,
           packed=>predict(engine,'packed',output,packed,dims,expected))
