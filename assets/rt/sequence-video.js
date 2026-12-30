@@ -1,4 +1,4 @@
-import {openTemporal,previewRaw} from './temporal.js?v=run115'
+import {openTemporal,previewRaw} from './temporal.js?v=bulk117'
 import {nativeShape} from './sequences.js?v=raw107'
 import {readCFA} from '../lab/cfa.js?v=raw107'
 import {videoSize} from '../lab/video-size.js?v=sr103'
@@ -88,7 +88,7 @@ async function verify(m,blob,frames,audio,track,end,progress){
 }
 
 export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,color,decoder,disk=false,handle},progress){
-  const raw=family==='brve'
+  const raw=family==='brve',vsr=family==='realbasicvsr'
   if(!globalThis.VideoEncoder||(!raw&&!globalThis.VideoDecoder))throw Error('Pro video potřebuješ WebCodecs.')
   const m=await import('../media/mediabunny.min.mjs')
   const colors=raw&&color&&await import('./dng-color.js?v=band100')
@@ -125,9 +125,13 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
       size=videoSize(await track.getDisplayWidth(),await track.getDisplayHeight(),
         limit===1920?{size:'1080',disk}:{disk,bounds:{w:limit,h:limit}},duration)
       source=decode(m,track,size.w,size.h,origin)
+      if(vsr){
+        count=3
+        size=videoSize(size.w,size.h,{disk,size:'sr'},duration)
+      }
     }
     const {w,h,bitrate}=size
-    const shape=nativeShape(family,count,raw?w*2:w,raw?h*2:h).input
+    const shape=vsr?[1,3,h/4,w/4,3]:nativeShape(family,count,raw?w*2:w,raw?h*2:h).input
     const ac=await audio?.getCodec()
     if(audio&&!ac)throw Error('Neznámý zvukový kodek.')
     const {format,codec,ext}=await encoder(m,w,h,bitrate,ac)
@@ -149,7 +153,7 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
     let nextRow=0
     function writeRows(values,y){
       const rows=values.length/(w*(raw?4:3))
-      if(y!==nextRow||!Number.isInteger(rows)||rows<1||rows>128||y+rows>h)
+      if(y!==nextRow||!Number.isInteger(rows)||rows<1||rows>(vsr?256:128)||y+rows>h)
         throw Error('Neplatné pořadí nebo velikost pásů obrazu.')
       nextRow+=rows
       const band=rgb?.subarray(0,values.length/4*3)
@@ -166,7 +170,7 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
         last=timestamp
         const packed=raw?{shape,sensors:group.map(f=>f.raw)}:{shape,images:group.map(f=>f.rgb)}
         nextRow=0
-        await graph.render(packed,tile=>progress('Snímek '+(frames+1)+' · dlaždice '+tile,timestamp/duration),writeRows)
+        await graph.render(packed,(tile,fraction)=>progress('Snímek '+(frames+1)+' · dlaždice '+tile,Math.min(.99,(timestamp+dt*fraction)/duration)),writeRows)
         if(nextRow!==h)throw Error('Model nedodal celý snímek. Aktualizuj uloženou aplikaci.')
         ctx.putImageData(image,0,0)
         await video.add(timestamp,dt)

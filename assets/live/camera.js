@@ -20,7 +20,7 @@ const $=q=>document.querySelector(q)
 const video=$('#video'), view=$('#view'), src=$('#original'), dst=$('#processed')
 const state=$('#state'), message=$('#message'), select=$('#quality')
 const controls=[...document.querySelectorAll('[data-mode]')]
-import {library} from './library.js?v=1'
+import {library} from './library.js?v=bulk117'
 import {nightPanel} from './night-panel.js?v=1'
 const night=nightPanel(download)
 const trace=stability(download)

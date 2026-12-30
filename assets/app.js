@@ -32,7 +32,7 @@ const buttons={zero:'zero',mir:'mirnet',fast:'fast',custom:'custom',astro:'astro
 const files={},astroHashes=new WeakMap()
 let demo=true,mirReady=false,pending=null,mode='zero',seq=0,notice,timer,spec,output,token=0
 let fullSize=false
-import {library} from './live/library.js?v=weights'
+import {library} from './live/library.js?v=bulk117'
 const profiles=setupTuning()
 resolution($('#quality'),'photo',128)
 $('#useMir').onclick=()=>{
@@ -41,7 +41,7 @@ $('#useMir').onclick=()=>{
   show('mir')
   $('#quality').focus()
 }
-const weightKinds=['sid','fastllve','brve','two-shots','glow-fm']
+const weightKinds=['sid','realbasicvsr','fastllve','brve','two-shots','glow-fm']
 function weightKind(){
   const kind=mode==='custom'&&selectedAdapter()
   return weightKinds.includes(kind)?kind:null
@@ -62,7 +62,7 @@ const refresh=library($('#library'),()=>{
 for(const selector of ['#families select','#portModel','#portManifest','#sequenceMode','#sidMode']){
   $(selector).addEventListener('change',()=>queueMicrotask(refresh))
 }
-import {tools} from './lab/tools.js?v=sr116'
+import {tools} from './lab/tools.js?v=bulk117'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -615,3 +615,6 @@ document.addEventListener('click',e=>{
 window.addEventListener('pagehide',()=>{if(!$('#cancel').hidden){clear();statusLine.textContent='Výpočet zastaven.'}})
 
 mountHardware(()=>lab.describe(),()=>!!pending||lab.busy)
+
+import {setupImport} from './live/import-models.js?v=bulk117'
+setupImport()

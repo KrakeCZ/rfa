@@ -747,3 +747,29 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
   await assert.rejects(exportGraph('x',true,false,open,{verifyEvery:true}))
   console.log('Export skips reference inference and retries only the failed tile')
 }
+
+// A three-frame SR window must emit every output row exactly once, including
+// the right and bottom edges between non-uniformly spaced overlapping tiles.
+{
+  const w=99,h=87,c=3,s=4,edge=64
+  const images=[0,1,2].map(n=>Uint8Array.from({length:w*h*c},(_,i)=>(i+13*n)%251))
+  let row=0
+  await blendFrames({images,shape:[1,3,h,w,c]},async tile=>{
+    const out=new Float32Array(edge*edge*s*s*c)
+    for(let i=0;i<out.length;i++){
+      const p=Math.floor(i/c)
+      out[i]=tile[(edge*edge+Math.floor(p/(edge*s*s))*edge+Math.floor(p/s)%edge)*c+i%c]
+    }
+    return out
+  },()=>{},{edge,scale:s,writeRows(values,y){
+    assert.equal(y,row)
+    for(let i=0;i<values.length;i++){
+      const p=Math.floor(i/c)
+      const idx=(Math.floor((y+Math.floor(p/(w*s)))/s)*w+Math.floor(p/s)%w)*c+i%c
+      assert.equal(Math.round(values[i]*255),images[1][idx])
+    }
+    row+=values.length/(w*s*c)
+  }})
+  assert.equal(row,h*s)
+  console.log('Temporal 4x SR overlap and streamed output rows passed')
+}

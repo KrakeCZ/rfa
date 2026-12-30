@@ -36,9 +36,28 @@ def batch_test(browser,url,graph):
     p.wait_for_selector('#before[data-ready]')
     def file(name,buf):
         return dict(name=name,mimeType='application/octet-stream',buffer=buf)
+    p.click('#modely summary')
+    sample=[file('one.tflite',graph),file('copy.tflite',graph),file('bad.onnx',b'bad')]
+    p.set_input_files('#modelFiles',sample)
+    expect(p.locator('#modelReview input')).to_have_count(1)
+    expect(p.locator('#modelReview')).to_contain_text('Duplicita')
+    expect(p.locator('#modelReview')).to_contain_text('Nerozpoznáno')
+    p.click('#modelCancel')
+    p.set_input_files('#modelFiles',sample)
+    expect(p.locator('#modelReview input')).to_have_count(1)
+    p.click('#modelSave')
+    expect(p.locator('#modelStatus')).to_contain_text('Uloženo 1 z 1')
+    p.set_input_files('#modelFiles',sample)
+    expect(p.locator('#modelStatus')).to_contain_text('Žádný nový')
+    p.click('[data-adapter="realbasicvsr"]')
+    expect(p.locator('#sequenceOutput')).to_have_value('video')
+    expect(p.locator('#windowFrames')).to_be_hidden()
+    p.select_option('#sequenceMode','')
+    p.click('#ports > summary')
+    p.click('#modely summary')
     p.click('#custom')
     p.click('#families summary')
-    assert p.locator('#families option').count()==24
+    assert p.locator('#families option').count()==25
     assert not p.locator('#researchModels, #modely ul').count()
     for row in p.locator('#modely tr[data-format]').all():
         name=row.locator('th').text_content()

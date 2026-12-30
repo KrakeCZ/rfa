@@ -17,15 +17,16 @@ async function quickSR(bytes){
 async function setup(file,accelerator,sr,threads,target) {
   const gpu=accelerator==='webgpu',nn=accelerator==='webnn'
   upscale=sr
-  shape=sr?[1,3,128,128]:[1,3,256,256]
-  if(!file||file.size>(sr?68:20)*1024*1024)throw Error('Soubor modelu chybí nebo je příliš velký.')
+  if(!file||file.size>(sr?128:20)*1024*1024)throw Error('Soubor modelu chybí nebo je příliš velký.')
   const bytes=await file.arrayBuffer()
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
   const hash=Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')
-  const {checkONNX,srModels,SR}=await import('./known.js?v=sr116')
+  const {checkONNX,srModels,SR}=await import('./known.js?v=bulk117')
   title=checkONNX(hash,sr)
   const spec=sr&&srModels.find(m=>m.hash===hash)
-  side=sr?128*spec.scale:256
+  const edge=sr?(spec.edge??128):256
+  shape=[1,3,edge,edge]
+  side=sr?edge*spec.scale:256
   const bundle=spec?.archive?await quickSR(bytes):{model:bytes}
   if(sr&&hash===SR) {
     // This exact x4v3 conversion reuses the input dim_param names for

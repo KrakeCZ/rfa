@@ -1,18 +1,18 @@
-import {srModels} from '../rt/known.js?v=sr116'
+import {srModels} from '../rt/known.js?v=bulk117'
 import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr116'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=run115'
+import {ports,showPorts} from './ports.js?v=bulk117'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
 import {threadLimit,policy} from './policy.js?v=auto1'
-import {library} from '../live/library.js?v=sr116'
+import {library} from '../live/library.js?v=bulk117'
 import {setupSR} from '../live/controls.js?v=auto1'
-import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=sr116'
+import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=bulk117'
 import {layout,render} from './large.js?v=sr116'
 import {canvas,ctx,tiled,tileCount} from './tiles.js?v=sr116'
-import {session,labels} from './session.js?v=sr116'
+import {session,labels} from './session.js?v=bulk117'
 
 import {preference} from '../live/preferences.js?v=1'
 const el=id=>document.getElementById(id)
@@ -193,7 +193,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       const value=el('srScale').value
       const target=value==='fit'?'fit':value==='mp'?el('srMP').valueAsNumber:undefined
       const scale=target===undefined?Number(value):4
-      Object.assign(c,{kind:'sr',hash:spec.hash,nativeScale:spec.scale,w:128,h:128,edge:128,scale,
+      Object.assign(c,{kind:'sr',hash:spec.hash,nativeScale:spec.scale,w:spec.edge??128,h:spec.edge??128,edge:spec.edge??128,scale,
         target,file:srFile,title:spec.title+(target!==undefined?' → PNG dle rozměrů':scale===spec.scale?'':' → ×'+scale),
         tuning:srTuning()})
     }
@@ -638,13 +638,13 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   function portKind(){
     if(manifest.files.length)return ''
     if(sid.checked)return 'sid'
-    return ['fastllve','brve','two-shots','glow-fm'].includes(sequence.value)?sequence.value:''
+    return ['fastllve','brve','two-shots','glow-fm','realbasicvsr'].includes(sequence.value)?sequence.value:''
   }
   async function validateWeight(kind,hash){
     if(kind==='sid'){
       if((await import('../rt/sony-recipe.js')).default.source===hash)return
     }else{
-      const {recipe}=await import('../rt/temporal.js?v=run115')
+      const {recipe}=await import('../rt/temporal.js?v=bulk117')
       const {weights}=await recipe(kind)
       if(weights[hash]?.family===kind)return
     }
@@ -718,7 +718,11 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   }
   output.onchange=videoOptions
   sequence.addEventListener('change',()=>{
-    output.value='frame'
+    const vsr=sequence.value==='realbasicvsr'
+    output.value=vsr?'video':'frame'
+    el('windowFrames').parentElement.hidden=vsr
+    el('vsrHelp').hidden=!vsr
+    el('fastVideoHelp').hidden=vsr
     videoOptions()
     const family=el('sequenceMode').value
     model.multiple=family==='glow-fm'

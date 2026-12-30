@@ -1,6 +1,7 @@
 // Fixed local checkpoints only. Never unpack a Python archive or interpret its code.
 export async function recipe(family){
   switch(family){
+    case 'realbasicvsr':return import('./realbasicvsr-recipe.js')
     case 'two-shots':return import('./two-shots-recipe.js')
     case 'glow-fm':return import('./glow-fm-recipe.js')
     case 'brve':return import('./brve-recipe.js?v=brve96')
@@ -42,20 +43,21 @@ export function starts(length,edge=128){
   return Array.from({length:steps+1},(_,i)=>steps?Math.round(i*span/steps):0)
 }
 
-export async function blendFrames({data,shape,sensors,images},predict,report,{edge=128,ratio=1,lrid=false,writeRows,scratch={}}={}){
+export async function blendFrames({data,shape,sensors,images},predict,report,{edge=128,scale=1,ratio=1,lrid=false,writeRows,scratch={}}={}){
   const [,count,h,w,c]=shape
   const xs=starts(w,edge),ys=starts(h,edge)
   // Only video consumes completed rows immediately. Still images retain
   // their full float output for the caller's raw download.
-  const rows=writeRows?Math.min(edge,h):h
+  const side=edge*scale,W=w*scale,H=h*scale
+  const rows=writeRows?Math.min(side,H):H
   function buffer(key,length){
     if(scratch[key]?.length!==length)scratch[key]=new Float32Array(length)
     else scratch[key].fill(0)
     return scratch[key]
   }
-  const sums=buffer('sums',rows*w*c),weights=buffer('weights',rows*w)
+  const sums=buffer('sums',rows*W*c),weights=buffer('weights',rows*W)
   const tile=buffer('tile',count*edge*edge*c)
-  const ramp=Array.from({length:edge},(_,i)=>Math.min(i+1,edge-i,32)/32)
+  const ramp=Array.from({length:side},(_,i)=>Math.min(i+1,side-i,32*scale)/(32*scale))
   let done=0
   async function addTile(x,y){
     let dst=0
@@ -80,14 +82,15 @@ export async function blendFrames({data,shape,sensors,images},predict,report,{ed
       dst+=edge*c
     }
     const result=await predict(tile,[1,count,edge,edge,c])
-    if(!(result instanceof Float32Array)||result.length!==edge*edge*c||!result.every(Number.isFinite))
+    if(!(result instanceof Float32Array)||result.length!==side*side*c||!result.every(Number.isFinite))
       throw Error('Chybná dlaždice modelu.')
-    for(let j=0;j<edge&&y+j<h;j++)for(let i=0;i<edge&&x+i<w;i++){
-      const p=((writeRows?0:y)+j)*w+x+i,weight=ramp[j]*ramp[i]
+    x*=scale;y*=scale
+    for(let j=0;j<side&&y+j<H;j++)for(let i=0;i<side&&x+i<W;i++){
+      const p=((writeRows?0:y)+j)*W+x+i,weight=ramp[j]*ramp[i]
       weights[p]+=weight
-      for(let k=0;k<c;k++)sums[p*c+k]+=result[(j*edge+i)*c+k]*weight
+      for(let k=0;k<c;k++)sums[p*c+k]+=result[(j*side+i)*c+k]*weight
     }
-    report(++done+' / '+xs.length*ys.length)
+    report(++done+' / '+xs.length*ys.length,done/(xs.length*ys.length))
   }
   function normalize(pixels){
     const values=sums.subarray(0,pixels*c)
@@ -99,14 +102,14 @@ export async function blendFrames({data,shape,sensors,images},predict,report,{ed
     for(const x of xs)await addTile(x,y)
     if(!writeRows)continue
     // Nothing below the next origin can contribute to these rows.
-    const pixels=((ys[index+1]??h)-y)*w
-    writeRows(normalize(pixels),y)
+    const pixels=((ys[index+1]??h)-y)*scale*W
+    writeRows(normalize(pixels),y*scale)
     for(const [array,n] of [[sums,pixels*c],[weights,pixels]]){
       array.copyWithin(0,n)
       array.fill(0,array.length-n)
     }
   }
-  if(!writeRows)return normalize(h*w)
+  if(!writeRows)return normalize(H*W)
 }
 
 export function previewRaw(raw,rgb=new Float32Array(raw.length/4*3)){
@@ -147,7 +150,8 @@ export async function splitBrve(bytes,decoder=false){
 export async function probeTemporal(family,file,count,decoder,report){
   const {bytes}=await materializeSequence(family,file)
   const {checkedGraph}=await import('./checked-graph.js?v=run115')
-  const glow=family==='glow-fm',edge=glow?256:128
+  const vsr=family==='realbasicvsr',glow=family==='glow-fm',edge=vsr?64:glow?256:128
+  if(vsr)count=3
   const c=family==='brve'||family==='two-shots'?4:3
   const full=family==='brve'&&decoder==='full'
   const split=!full&&family==='brve'?await splitBrve(bytes,decoder):null
@@ -155,7 +159,7 @@ export async function probeTemporal(family,file,count,decoder,report){
     await checkedGraph(bytes,true,glow,undefined,split,family==='fastllve')
   try{
     const data=Float32Array.from({length:count*edge*edge*c},(_,i)=>(i%199)/1000)
-    await graph.run('frames','result',data,[1,count,edge,edge,c],[1,edge,edge,c],report)
+    await graph.run('frames','result',data,vsr?[3,64,64,3]:[1,count,edge,edge,c],vsr?[1,256,256,3]:[1,edge,edge,c],report)
     return graph.quality
   }finally{await graph.close()}
 }
@@ -163,7 +167,7 @@ export async function probeTemporal(family,file,count,decoder,report){
 export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false){
   const shots=family==='two-shots',glow=family==='glow-fm'
   const raw=family==='brve'||shots
-  const edge=glow?256:128
+  const vsr=family==='realbasicvsr',edge=vsr?64:glow?256:128
   const {bytes,name}=await materializeSequence(family,file)
   const lrid=name==='lrid_net_final'
   const max=lrid?16:300
@@ -177,8 +181,8 @@ export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false){
   async function render(packed,report,writeRows){
     const [,,h,w,c]=packed.shape
     const values=await blendFrames(packed,(tile,dims)=>
-      graph.run('frames','result',tile,dims,[1,edge,edge,c],report),report,{edge,ratio:shots?ratio:1,lrid,writeRows,scratch:writeRows?scratch:undefined})
-    return {quality:graph.quality,name:shots?(lrid?'two-shots-lrid-rggb':'two-shots-sid-eld-rggb'):glow?'glow-fm-s-generative':raw?'brve-llrvd-rggb':'fastllve-'+name,shape:[1,h,w,c],values,raw}
+      graph.run('frames','result',tile,vsr?[3,64,64,3]:dims,vsr?[1,256,256,3]:[1,edge,edge,c],report),report,{edge,scale:vsr?4:1,ratio:shots?ratio:1,lrid,writeRows,scratch:writeRows?scratch:undefined})
+    return {quality:graph.quality,name:vsr?name:shots?(lrid?'two-shots-lrid-rggb':'two-shots-sid-eld-rggb'):glow?'glow-fm-s-generative':raw?'brve-llrvd-rggb':'fastllve-'+name,shape:vsr?[1,h*4,w*4,c]:[1,h,w,c],values,raw}
   }
   return {render,quality:graph.quality,close:graph.close}
 }

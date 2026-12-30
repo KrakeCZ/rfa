@@ -179,6 +179,7 @@
       <label>Rodina modelu<select id="sequenceMode">
        <option value="">Obecné tenzory nebo SID</option>
        <option value="fastllve">FastLLVE · RGB série</option>
+       <option value="realbasicvsr">RealBasicVSR ×4 · video</option>
        <option value="brve">BRVE · série RGGB DNG</option>
        <option value="two-shots">2-Shots · DNG nebo vlastní ONNX</option>
        <option value="glow-fm">GLOW-FM · 1 RGB, generativní výstup</option>
@@ -202,7 +203,8 @@
       <div id="sequenceRGB" hidden>
        <label>Časové okno<select id="windowFrames"><option value="3">3 snímky</option><option value="5">5 snímků</option><option value="7">7 snímků</option></select></label>
        <label>Maximální delší strana<select id="sequenceLimit"><option value="256">256 px</option><option value="512">512 px</option><option value="960">960 px</option><option value="1920">Full HD</option></select></label>
-       <small>FastLLVE · vyber původní PTH bez JSON a klip. Nad 512 MiB nebo 15 minut zapni zápis na disk. Zachováme časování a hlavní zvukovou stopu. Výpočet na CPU může trvat dlouho.</small>
+       <small id="vsrHelp" hidden>RealBasicVSR ×4 · experiment. Vyber PTH z katalogu a video bez JSON. Delší strana vstupu se před zvětšením omezí podle volby výše. Výstup je čtyřnásobkem takto upravené velikosti. Tři sousední snímky, dlaždice 64 px, jeden průchod čištění. Začni krátkým klipem. Nad 60 s zapni zápis na disk.</small>
+       <small id="fastVideoHelp">FastLLVE · vyber původní PTH bez JSON a klip. Nad 512 MiB nebo 15 minut zapni zápis na disk. Zachováme časování a hlavní zvukovou stopu. Výpočet na CPU může trvat dlouho.</small>
       </div>
       <div id="sequenceRaw" hidden>
        <label>Snímky za sekundu<input type="number" id="rawFps" value="25" min="1" max="60" step="any"></label>
@@ -253,7 +255,7 @@
        <button id="chain" hidden>Použít náhled jako vstup</button>
        <button id="undoInput" hidden>Vrátit originál</button>
      </div>
-     <details id="more"><summary>Zvětšení · Real-ESRGAN a QuickSRNet <svg><use href="#plus"/></svg></summary>
+     <details id="more"><summary>Zvětšení · Real-ESRGAN, QuickSRNet, SwinIR <svg><use href="#plus"/></svg></summary>
        <p>Vyber <a href="https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/488e5dda07333179f229a6205d92135eea4c25e9/realesr-general-x4v3.onnx?download=true" rel="noopener noreferrer" target="_blank">x4v3.onnx · 4,9 MB ↗</a>. <a href="https://huggingface.co/Heliosoph/realesrgan-onnx">Převod Heliosoph</a> z <a href="https://github.com/xinntao/Real-ESRGAN">Real-ESRGAN</a>. Další možnosti jsou <a href="https://huggingface.co/swyrocks/unfade-realesrgan-x2plus-onnx/resolve/eecfb7f91f046144cb30ffd73c6cc8b21d7f7faa/realesrgan-x2plus.onnx?download=true">x2plus ×2 · 67 MB</a> a <a href="https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/quicksrnetsmall/releases/v0.70.0/quicksrnetsmall-onnx-float.zip">QuickSRNet Small ×4 · 129 kB</a>. ZIP od Qualcommu ponech zabalený. <a href="#modely">Katalog a zdroje</a>. Model může domyslet detaily.</p>
        <label>Výpočet pro zvětšení
          <select id="srBackend">
@@ -261,7 +263,7 @@
            <option value="wasm">CPU</option><option value="webgpu">WebGPU</option><option value="webnn">WebNN · experiment</option>
          </select>
        </label>
-       <small>Vstup sítě 128 × 128 px, výstup 256 × 256 (×2) nebo 512 × 512 px (×4). Ostatní velikosti vzniknou přepočtem.</small>
+       <small><a href="https://huggingface.co/Heliosoph/swinir-onnx/resolve/a4a77e2c33c32cfa4f39953b2aa87afec7f34aef/swinir_realsr_x4.onnx?download=true">SwinIR-L ×4 · 122 MB</a> zpracuje 64 × 64 px na 256 × 256 px. Ostatní sítě mají vstup 128 × 128 px, výstup 256 × 256 (×2) nebo 512 × 512 px (×4). Ostatní velikosti vzniknou přepočtem.</small>
        <label>Výsledné zvětšení<select id="srScale"><option value="2">2×</option><option value="3">3×</option><option value="4" selected>4×</option><option value="5">5×</option><option value="6">6×</option><option value="7">7×</option><option value="8">8×</option><option value="16">16×</option><option value="24">24×</option><option value="32">32×</option><option value="mp">Podle Mpx · PNG</option><option value="fit">Maximum pro PNG</option></select></label>
        <label id="mpBox" hidden>Cíl v Mpx · nejvýše 64<input id="srMP" type="number" step="any" min="0.001" max="64" inputmode="decimal" value="16"></label>
        <div class="labbuttons"><button id="fitPng">Využít maximum PNG</button></div>
@@ -374,12 +376,25 @@
 <div class="wrap"><aside class="note"><b>Co znamená světlejší místo?</b><p>Zesvětlení může zvýraznit odraz, šum i barvu povrchu. Samo o sobě neprokazuje, že předmět svítí. Z obrázku nelze určit radioaktivitu ani dávku. Na zkoušku stačí obyčejné oranžové víčko pod bílým a modrým světlem.</p></aside></div>
 <details class="wrap catalog" id="modely">
  <summary>Modely ke stažení přímo od autorů a převodníků <svg><use href="#plus"/></svg></summary>
+ <section id="modelImport">
+  <h3>Hromadný import modelů</h3>
+  <p>Vyber složku včetně podsložek nebo označ více souborů. Modely zůstanou v tomto prohlížeči. Originály si ponech. Před uložením zkontroluj výběr.</p>
+  <div class="labbuttons">
+   <label class="pick">Vybrat složku<input type="file" id="modelFolder" webkitdirectory multiple></label>
+   <label class="pick">Vybrat soubory<input type="file" id="modelFiles" multiple accept=".onnx,.tflite,.pt,.pth,.ckpt,.safetensors,.zip,.bin"></label>
+  </div>
+  <p id="modelStatus" role="status"></p>
+  <div id="modelReview"></div>
+  <div class="labbuttons"><button hidden id="modelSave">Uložit vybrané</button><button hidden id="modelCancel">Zrušit</button></div>
+ </section>
  <p>U <a href="#foto">fotografie</a> zvol uvedený režim. U sérií a RAW otevři adaptér ve druhém sloupci.</p>
  <table><thead><tr><th>Úprava</th><th>Režim</th><th>Stáhnout</th></tr></thead><tbody>
 <tr><th scope="row">Zero-DCE · originál</th><td>Zero-DCE</td><td><a href="https://raw.githubusercontent.com/Li-Chongyi/Zero-DCE/e0f4adc54d0f23348c4a9b84acc08fe8778d5bfd/Zero-DCE_code/snapshots/Epoch99.pth" target="_blank" rel="noopener noreferrer">Epoch99.pth ↗</a></td></tr>
 <tr><th scope="row">Zero-DCE · FP32</th><td>Zero-DCE nebo vlastní</td><td><a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512.tflite?download=true" target="_blank" rel="noopener noreferrer">zerodce_512.tflite ↗</a></td></tr>
 <tr><th scope="row">Zero-DCE · FP16</th><td>Vlastní model</td><td><a href="https://huggingface.co/mlboydaisuke/zero-dce-litert/resolve/bebd79ce198baea5a9df22bc6c2ff5820dc6ab65/zerodce_512_fp16.tflite?download=true" target="_blank" rel="noopener noreferrer">zerodce_512_fp16.tflite ↗</a></td></tr>
 <!--FAMILY_ROWS-->
+<tr><th scope="row">SwinIR-L ×4</th><td><a href="#more">Zvětšení</a></td><td><a href="https://huggingface.co/Heliosoph/swinir-onnx/resolve/a4a77e2c33c32cfa4f39953b2aa87afec7f34aef/swinir_realsr_x4.onnx?download=true">ONNX · 122 MB ↗</a> <a href="https://github.com/JingyunLiang/SwinIR">Autoři ↗</a> <a href="https://huggingface.co/Heliosoph/swinir-onnx">Převod ↗</a></td></tr>
+<tr data-format="PTH" data-hint="Tři snímky, výstup videa ×4. Použij PTH bez JSON."><th scope="row">RealBasicVSR ×4</th><td><a href="#ports" data-adapter="realbasicvsr">Adaptér · video</a></td><td><a href="https://huggingface.co/akhaliq/RealBasicVSR_x4/resolve/2e3382d49222d0835e19001b868f84aaf541a0e0/RealBasicVSR_x4.pth?download=true">PTH · 210 MB ↗</a> <a href="https://github.com/ckkelvinchan/RealBasicVSR">Autoři ↗</a> <a href="https://huggingface.co/akhaliq/RealBasicVSR_x4">Zdroj ↗</a></td></tr>
 <tr><th scope="row">Real-ESRGAN x4v3 ×4</th><td><a href="#more">Zvětšení</a></td><td><a href="https://huggingface.co/Heliosoph/realesrgan-onnx/resolve/488e5dda07333179f229a6205d92135eea4c25e9/realesr-general-x4v3.onnx?download=true" target="_blank" rel="noopener noreferrer">ONNX · 4,9 MB ↗</a> <a href="https://huggingface.co/Heliosoph/realesrgan-onnx" target="_blank" rel="noopener noreferrer">Převod ↗</a></td></tr>
 <tr><th scope="row">Real-ESRGAN x2plus ×2</th><td><a href="#more">Zvětšení</a></td><td><a href="https://huggingface.co/swyrocks/unfade-realesrgan-x2plus-onnx/resolve/eecfb7f91f046144cb30ffd73c6cc8b21d7f7faa/realesrgan-x2plus.onnx?download=true" target="_blank" rel="noopener noreferrer">ONNX · 67 MB ↗</a> <a href="https://huggingface.co/swyrocks/unfade-realesrgan-x2plus-onnx" target="_blank" rel="noopener noreferrer">Převod ↗</a></td></tr>
 <tr><th scope="row">QuickSRNet Small ×4</th><td><a href="#more">Zvětšení</a></td><td><a href="https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/quicksrnetsmall/releases/v0.70.0/quicksrnetsmall-onnx-float.zip" target="_blank" rel="noopener noreferrer">ZIP · 129 kB ↗</a> <a href="https://huggingface.co/qualcomm/QuickSRNetSmall" target="_blank" rel="noopener noreferrer">Qualcomm ↗</a></td></tr>
