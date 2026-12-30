@@ -211,6 +211,7 @@ def vision(browser, url, video=False):
         clip = Path(d)/'tone.webm'
         subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','testsrc2=size=256x192:rate=10',
                         '-f','lavfi','-i','sine=frequency=440','-t','1','-c:v','libvpx','-c:a','libopus',str(clip)],check=True)
+        sequence_disk(browser,url,clip)
         p.click('#movie summary')
         p.select_option('#videoSize','128')
         p.select_option('#videoMotion','both')
@@ -288,3 +289,41 @@ def vision(browser, url, video=False):
             print('4K / long video',info,flush=True)
     p.close()
     print('BigTIFF writer and WebM with 10 frames and audio OK',flush=True)
+
+
+def sequence_disk(browser, url, clip):
+    """Test real encoding, worker handoff and OPFS without downloading weights."""
+    from batch import dng
+    p = browser.new_page()
+    p.route('**/rt/temporal.js*', lambda route: route.fulfill(content_type='application/javascript', body="""
+      export function previewRaw(x,b){return b.fill(.35)}
+      export async function openTemporal(){return {close(){},async render({shape},report,write){
+        const [,,h,w,c]=shape
+        report(1)
+        for(let y=0;y<h;y+=128)write(new Float32Array(w*Math.min(h-y,128)*c).fill(.55),y)
+      }}}
+    """))
+    try:
+        p.goto(url)
+        p.wait_for_selector('#before[data-ready]')
+        p.click('#ports > summary')
+        for family in ['fastllve', 'brve']:
+            p.select_option('#sequenceMode', family)
+            p.select_option('#sequenceOutput', 'video')
+            p.check('#sequenceDisk')
+            p.set_input_files('#portModel', dict(name='test.pth',buffer=b'fixture',mimeType='application/octet-stream'))
+            raw = family == 'brve'
+            p.set_input_files('#portFiles', [
+                dict(name=f'{n}.dng', buffer=dng(10,200*n), mimeType='image/x-adobe-dng')
+                for n in [2,1,3,4]] if raw else str(clip))
+            p.click('#runPorts')
+            expect(p.locator('#labStatus')).to_contain_text('zápis na disk',timeout=30000)
+            assert p.evaluate("""async()=>await (await import('./assets/lab/video-store.js')).removeUnused()""")==0
+            with p.expect_download() as save:
+                p.click('#labDownload')
+            streams = json.loads(subprocess.check_output(['ffprobe','-v','error','-count_frames',
+                '-show_streams','-of','json',str(save.value.path())]))['streams']
+            assert [int(s['nb_read_frames']) for s in streams if s['codec_type']=='video']==[4 if raw else 10]
+            assert [s['codec_name'] for s in streams if s['codec_type']=='audio']==([] if raw else ['opus'])
+    finally:
+        p.close()

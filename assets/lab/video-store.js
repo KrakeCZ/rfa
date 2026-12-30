@@ -9,7 +9,7 @@ export async function removeUnused(){
   const dir=await directory()
   let removed=0
   for await(const name of dir.keys()){
-    if(!/^vision-[a-f0-9-]{36}\.(mp4|webm)$/.test(name))continue
+    if(!/^vision-[a-f0-9-]{36}\.(mp4|webm|tmp)$/.test(name))continue
     await navigator.locks.request(name,{ifAvailable:true},async lock=>{
       if(lock){
         await dir.removeEntry(name)
@@ -26,11 +26,27 @@ export function diskBudget(estimate,{usage,quota}){
     throw Error('Málo místa pro dočasné video. Potřeba přibližně '+Math.ceil(required/1048576+32)+' MiB v úložišti webu. Zvol menší rozměry nebo kratší klip.')
   return {limit:free,cacheBudget:Math.min(2**31,free-required)}
 }
-export async function temporaryVideo(estimate){
+// Own the lock in the page so terminating the inference worker cannot
+// invalidate a completed download or leave a permanent lock after cancellation.
+export async function reserveVideo(ext='tmp'){
+  if(!supported())throw Error('Chybí místní úložiště pro video.')
+  if(!['tmp','mp4','webm'].includes(ext))throw Error('Neznámý formát videa.')
+  const dir=await directory(),name='vision-'+crypto.randomUUID()+'.'+ext
+  let unlock
+  await new Promise((resolve,reject)=>{
+    navigator.locks.request(name,()=>new Promise(done=>{unlock=done;resolve()})).catch(reject)
+  })
+  try{
+    const handle=await dir.getFileHandle(name,{create:true})
+    return {handle,async dispose(){
+      try{await dir.removeEntry(name).catch(()=>{})}finally{unlock()}
+    }}
+  }catch(error){unlock();throw error}
+}
+export async function temporaryVideo(estimate,reserved){
   if(!supported())throw Error('Chybí místní úložiště pro video. Vypni průběžný zápis.')
   const {limit,cacheBudget}=diskBudget(estimate,await navigator.storage.estimate())
-  const dir=await directory()
-  let name,unlock,handle,stream,end=0
+  let lease,handle,stream,end=0
   return {
     cacheBudget,
     writable:new WritableStream({
@@ -46,11 +62,8 @@ export async function temporaryVideo(estimate){
       }
     }),
     async start(ext){
-      name='vision-'+crypto.randomUUID()+'.'+ext
-      await new Promise((resolve,reject)=>{
-        navigator.locks.request(name,()=>new Promise(done=>{unlock=done;resolve()})).catch(reject)
-      })
-      handle=await dir.getFileHandle(name,{create:true})
+      if(!reserved)lease=await reserveVideo(ext)
+      handle=reserved??lease.handle
       stream=await handle.createWritable()
     },
     async file(){
@@ -60,8 +73,7 @@ export async function temporaryVideo(estimate){
     async dispose(){
       try{
         if(stream)await stream.abort().catch(()=>{})
-        if(handle)await dir.removeEntry(name).catch(()=>{})
-      }finally{unlock?.()}
+      }finally{await lease?.dispose()}
     }
   }
 }

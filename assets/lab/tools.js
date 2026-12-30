@@ -1,7 +1,7 @@
-import {supported,removeUnused,diskBudget} from './video-store.js?v=long102'
+import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr103'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=brve96'
+import {ports,showPorts} from './ports.js?v=seq104'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -345,6 +345,8 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       if(task==='ports'){
         showPorts()
         const outputs=await ports(signal,status)
+        if(signal.aborted)await outputs[0]?.dispose?.()
+        else disposeVideo=outputs[0]?.dispose
         signal.throwIfAborted()
         if(outputs[0]?.ext){
           const {blob,ext,info}=outputs[0]
@@ -689,6 +691,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   function videoOptions(){
     const raw=sequence.value==='brve',movie=output.value==='video'
     output.parentElement.hidden=!raw&&sequence.value!=='fastllve'
+    el('sequenceDisk').parentElement.hidden=!movie
     el('sequenceRGB').hidden=!movie||raw
     el('sequenceRaw').hidden=!movie||!raw
     el('fastHelp').hidden=movie||sequence.value!=='fastllve'
@@ -781,7 +784,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       report('Uložené snímky videa byly smazány.')
     }catch(e){report(e.message)}
   }
-  el('videoDisk').disabled=!supported()
+  el('sequenceDisk').disabled=el('videoDisk').disabled=!supported()
   el('videoDisk').onchange=el('videoMbps').onchange=describe
   for(const id of ['videoWidth','videoHeight'])el(id).oninput=()=>{if(clipMeta)showClipPlan(settings(false,true))}
   el('clearVideoTemp').disabled=!supported()

@@ -20,6 +20,8 @@ def verify(browser, url, weights, folder, family):
     page.click('#ports > summary')
     page.select_option('#sequenceMode', family)
     page.select_option('#sequenceOutput', 'video')
+    if os.getenv('CHECK_DISK') == '1':
+        page.check('#sequenceDisk')
     page.set_input_files('#portModel', weights / ('brve.pth' if raw else 'indoor.pth'))
     if os.getenv('CHECK_GPU') == '1':
         page.check('#portGPU')

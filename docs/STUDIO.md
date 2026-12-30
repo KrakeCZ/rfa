@@ -156,14 +156,14 @@ Generátor uloží konstantní meze −1 a +1 přímo v přesnosti float32 a ods
 
 Vyber **Výstup adaptéru → Souvislé video** a po výběru vstupu stiskni **Vytvořit video**. Začni krátkou ukázkou. Prohlížeč potřebuje WebCodecs. Výpočet běží lokálně v samostatném vlákně na CPU. Každý snímek se dostane do středu okna právě jednou. Na hranicích se opakuje krajní snímek.
 
-- FastLLVE používá klip do 512 MiB, okno 3, 5 nebo 7 snímků a nejvýše Full HD. Zachová časování a kopíruje hlavní zvukovou stopu bez překódování. Pokud zvuk nelze uložit s dostupným videokodekem, export skončí chybou.
+- FastLLVE používá jeden klip, okno 3, 5 nebo 7 snímků a nejvýše Full HD. Zachová časování a kopíruje hlavní zvukovou stopu bez překódování. Pokud zvuk nelze uložit s dostupným videokodekem, export skončí chybou.
 - BRVE LLRVD používá okno 3 snímků ze série nekomprimovaných DNG RGGB se stejnou kalibrací, ISO a expozicí. Pořadí je číselné podle názvu. Každý soubor může mít až 42 MiB a 16 Mpx, obě strany musí být dělitelné čtyřmi. Nastav 1–60 FPS. Výsledkem je orientační video bez zvuku s poloviční šířkou a výškou a stejným barevným převodem jako PNG.
 
-Oba režimy mají limit 15 minut a odhad výstupu do 512 MiB. Komprimovaný soubor MP4 nebo WebM vzniká v paměti. Zastavení zahodí rozpracovaný výstup. Před stažením Studio kontroluje počet snímků, délku a případnou synchronizaci zvuku. Rychlost exportu závisí na zařízení a počtu dlaždic. Nejde o živou kameru.
+V paměti platí pro oba režimy limit 15 minut a odhad výstupu do 512 MiB. Vstupní klip FastLLVE má v tomto režimu limit 512 MiB. Pro delší záznamy zapni v adaptéru u volby Souvislé video průběžný zápis na disk. Prohlížeč musí podporovat OPFS, zápis do souboru a zámky. Studio kontroluje místo před spuštěním i při zápisu. Hotový soubor stáhni před dalším výpočtem nebo zavřením stránky. Po pádu můžeš v sekci Video odstranit nepoužívané dočasné soubory. Zastavení zahodí rozpracovaný výstup. Před stažením Studio kontroluje počet snímků, délku a případnou synchronizaci zvuku. Rychlost exportu závisí na zařízení a počtu dlaždic. Nejde o živou kameru.
 
 #### Reprodukce časových modelů
 
-Při exportu videa FastLLVE a BRVE se součty a váhy překryvů ukládají jen pro pás vysoký nejvýše 128 řádků. Hotové řádky se průběžně zapisují do obrazu pro enkodér. Například u BRVE s DNG 4000 × 3000 px a výstupem 2000 × 1500 px klesá velikost těchto dvou polí z 57,2 na 4,9 MiB. V paměti zůstává i časové okno vstupů, model, výstupní obraz a zakódované video. Export samostatného souboru float32 si zachovává celý výsledek.
+Při exportu videa FastLLVE a BRVE se součty a váhy překryvů ukládají jen pro pás vysoký nejvýše 128 řádků. Hotové řádky se průběžně zapisují do obrazu pro enkodér. Například u BRVE s DNG 4000 × 3000 px a výstupem 2000 × 1500 px klesá velikost těchto dvou polí z 57,2 na 4,9 MiB. V paměti zůstává i časové okno vstupů, model, výstupní obraz a data kodeku. Při zápisu na disk se zakódované video průběžně ukládá po blocích do dočasného souboru. Export samostatného souboru float32 si zachovává celý výsledek.
 
 Export ověříš po sestavení webu příkazem `python tests/sequence_video.py /cesta/k/vaham`. Test používá indoor.pth a brve.pth, Playwright s Chromiem, FFmpeg s libx264 a ffprobe. Kontroluje dekódované snímky, zvukovou stopu a pořadí syntetických DNG. Pro volitelný test nastav CHECK_DNG_COLOR=1 a CHECK_GPU=1. Pro samostatnou kontrolu BRVE nastav VIDEO_FAMILY=brve. SWIFTSHADER=1 zvolí softwarové WebGPU pro ověření správnosti.
 

@@ -1,9 +1,10 @@
+import {reserveVideo} from './video-store.js?v=seq104'
 const el=id=>document.getElementById(id)
 export async function ports(signal,status){
   const gpu=!el('gpuRow').hidden&&el('portGPU').checked&&!!el('portModel').files.length
   const color=!el('colorRow').hidden&&el('portColor').checked
   const video=el('sequenceOutput').value==='video'?{
-    count:Number(el('windowFrames').value),limit:Number(el('sequenceLimit').value),fps:el('rawFps').valueAsNumber
+    disk:el('sequenceDisk').checked,count:Number(el('windowFrames').value),limit:Number(el('sequenceLimit').value),fps:el('rawFps').valueAsNumber
   }:null
   const job={video,color,family:el('sequenceMode').value,sid:el('sidMode').checked,ratio:el('sidRatio').valueAsNumber,
     simd:el('sidSIMD').checked,file:el('portModel').files[0],manifest:el('portManifest').files[0],inputs:[...el('portFiles').files]}
@@ -23,10 +24,21 @@ export async function ports(signal,status){
   outputs[0].compute=compute
   return outputs
 }
-function attempt(signal,status,job){
+async function attempt(signal,status,job){
+  const lease=job.video?.disk?await reserveVideo():null
+  try{
+    const outputs=await execute(signal,status,lease?{...job,video:{...job.video,handle:lease.handle}}:job)
+    if(lease)outputs[0].dispose=lease.dispose
+    return outputs
+  }catch(error){
+    await lease?.dispose()
+    throw error
+  }
+}
+function execute(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=brve96',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=seq104',{type:'module'})
     const stop=()=>finish(signal.reason)
     const fail=message=>finish(Object.assign(Error(message),{retryCPU:!!job.gpu}))
     const watchdog=()=>setTimeout(()=>fail('Výpočet dvě minuty neohlásil pokrok.'),120000)

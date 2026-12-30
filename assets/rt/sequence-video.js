@@ -1,7 +1,8 @@
 import {openTemporal,previewRaw} from './temporal.js?v=band100'
 import {nativeShape} from './sequences.js?v=raw93'
 import {readCFA} from '../lab/cfa.js?v=brve96'
-import {videoSize} from '../lab/video-size.js?v=rate'
+import {videoSize} from '../lab/video-size.js?v=sr103'
+import {temporaryVideo} from '../lab/video-store.js?v=seq104'
 
 // Each real frame becomes the centre exactly once, even for clips shorter than the window.
 export async function* windows(source,count){
@@ -18,11 +19,11 @@ export async function* windows(source,count){
   }
 }
 
-export async function* negatives(files,fps){
-  if(!(fps>=1&&fps<=60)||!files.length||files.length>900*fps||
+export async function* negatives(files,fps,disk=false){
+  if(!(fps>=1&&fps<=60)||!files.length||(!disk&&files.length>900*fps)||
     new Set(files.map(f=>f.name)).size!==files.length||
     files.some(f=>!f.name.toLowerCase().endsWith('.dng')||f.size>42*1048576))
-    throw Error('Vyber různě pojmenované DNG do 42 MiB každý, 1–60 FPS a nejvýše 15 minut.')
+    throw Error('Vyber různě pojmenované DNG do 42 MiB každý, 1–60 FPS a nad 15 minut zapni zápis na disk.')
   let identity,exposure,i=0
   for(const file of [...files].sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))){
     const raw=readCFA(await file.arrayBuffer(),file.name)
@@ -64,12 +65,14 @@ async function encoder(m,width,height,bitrate,ac){
   throw Error('Chybí kompatibilní enkodér pro obraz a původní zvuk. Zkus jiné rozlišení nebo kodek.')
 }
 
-async function verify(m,buffer,frames,audio,track,end){
-  const check=new m.Input({formats:m.ALL_FORMATS,source:new m.BufferSource(buffer)})
+async function verify(m,blob,frames,audio,track,end,progress){
+  const check=new m.Input({formats:m.ALL_FORMATS,source:new m.BlobSource(blob)})
   try{
     const video=await check.getPrimaryVideoTrack()
     let count=0
-    for await(const packet of new m.EncodedPacketSink(video).packets())count++
+    for await(const packet of new m.EncodedPacketSink(video).packets()){
+      if(++count%512===0)progress('Kontroluji export · '+count+' / '+frames,.99)
+    }
     if(count!==frames||Math.abs(await video.computeDuration()-end)>.06)
       throw Error('Nesouhlasí počet nebo délka výstupních snímků.')
     if(audio){
@@ -84,31 +87,33 @@ async function verify(m,buffer,frames,audio,track,end){
   }finally{check.dispose()}
 }
 
-export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,color},progress){
+export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,color,disk=false,handle},progress){
   const raw=family==='brve'
   if(!globalThis.VideoEncoder||(!raw&&!globalThis.VideoDecoder))throw Error('Pro video potřebuješ WebCodecs.')
   const m=await import('../media/mediabunny.min.mjs')
   const colors=raw&&color&&await import('./dng-color.js?v=band100')
-  let matrix
+  if(disk&&!handle)throw Error('Chybí cílový soubor.')
+  let matrix,temp
   let input,track,audio,source,size,graph,output,origin=0,duration
   try{
     if(raw){
       count=3
-      const iterator=negatives(inputs,fps)
+      const iterator=negatives(inputs,fps,disk)
       const first=await iterator.next()
       const {w,h}=first.value.raw
       // Lock the first white balance for the whole clip to prevent flicker.
       if(colors)matrix=colors.displayMatrix(first.value.raw.colorProfile())
       duration=inputs.length/fps
-      size=videoSize(w/2,h/2,{size:'native'},duration)
+      if(Math.max(w,h)>7680||Math.min(w,h)>4320)throw Error('Výstup BRVE může mít nejvýše 3840 × 2160 px nebo na výšku.')
+      size=videoSize(w/2,h/2,{size:'native',disk},duration)
       source=(async function*(){
         yield first.value
         first.value=null
         yield* iterator
       })()
     }else{
-      if(inputs.length!==1||inputs[0].size>512*1048576||![256,512,960,1920].includes(limit))
-        throw Error('Vyber jedno video do 512 MiB a velikost náhledu.')
+      if(inputs.length!==1||(!disk&&inputs[0].size>512*1048576)||![256,512,960,1920].includes(limit))
+        throw Error('Vyber jedno video a velikost náhledu. Nad 512 MiB zapni zápis na disk.')
       input=new m.Input({formats:m.ALL_FORMATS,source:new m.BlobSource(inputs[0])})
       track=await input.getPrimaryVideoTrack()
       audio=await input.getPrimaryAudioTrack()
@@ -116,9 +121,9 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
       const tracks=audio?[track,audio]:[track]
       origin=await input.getFirstTimestamp(tracks)
       duration=await input.computeDuration(tracks)-origin
-      if(!(duration>0&&duration<=900))throw Error('Vyber klip do 15 minut.')
+      if(!disk&&duration>900)throw Error('Nad 15 minut zapni zápis na disk.')
       size=videoSize(await track.getDisplayWidth(),await track.getDisplayHeight(),
-        limit===1920?{size:'1080'}:{bounds:{w:limit,h:limit}},duration)
+        limit===1920?{size:'1080',disk}:{disk,bounds:{w:limit,h:limit}},duration)
       source=decode(m,track,size.w,size.h,origin)
     }
     const {w,h,bitrate}=size
@@ -126,9 +131,11 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
     const ac=await audio?.getCodec()
     if(audio&&!ac)throw Error('Neznámý zvukový kodek.')
     const {format,codec,ext}=await encoder(m,w,h,bitrate,ac)
+    if(disk)temp=await temporaryVideo(size.estimate,handle)
     progress('Ověřuji váhy a načítám model…',0)
     graph=await openTemporal(family,file,1,gpu)
-    const target=new m.BufferTarget()
+    if(temp)await temp.start(ext)
+    const target=temp?new m.StreamTarget(temp.writable,{chunked:true,chunkSize:2**20}):new m.BufferTarget()
     output=new m.Output({format,target})
     const canvas=new OffscreenCanvas(w,h),ctx=canvas.getContext('2d')
     const image=ctx.createImageData(w,h)
@@ -174,11 +181,15 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
     await Promise.all([pictures(),music()])
     progress('Kontroluji export…',.99)
     await output.finalize()
-    await verify(m,target.buffer,frames,audio,track,end)
+    const type='video/'+ext
+    const stored=await temp?.file()
+    const blob=stored?stored.slice(0,stored.size,type):new Blob([target.buffer],{type})
+    await verify(m,blob,frames,audio,track,end,progress)
     const info=family.toUpperCase()+' · '+frames+' snímků · '+w+' × '+h+' · '+codec+' · '+(ac||'bez zvuku')+(matrix?' · profil DNG':'')
-    return {blob:new Blob([target.buffer],{type:'video/'+ext}),ext,info}
+    return {blob,ext,info:info+(disk?' · zápis na disk':'')}
   }finally{
     if(output?.state==='started')await output.cancel().catch(()=>{})
+    await temp?.dispose()
     input?.dispose()
     await graph?.close()
   }

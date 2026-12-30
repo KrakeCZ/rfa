@@ -71,7 +71,7 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color})
   if(video){
     if(!['brve','fastllve'].includes(family)||sid||!file||manifest)
       throw Error('Pro video vyber původní váhy FastLLVE nebo BRVE a nech JSON prázdný.')
-    const {sequenceVideo}=await import('./sequence-video.js?v=band100')
+    const {sequenceVideo}=await import('./sequence-video.js?v=seq104')
     return [await sequenceVideo(family,file,inputs,{...video,gpu,color},(progress,fraction)=>postMessage({progress,fraction}))]
   }
   let packed
