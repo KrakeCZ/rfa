@@ -9,7 +9,8 @@ export function compareTile(cpu,gpu){
 
 export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,split=null,reuseInput=false){
   const tested=new Set()
-  let engine,trunk,upload,readback
+  let engine,trunk,upload,readback,baseline
+  const quality={checked:0,replaced:0,maxError:0}
   function releaseOutput(){
     const old=readback
     readback=null
@@ -84,7 +85,12 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
     const key=shape.join()
     const args=[input,output,data,shape,expected]
     let reference
-    if(gpu&&!tested.has(key)){
+    if(gpu&&split?.verifyEvery){
+      // A tiny drift at a Sign input can affect a later frame even when
+      // the first tile passed. Keep the unmodified CPU graph for this job.
+      baseline??=await create('wasm')
+      reference=await predict(baseline,...args)
+    }else if(gpu&&!tested.has(key)){
       const cpu=await create('wasm')
       try{reference=await predict(cpu,...args)}
       finally{await cpu.session.release()}
@@ -102,7 +108,17 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
         values=await predict(engine,...args)
       }
       if(reference){
-        compareTile(reference,values)
+        if(split?.verifyEvery){
+          let delta=0
+          if(reference.length!==values.length)throw Error('Chybná délka výstupu BRVE.')
+          for(let i=0;i<values.length;i++)delta=Math.max(delta,Math.abs(reference[i]-values[i]))
+          quality.checked++
+          quality.maxError=Math.max(quality.maxError,delta)
+          if(delta>1/255){
+            quality.replaced++
+            return reference
+          }
+        }else compareTile(reference,values)
         tested.add(key)
       }
       return values
@@ -112,8 +128,8 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
     }
   }
   async function close(){
-    try{await Promise.all([engine?.session.release(),trunk?.session.release()])}
+    try{await Promise.all([engine?.session.release(),trunk?.session.release(),baseline?.session.release()])}
     finally{try{releaseOutput()}finally{releaseUpload()}}
   }
-  return {run,close}
+  return {run,close,quality}
 }

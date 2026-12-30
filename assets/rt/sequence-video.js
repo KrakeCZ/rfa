@@ -1,4 +1,4 @@
-import {openTemporal,previewRaw} from './temporal.js?v=raw107'
+import {openTemporal,previewRaw} from './temporal.js?v=deep108'
 import {nativeShape} from './sequences.js?v=raw107'
 import {readCFA} from '../lab/cfa.js?v=raw107'
 import {videoSize} from '../lab/video-size.js?v=sr103'
@@ -193,7 +193,7 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
     const blob=stored?stored.slice(0,stored.size,type):new Blob([target.buffer],{type})
     await verify(m,blob,frames,audio,track,end,progress)
     const info=family.toUpperCase()+' · '+frames+' snímků · '+w+' × '+h+' · '+codec+' · '+(ac||'bez zvuku')+(matrix?' · profil DNG':'')
-    return {blob,ext,info:info+(disk?' · zápis na disk':'')}
+    return {blob,ext,quality:graph.quality,info:info+(disk?' · zápis na disk':'')}
   }finally{
     if(output?.state==='started')await output.cancel().catch(()=>{})
     await temp?.dispose()

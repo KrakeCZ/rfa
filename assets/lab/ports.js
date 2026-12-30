@@ -6,14 +6,19 @@ export async function ports(signal,status){
   const video=el('sequenceOutput').value==='video'?{
     disk:el('sequenceDisk').checked,count:Number(el('windowFrames').value),limit:Number(el('sequenceLimit').value),fps:el('rawFps').valueAsNumber
   }:null
-  const job={video,color,decoder:gpu&&el('portDecoder').checked,family:el('sequenceMode').value,sid:el('sidMode').checked,ratio:el('sidRatio').valueAsNumber,
+  const mode=gpu&&el('sequenceMode').value==='brve'?el('portDecoder').value:'base'
+  const job={video,color,decoder:mode==='deep'?'deep':mode==='last',family:el('sequenceMode').value,sid:el('sidMode').checked,ratio:el('sidRatio').valueAsNumber,
     simd:el('sidSIMD').checked,file:el('portModel').files[0],manifest:el('portManifest').files[0],inputs:[...el('portFiles').files]}
   let outputs,compute='ONNX CPU'
   if(gpu&&navigator.gpu){
     try{
       status('WebGPU · ověřuji výpočet proti CPU…')
       outputs=await attempt(signal,status,{...job,gpu:true})
-      compute=job.family==='brve'?'WebGPU + CPU · rekonstrukce na GPU'+(job.decoder?' · poslední blok dekodéru':''):'WebGPU + CPU'
+      compute=job.family==='brve'?'WebGPU + CPU · rekonstrukce na GPU'+(mode==='last'?' · poslední blok dekodéru':''):'WebGPU + CPU'
+      if(mode==='deep'){
+        const {checked,replaced,maxError}=outputs[0].quality
+        compute+=' · dvě úrovně dekodéru · ověřeno '+checked+' · nahrazeno CPU '+replaced+' · max. odchylka před náhradou '+maxError.toPrecision(3)
+      }
     }catch(error){
       if(!error.retryCPU||signal.aborted)throw error
       compute='CPU · záloha po chybě WebGPU'
@@ -38,7 +43,7 @@ async function attempt(signal,status,job){
 function execute(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=raw107',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=deep108',{type:'module'})
     const stop=()=>finish(signal.reason)
     const fail=message=>finish(Object.assign(Error(message),{retryCPU:!!job.gpu}))
     const watchdog=()=>setTimeout(()=>fail('Výpočet dvě minuty neohlásil pokrok.'),120000)

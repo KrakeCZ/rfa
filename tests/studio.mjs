@@ -441,6 +441,7 @@ console.log('DNG neutral, sRGB, invalid matrices and per-shape GPU checks passed
   const {checkedGraph}=await import('../assets/rt/checked-graph.js')
   await assert.rejects(splitBrve(new Uint8Array(8)),/otisk/)
   await assert.rejects(splitBrve(new Uint8Array(8),true),/otisk/)
+  await assert.rejects(splitBrve(new Uint8Array(8),'deep'),/otisk/)
   const calls=[],closed=[]
   let borrowed
   const mock=async(name,backend)=>{
@@ -524,7 +525,7 @@ console.log('ActiveArea in packed strips and padded tiles, masks and sensor iden
   console.log('RGB and RGGB video bands match full float frames, including reused scratch')
 }
 
-for(const channels of [28,52]){
+for(const channels of [28,52,64]){
   const {checkedGraph}=await import('../assets/rt/checked-graph.js')
   const previous=globalThis.GPUBufferUsage
   globalThis.GPUBufferUsage={STORAGE:1,COPY_DST:2,COPY_SRC:4}
@@ -645,3 +646,28 @@ for(const bits of [10,12,14,16])for(const le of [true,false]){
   assert.equal(sid.data[0],Math.fround(expected))
 }
 console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal data OK')
+
+{
+  const {checkedGraph}=await import('../assets/rt/checked-graph.js')
+  let tile=0,released=0
+  const mock=async name=>({ort:{Tensor:class {dispose(){}}},verify(){},session:{
+    release(){released++},
+    async run(){
+      const trunk=name==='trunk'
+      const dims=trunk?[1,64,128,128]:[2]
+      const values=trunk?new Float32Array(64*128*128):name==='head'?
+        Float32Array.of(.001,++tile===2?.01:0):Float32Array.of(0,0)
+      return {[trunk?'packed':'result']:{type:'float32',dims,dispose(){},getData:async()=>values}}
+    }
+  }})
+  const graph=await checkedGraph('full',true,false,mock,{trunk:'trunk',head:'head',channels:64,verifyEvery:true})
+  const run=()=>graph.run('frames','result',null,[1,3,128,128,4],[2])
+  try{
+    assert.equal((await run())[0],Math.fround(.001))
+    assert.deepEqual([...(await run())],[0,0])
+    assert.equal((await run())[0],Math.fround(.001))
+    assert.deepEqual(graph.quality,{checked:3,replaced:1,maxError:Math.fround(.01)})
+  }finally{await graph.close()}
+  assert.equal(released,3)
+  console.log('BRVE checks later tiles, replaces the entire drifting tile and resumes')
+}

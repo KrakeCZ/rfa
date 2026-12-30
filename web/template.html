@@ -183,9 +183,16 @@
        <option value="two-shots">2-Shots · DNG nebo vlastní ONNX</option>
        <option value="glow-fm">GLOW-FM · 1 RGB, generativní výstup</option>
       </select></label>
-      <label class="check" hidden id="gpuRow"><input type="checkbox" id="portGPU"> WebGPU · ověřit první dlaždici proti CPU</label>
-      <small hidden id="gpuNote">Experiment pro původní váhy bez JSON. U BRVE běží na GPU závěrečná rekonstrukce snímku. Při chybě nebo odchylce nad 1/255 začne výpočet znovu na CPU.</small>
-      <label class="check" hidden id="decoderRow"><input type="checkbox" id="portDecoder"> BRVE · poslední blok dekodéru přes WebGPU · experiment (vyšší přenos dat)</label>
+      <label class="check" hidden id="gpuRow"><input type="checkbox" id="portGPU"> WebGPU · ověřit výstup proti CPU</label>
+      <small hidden id="gpuNote">Experiment pro původní váhy bez JSON. První dlaždici každé velikosti kontrolujeme proti CPU. Při chybě WebGPU se úloha zopakuje na CPU.</small>
+      <label hidden id="decoderRow">BRVE · rozsah WebGPU
+       <select id="portDecoder">
+        <option value="base">Rekonstrukce</option>
+        <option value="last">Rekonstrukce a poslední blok dekodéru</option>
+        <option value="deep">Dvě úrovně dekodéru · kontrola každé dlaždice</option>
+       </select>
+       <small>U dvou úrovní počítá každou dlaždici také CPU. Pokud se výstup liší o více než 1/255, použije se celá dlaždice z CPU. Kontrola je pomalejší a vyžaduje více paměti.</small>
+      </label>
       <label class="check" hidden id="colorRow"><input type="checkbox" id="portColor"> BRVE · barvy z profilu DNG pro PNG a video</label>
       <details class="library" id="portLibrary" hidden></details>
       <label hidden>Výstup adaptéru<select id="sequenceOutput"><option value="frame">Jeden výstup ze série</option><option value="video">Souvislé video</option></select></label>

@@ -36,7 +36,7 @@ def fold_brve_constants(model):
     nodes.extend(kept)
 
 
-def hybrid_recipe(model, extended=False):
+def hybrid_recipe(model, extended=False, deep=False):
     """Build two graphs as slices of the verified model plus weight-free literals."""
     import base64
     import hashlib
@@ -57,7 +57,28 @@ def hybrid_recipe(model, extended=False):
 
     # The last decoder block is frame-local. Pass its two input maps
     # for the centre frame only. Its channel attention reduces spatial axes.
-    if extended:
+    before, after = [], []
+    cut = 77 if extended else 7
+    if deep:
+        # Keep the original three-frame temporal work on CPU. The last
+        # two resolutions operate independently on each batch item.
+        assert extended
+        cut = 385
+        decoder = list(g.node[-cut:-7])
+        low, skip1, fusion = [g.node[i].output[0] for i in (-386, -1164, -1233)]
+        assert decoder[0].input[0] == low and decoder[-1].output[0] == feature
+        maps, sizes, params = [low, skip1, fusion], [12, 24, 24, 4], 38
+        alias = g.node[0]
+        assert alias.name == 'Identity_3897' and alias.input[0] == g.initializer[-16].name
+        extra = [alias, g.node[-13345], *decoder]
+        # Reinterpret the 48x64x64 plane as 12x128x128 for transport only.
+        def reshape(source, target, shape):
+            key = target + '_shape'
+            return [node('Constant', [], [key], value=numpy_helper.from_array(np.array(shape, np.int64))),
+                    node('Reshape', [source, key], [target])]
+        before = reshape('middleLow', 'middle', [1, 12, 128, 128])
+        after = reshape('lowPacked', low, [1, 48, 64, 64])
+    elif extended:
         decoder = list(g.node[-77:-7])
         left, right = g.node[-78].output[0], g.node[-1233].output[0]
         assert decoder[-1].output[0] == feature and decoder[-1].input[1] == right
@@ -67,10 +88,12 @@ def hybrid_recipe(model, extended=False):
         maps, extra, params = [left, right], [minus_one, *decoder], 8
     else:
         maps, extra, params = [feature], [], 2
-    sizes = [24]*len(maps)+[4]
+    if not deep:
+        sizes = [24]*len(maps)+[4]
+    outputs = ['lowPacked', *maps[1:]] if deep else maps
     channels = sum(sizes)
     head = helper.make_model(helper.make_graph([
-        node('Split', ['packed', 'sizes'], [*maps, 'residual'], axis=1),
+        node('Split', ['packed', 'sizes'], [*outputs, 'residual'], axis=1), *after,
         *extra, conv, node('Add', [conv.output[0], 'residual'], ['sum']), divisor,
         node('Div', ['sum', divisor.output[0]], ['scaled']),
         node('Transpose', ['scaled'], ['result'], perm=[0, 2, 3, 1])],
@@ -79,13 +102,17 @@ def hybrid_recipe(model, extended=False):
         opset_imports=list(trunk.opset_import), ir_version=trunk.ir_version)
 
     centre = gather.input[1]
-    del g.node[-(77 if extended else 7):]
+    del g.node[-cut:]
+    if deep:
+        del g.node[0]
+    last_cpu = g.node[-1]
     del g.initializer[-params:]
     del g.output[:]
-    names = ['middle', 'fusion'][:len(maps)]
+    names = ['middle', 'skip1', 'fusion'] if deep else ['middle', 'fusion'][:len(maps)]
+    gathered = ['middleLow', *names[1:]] if deep else names
     g.node.extend([
         node('Constant', [], ['centreIndex'], value=numpy_helper.from_array(np.array([1], np.int64))),
-        *(node('Gather', [source, 'centreIndex'], [name], axis=0) for source,name in zip(maps,names)),
+        *(node('Gather', [source, 'centreIndex'], [name], axis=0) for source,name in zip(maps,gathered)), *before,
         node('Gather', [skip, centre], ['residual'], axis=1),
         node('Concat', [*names, 'residual'], ['packed'], axis=1)])
     g.output.append(info('packed', channels))
@@ -109,5 +136,5 @@ def hybrid_recipe(model, extended=False):
 
     spans = [(decoder[0], conv)] if extended else []
     spans.append((head.graph.initializer[0], head.graph.initializer[-2]))
-    return dict(trunk=recipe(trunk, [(g.node[0], g.node[-4-len(maps)]), (g.initializer[0], g.initializer[-1])]),
+    return dict(trunk=recipe(trunk, [(g.node[0], last_cpu), (g.initializer[0], g.initializer[-1])]),
                 head=recipe(head, spans))
