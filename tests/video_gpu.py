@@ -75,16 +75,18 @@ def split_transfer(browser, url):
       const {makeBridge}=await import('../assets/rt/brve-bridge.js')
       const left=await openGraph(trunk,'webgpu',1)
       const right=await openGraph(head,'webgpu',1)
-      const bridge=await makeBridge(left.ort,{frames:dims,packed:dims},'packed')
+      const levels=new Float32Array(56)
+      levels[55]=.25
+      const bridge=await makeBridge(left.ort,{frames:dims,packed:dims},{packed:levels})
       try{
         const ref=new Float32Array(a.length)
-        for(const [x,y,expected] of [[0,2**-26,1],[.5,.501,0],[.5,.6,1],[0,0,0]]){
+        for(const [x,y,expected] of [[0,2**-26,1],[.249,.251,1],[.25,.251,1],[.5,.501,0],[.5,.6,1],[0,0,0]]){
           a.fill(0)
           ref.fill(0)
           a[a.length-1]=x
           ref[a.length-1]=y
           const {count,signFix}=await bridge.run(left,a,{packed:ref})
-          if(count!==expected||signFix!==(y===2**-26))throw Error('Incorrect BRVE correction count')
+          if(count!==expected||signFix!==(y===2**-26||y===.251))throw Error('Incorrect BRVE correction count')
           const {result}=await right.session.run({packed:bridge.input('packed')})
           try{
             const data=await result.getData()

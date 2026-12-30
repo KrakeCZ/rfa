@@ -5,7 +5,24 @@ const code=`
 @group(0) @binding(1) var<storage, read> reference: array<f32>;
 @group(0) @binding(2) var<storage, read_write> status: atomic<u32>;
 
-override checkSign: bool = false;
+struct Limits {
+  area: u32,
+  channels: u32,
+  branches: u32,
+  threshold: array<f32>
+}
+@group(0) @binding(3) var<storage, read> limits: Limits;
+
+// Compare against -bias directly. Equality is a distinct Sign output.
+fn changed(a:f32,b:f32,i:u32) -> bool {
+  if (limits.branches==0u) {return false;}
+  let c=(i/limits.area)%limits.channels;
+  for(var k=0u;k<limits.branches;k++){
+    let t=limits.threshold[c+k*limits.channels];
+    if ((a<t)!=(b<t) || (a>t)!=(b>t)) {return true;}
+  }
+  return false;
+}
 @compute @workgroup_size(128)
 fn check(@builtin(global_invocation_id) id: vec3u) {
   let i=id.x;
@@ -13,7 +30,7 @@ fn check(@builtin(global_invocation_id) id: vec3u) {
   let bits=value[i];
   if ((bits & 0x7f800000u)==0x7f800000u) {
     atomicOr(&status,4u);
-  } else if (checkSign && sign(bitcast<f32>(bits))!=sign(reference[i])) {
+  } else if (changed(bitcast<f32>(bits),reference[i],i)) {
     atomicOr(&status,8u);
   } else if (abs(bitcast<f32>(bits)-reference[i])>=1.0/255.0) {
     // Conservatively include the f32 rounding boundary.
@@ -22,13 +39,12 @@ fn check(@builtin(global_invocation_id) id: vec3u) {
   if (i==0u) {atomicOr(&status,1u);}
 }`
 
-export async function makeBridge(ort,shapes,signInput){
+export async function makeBridge(ort,shapes,thresholds){
   const device=ort.env.webgpu.device
   const {STORAGE,COPY_SRC,COPY_DST,MAP_READ}=GPUBufferUsage
   const usage=STORAGE|COPY_SRC|COPY_DST
-  const compile=checkSign=>device.createComputePipelineAsync({layout:'auto',
-    compute:{module:device.createShaderModule({code}),entryPoint:'check',constants:{checkSign}}})
-  const normal=await compile(false),sign=await compile(true)
+  const pipeline=await device.createComputePipelineAsync({layout:'auto',
+    compute:{module:device.createShaderModule({code}),entryPoint:'check'}})
   const slots=new Map(),buffers=[]
   const stride=device.limits.minStorageBufferOffsetAlignment
   const align=n=>Math.ceil(n/stride)*stride
@@ -43,7 +59,13 @@ export async function makeBridge(ort,shapes,signInput){
       const dims=shapes[name],size=dims.reduce((n,d)=>n*d,4)
       const gpu=buffer(size,usage)
       const tensor=ort.Tensor.fromGpuBuffer(gpu,{dataType:'float32',dims})
-      slots.set(name,{gpu,tensor,size})
+      const levels=thresholds[name]
+      const config=new Uint32Array(3+(levels?.length||1))
+      config.set(levels?[dims[2]*dims[3],dims[1],levels.length/dims[1]]:[1,1,0])
+      if(levels)new Float32Array(config.buffer,12).set(levels)
+      const limits=buffer(config.byteLength,STORAGE|COPY_DST)
+      device.queue.writeBuffer(limits,0,config)
+      slots.set(name,{gpu,tensor,size,limits})
     }
     return slots.get(name)
   }
@@ -82,12 +104,12 @@ export async function makeBridge(ort,shapes,signInput){
       if(ref[name]?.byteLength!==size)throw Error('Chybí reference BRVE.')
       offsets.push(offset)
       device.queue.writeBuffer(refs,offset,ref[name])
-      const pipeline=name===signInput?sign:normal
       pass.setPipeline(pipeline)
       pass.setBindGroup(0,device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
         {binding:0,resource:{buffer:gpu,size}},
         {binding:1,resource:{buffer:refs,offset,size}},
-        {binding:2,resource:{buffer:flags,offset:i*stride,size:4}}
+        {binding:2,resource:{buffer:flags,offset:i*stride,size:4}},
+        {binding:3,resource:{buffer:slot(name).limits}}
       ]}))
       pass.dispatchWorkgroups(Math.ceil(size/512))
       offset+=align(size)

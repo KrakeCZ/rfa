@@ -1,7 +1,7 @@
-import {makeBridge} from './brve-bridge.js'
-import recipe from './brve-stages.js?v=bridge113'
+import {makeBridge} from './brve-bridge.js?v=threshold114'
+import recipe from './brve-stages.js?v=threshold114'
 import {openGraph} from './onnx.js?v=check95'
-import {assembleBrve} from './temporal.js?v=bridge113'
+import {assembleBrve} from './temporal.js?v=threshold114'
 
 const shape=[1,3,128,128,4],output=[1,128,128,4]
 const shapes={...recipe.shapes,frames:shape,result:output}
@@ -36,13 +36,46 @@ async function execute(runtime,inputs,bridge){
   }
 }
 
+function readThresholds(bytes){
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
+  const thresholds={}
+  for(const [name,offsets] of Object.entries(recipe.biases)){
+    const channels=shapes[name][1]
+    const levels=new Float32Array(channels*offsets.length)
+    offsets.forEach((start,k)=>{
+      for(let c=0;c<channels;c++){
+        const bias=view.getFloat32(start+4*c,true)
+        if(!Number.isFinite(bias))throw Error('Neplatný práh BRVE.')
+        levels[k*channels+c]=-bias
+      }
+    })
+    thresholds[name]=levels
+  }
+  return thresholds
+}
+
+function signChanged(name,values,target,levels){
+  if(!levels)return false
+  const [,channels,h,w]=shapes[name],area=h*w
+  for(let block=0;block<values.length/area;block++){
+    for(let k=block%channels;k<levels.length;k+=channels){
+      const t=levels[k]
+      for(let i=block*area;i<(block+1)*area;i++)
+        if((values[i]<t)!==(target[i]<t)||(values[i]>t)!==(target[i]>t))return true
+    }
+  }
+  return false
+}
+
 export function stagedBrve(bytes,open=openGraph,assemble=assembleBrve){
+  const thresholds=readThresholds(bytes)
   const stages=[],quality={checked:0,replaced:0,maxError:0,corrected:0}
   let cpu,bridge
   async function run(input,out,data,dims,expected,progress=()=>{}){
     if(input!=='frames'||out!=='result'||dims.join()!==shape.join()||expected.join()!==output.join())
       throw Error('Neplatná dlaždice BRVE.')
     const state={frames:data}
+    let fixed=false
     cpu??=await open(await assemble(bytes,recipe.baseline),'wasm',1)
     const ref=await execute(cpu,state)
     progress('CPU')
@@ -50,11 +83,11 @@ export function stagedBrve(bytes,open=openGraph,assemble=assembleBrve){
       for(const [i,part] of recipe.stages.entries()){
         stages[i]??=await open(await assemble(bytes,part),'webgpu',1)
         if(!i&&stages[i].ort.env?.webgpu?.device&&stages[i].ort.Tensor.fromGpuBuffer)
-          bridge??=await makeBridge(stages[i].ort,shapes,recipe.signInput)
+          bridge??=await makeBridge(stages[i].ort,shapes,thresholds)
         if(bridge&&i<recipe.stages.length-1){
           const {count,signFix}=await bridge.run(stages[i],data,ref)
           quality.corrected+=count
-          quality.signFixes=(quality.signFixes??0)+Number(signFix)
+          fixed||=signFix
           quality.gpuChecks=(quality.gpuChecks??0)+stages[i].session.outputNames.length
           for(const name of stages[i].session.outputNames)delete ref[name]
           progress('WebGPU '+(i+1)+' / '+recipe.stages.length)
@@ -67,7 +100,9 @@ export function stagedBrve(bytes,open=openGraph,assemble=assembleBrve){
           let delta=0
           for(let j=0;j<value.length;j++)delta=Math.max(delta,Math.abs(value[j]-target[j]))
           // Reset accumulated drift before the next binary activation.
-          const replace=delta>1/255||(name===recipe.signInput&&value.some((x,j)=>Math.sign(x)!==Math.sign(target[j])))
+          const changed=signChanged(name,value,target,thresholds[name])
+          fixed||=changed
+          const replace=delta>1/255||changed
           state[name]=replace?target:value
           if(name==='result'){
             quality.checked++
@@ -78,6 +113,7 @@ export function stagedBrve(bytes,open=openGraph,assemble=assembleBrve){
         progress('WebGPU '+(i+1)+' / '+recipe.stages.length)
       }
       if(!state.result)throw Error('Chybí výstup BRVE.')
+      quality.signFixes=(quality.signFixes??0)+Number(fixed)
       return state.result
     }catch(error){throw Object.assign(Error(error.message),{retryCPU:true})}
   }

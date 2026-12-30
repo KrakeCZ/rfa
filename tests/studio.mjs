@@ -683,10 +683,10 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
 
 {
   const {stagedBrve}=await import('../assets/rt/brve-pipeline.js')
-  const {default:recipe}=await import('../assets/rt/brve-stages.js?v=bridge113')
+  const {default:recipe}=await import('../assets/rt/brve-stages.js?v=threshold114')
   const opened=[],closed=[],progress=[]
   const drift=[.003,.01521,.002,NaN]
-  const tap=recipe.signInput,out=[1,128,128,4]
+  const tap=Object.keys(recipe.biases)[0],out=[1,128,128,4]
   const mock=async (part,backend)=>{
     opened.push(backend)
     const index=recipe.stages.indexOf(part)
@@ -705,14 +705,14 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
       }
     }}
   }
-  const graph=stagedBrve(null,mock,(_,part)=>part)
+  const graph=stagedBrve(new Uint8Array(Math.max(...Object.values(recipe.biases).flat())+192),mock,(_,part)=>part)
   const run=()=>graph.run('frames','result',new Float32Array(196608),[1,3,128,128,4],out,m=>progress.push(m))
   try{
     assert.equal((await run())[0],Math.fround(.003))
     assert.equal((await run())[0],0)
     assert.equal((await run())[0],Math.fround(.002))
     assert.equal(progress.length,27)
-    assert.deepEqual(graph.quality,{checked:3,replaced:1,corrected:3,maxError:Math.fround(.01521)})
+    assert.deepEqual(graph.quality,{checked:3,replaced:1,corrected:3,signFixes:3,maxError:Math.fround(.01521)})
     await assert.rejects(run(),error=>error.retryCPU===true)
   }finally{await graph.close()}
   assert.deepEqual(opened,['wasm',...Array(8).fill('webgpu')])
