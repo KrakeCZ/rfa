@@ -1,4 +1,4 @@
-import {profiles} from '../rt/profiles.js?v=size1'
+import {profiles} from '../rt/profiles.js?v=shape106'
 
 export function catalog(container,open){
   const select=container.querySelector('select')

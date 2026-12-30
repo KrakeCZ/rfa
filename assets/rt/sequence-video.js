@@ -1,6 +1,6 @@
-import {openTemporal,previewRaw} from './temporal.js?v=decoder105'
-import {nativeShape} from './sequences.js?v=raw93'
-import {readCFA} from '../lab/cfa.js?v=brve96'
+import {openTemporal,previewRaw} from './temporal.js?v=shape106'
+import {nativeShape} from './sequences.js?v=shape106'
+import {readCFA} from '../lab/cfa.js?v=shape106'
 import {videoSize} from '../lab/video-size.js?v=sr103'
 import {temporaryVideo} from '../lab/video-store.js?v=seq104'
 

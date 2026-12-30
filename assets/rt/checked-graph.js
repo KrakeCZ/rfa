@@ -7,19 +7,26 @@ export function compareTile(cpu,gpu){
     throw Error('Výstup WebGPU se liší od CPU.')
 }
 
-export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,split=null){
+export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,split=null,reuseInput=false){
   const tested=new Set()
   let engine,trunk,upload
-  // The split BRVE head always consumes the same packed feature shape.
+  function releaseUpload(){
+    const old=upload
+    upload=null
+    try{old?.tensor.dispose()}finally{old?.buffer.destroy()}
+  }
+  // FastLLVE windows can change shape. BRVE uses a fixed feature shape.
   // Refresh its contents on every tile, keeping one GPU allocation per job.
   function uploadFeatures(data,shape){
     const {ort}=engine,device=ort.env?.webgpu?.device
     if(!device||!ort.Tensor.fromGpuBuffer)return
+    const key=shape.join()
+    if(upload&&upload.key!==key)releaseUpload()
     if(!upload){
       const buffer=device.createBuffer({size:data.byteLength,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST|GPUBufferUsage.COPY_SRC})
       try{
         const tensor=ort.Tensor.fromGpuBuffer(buffer,{dims:shape,dataType:'float32'})
-        upload={buffer,tensor}
+        upload={buffer,tensor,key}
       }catch(error){buffer.destroy();throw error}
     }
     device.queue.writeBuffer(upload.buffer,0,data)
@@ -27,7 +34,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
   }
   const create=backend=>open(bytes,backend,1,undefined,disableFusion)
   async function predict(runtime,input,output,data,shape,expected,consume){
-    const shared=split&&runtime===engine&&input==='packed'?uploadFeatures(data,shape):null
+    const shared=gpu&&runtime===engine&&(reuseInput||(split&&input==='packed'))?uploadFeatures(data,shape):null
     const tensor=shared??new runtime.ort.Tensor('float32',data,shape)
     let result
     try{
@@ -74,9 +81,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
   }
   async function close(){
     try{await Promise.all([engine?.session.release(),trunk?.session.release()])}
-    finally{
-      try{upload?.tensor.dispose()}finally{upload?.buffer.destroy();upload=null}
-    }
+    finally{releaseUpload()}
   }
   return {run,close}
 }

@@ -27,11 +27,13 @@ Po otevření souboru v režimu **Vlastní model** zvol **Rozlišení vstupu mod
 | Profil | Dostupná strana čtvercového vstupu v px |
 |---|---|
 | MobileIE-6Ch, SCI, Multinex a Multinex-Nano | 128, 160, 192, 224, 256, 320, 384, 448, 512 |
+| Retinexformer · LOL-v1 | 128, 160, 192 |
+| HVI-CIDNet · Generalization | 128, 160, 192, 224, 256 |
 | Zero-DCE++ | 144, 192, 240, 288, 336, 384, 432, 480 |
 
-Zero-DCE++ zmenšuje vstup faktorem 12. Pro ostatní rozměry ani jiné převody stejné rodiny podporu nepředpokládáme. Retinexformer, HVI-CIDNet, MobileIE LOL-v1, CPGA-Net a vlastní TFLite zůstávají na rozměrech profilu. MIRNet DR má samostatnou předvolbu.
+Zero-DCE++ zmenšuje vstup faktorem 12. Pro ostatní rozměry ani jiné převody stejné rodiny podporu nepředpokládáme. MobileIE LOL-v1, CPGA-Net a vlastní TFLite zůstávají na rozměrech profilu. MIRNet DR má samostatnou předvolbu.
 
-Pracovní kopie ONNX dostane po kontrole otisku grafu a přesné koncové struktury nové H a W na vstupu i výstupu. Pracovní vlákno kontroluje nabídku velikostí i skutečný tvar výsledku. Původní soubor a knihovna se nemění. Kontrolu všech šablon bez vah spustí `node tests/camera.mjs`. Po sestavení lze spustit `python tests/input_sizes.py cesta/k/model_best.pt` a připojit další soubory z tabulky jako argumenty. Test spouští dostupné varianty na CPU v Chromiu. Pro MobileIE-6Ch navíc ověří virtuální kameru a samostatnou volbu laboratoře.
+HVI používá dynamické rozměry už v grafu. Retinexformer vyžaduje také kontrolu a přepočet 51 konstant pro rozměry a plochy uvnitř sítě. U statických grafů s podporou změny rozlišení pracovní kopie ONNX dostane po kontrole otisku grafu a přesné koncové struktury nové H a W na vstupu i výstupu. Pracovní vlákno kontroluje nabídku velikostí i skutečný tvar výsledku. Původní soubor a knihovna se nemění. Kontrolu všech šablon bez vah spustí `node tests/camera.mjs`. Po sestavení lze spustit `python tests/input_sizes.py cesta/k/model_best.pt` a připojit další soubory z tabulky jako argumenty. Test spouští dostupné varianty na CPU v Chromiu. Pro MobileIE-6Ch navíc ověří virtuální kameru a samostatnou volbu laboratoře.
 
 ## Volba režimu
 

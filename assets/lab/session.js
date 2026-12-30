@@ -61,7 +61,7 @@ export function session(config,signal,report) {
     signal.throwIfAborted()
     try {
       if(!ready){
-        worker=computeWorker(new URL(onnx?'../rt/astro-worker.js?v=auto1':'../rt/camera-worker.js?v=prep1',import.meta.url),accelerator,config.kind)
+        worker=computeWorker(new URL(onnx?'../rt/astro-worker.js?v=auto1':'../rt/camera-worker.js?v=shape106',import.meta.url),accelerator,config.kind)
         const msg=await ask({type:'init',kind:config.kind,edge:config.edge,file:config.file,
           options:{side:config.w,hash:config.hash,accelerator,power:settings.power,target:settings.target,threads:settings.threads}})
         backend=msg.backend

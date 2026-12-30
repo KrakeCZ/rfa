@@ -27,7 +27,7 @@ export function readCFA(buffer,role){
     const k=tags.get(id)
     if(k==null)return []
     const type=u16(k+2),n=u32(k+4),step=({1:1,2:1,3:2,4:4,5:8,10:8,13:4})[type]
-    check(step&&n&&n<=8192&&(type!==10||[50721,50722,50723,50724].includes(id)))
+    check(step&&n&&n<=(id===50712?65536:8192)&&(type!==10||[50721,50722,50723,50724].includes(id)))
     const start=n*step>4?u32(k+8):k+8
     range(start,n*step)
     return Array.from({length:n},(_,i)=>{
@@ -60,7 +60,12 @@ export function readCFA(buffer,role){
     num(277,1)===1&&num(339,1)===1&&num(274,1)===1&&num(266,1)===1&&num(50711,1)===1)
   check(w>0&&h>0&&w%2===0&&h%2===0&&w<=16384&&h<=16384&&w*h<=16000000,
     'Pro kalibraci použij sudé rozměry do 16 Mpx a 16 384 px na straně.')
-  check(![50712,50715,50716,51008].some(tag=>main.has(tag)))
+  check(![50715,50716,51008].some(tag=>main.has(tag)))
+  // DNG LinearizationTable contains unsigned SHORT samples. Codes past
+  // the end saturate at the last entry before any black subtraction.
+  if(main.has(50712))check(u16(main.get(50712)+2)===3,'Neplatná linearizační tabulka DNG.')
+  const table=main.has(50712)?read(50712):null
+  const linear=code=>table?table[Math.min(code,table.length-1)]:code
   // DNG defines the CFA pattern and repeating black levels relative to
   // ActiveArea. Apply the offset only when addressing the stored pixels.
   const rect=(id,defaults)=>{
@@ -109,9 +114,9 @@ export function readCFA(buffer,role){
   check(blacks.length===1&&(!repeat.length||repeat.join()==='1,1')||
     blacks.length===4&&repeat.join()==='2,2','Neznámý vzor černých úrovní.')
   const white=num(50717,2**bits-1)
-  check(white<=2**bits-1&&blacks.every(b=>b>=0&&white>b))
+  check(white<=(table?65535:2**bits-1)&&blacks.every(b=>b>=0&&white>b))
   const black=blacks.length===1?blacks[0]:blacks
-  const identity=JSON.stringify([camera,iso,w,h,order,black,white,bits,area])
+  const identity=JSON.stringify([camera,iso,w,h,order,black,white,bits,area,table])
   // Read optional profile tags only for the explicit BRVE display mode.
   function colorProfile(){
     const second=root.has(50722)&&num(50779,0,root)===21
@@ -129,11 +134,11 @@ export function readCFA(buffer,role){
     const tileX=tiled?Math.floor(x/columns):0
     const row=starts[Math.floor(y/rows)*across+tileX]+(y%rows)*stride
     x-=tileX*columns
-    if(bits===16)return u16(row+2*x)
+    if(bits===16)return linear(u16(row+2*x))
     // TIFF FillOrder 1 packs non-byte-aligned values MSB first, restarting each row.
     const bit=x*bits,offset=row+(bit>>3),end=(bit&7)+bits
     const v=d.getUint8(offset)*256+d.getUint8(offset+1)
-    return ((end<=16?v>>>(16-end):(v*256+d.getUint8(offset+2))>>>(24-end))&((1<<bits)-1))
+    return linear((end<=16?v>>>(16-end):(v*256+d.getUint8(offset+2))>>>(24-end))&((1<<bits)-1))
   }}
 }
 export function calibrateCFA(light,{bias,dark,flat},color){

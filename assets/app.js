@@ -1,18 +1,18 @@
-import {restoreInput,changeInput,showInput} from './live/input-size.js?v=retinex-sides'
+import {restoreInput,changeInput,showInput} from './live/input-size.js?v=shape106'
 import {computeWorker} from './live/nn-window.js?v=auto1'
 import {nnReasons} from './live/nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from './lab/policy.js?v=auto1'
 import {mountHardware,cancelHardware} from './lab/hardware.js?v=start97'
-import {catalog} from './live/catalog.js?v=raw93'
+import {catalog} from './live/catalog.js?v=shape106'
 const selectedAdapter=catalog(document.querySelector('#families'),file=>{
   if(mode!=='custom')throw Error('Nejdřív zvol Vlastní model.')
   return openModel(file)
 })
 import './lab/offline.js?v=compact'
-import {backendLabel,fallbackReason,matches,labels} from './lab/session.js?v=prep1'
+import {backendLabel,fallbackReason,matches,labels} from './lab/session.js?v=shape106'
 import {setupTuning,tuning,tone} from './live/controls.js?v=auto1'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
-import {readCustom} from './live/custom.js?v=retinex-sides'
+import {readCustom} from './live/custom.js?v=shape106'
 import {modelBackends} from './live/preferences.js?v=1'
 import {resolution} from './live/resolution.js?v=2'
 import {prepareWeights,MIR} from './live/models.js?v=prep1'
@@ -62,7 +62,7 @@ const refresh=library($('#library'),()=>{
 for(const selector of ['#families select','#portModel','#portManifest','#sequenceMode','#sidMode']){
   $(selector).addEventListener('change',()=>queueMicrotask(refresh))
 }
-import {tools} from './lab/tools.js?v=decoder105'
+import {tools} from './lab/tools.js?v=shape106'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -390,7 +390,7 @@ function run(chain) {
   const done=(img,ms)=>finish(img,'Hotovo za '+(ms/1000).toLocaleString('cs-CZ',{maximumFractionDigits:3})+' s · '+
     backendLabel(requested,backend,reason)+' · '+img.width+' × '+img.height+' px před přizpůsobením.',title)
   try {
-    pending=computeWorker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=auto1':'./assets/rt/camera-worker.js?v=prep1',accelerator,mode)
+    pending=computeWorker(isZero?'./assets/zero-worker.js?v=lab6':astro?'./assets/rt/astro-worker.js?v=auto1':'./assets/rt/camera-worker.js?v=shape106',accelerator,mode)
     pending.onmessageerror=pending.onerror=()=>fail('Výpočet se nespustil. Zkus jiný model nebo aktuální prohlížeč.',true)
     pending.onmessage=({data})=>{
       if(ticket!==token)return

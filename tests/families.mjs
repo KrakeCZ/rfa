@@ -36,7 +36,7 @@ console.log('Family profiles, zeroed parameter slots and rejection OK')
 
 import {setGraphSize} from '../assets/rt/family.js'
 import {sides,sized,changeInput,restoreInput} from '../assets/live/input-size.js'
-assert.equal(profiles.filter(p=>sides(p).length).length,11)
+assert.equal(profiles.filter(p=>sides(p).length).length,13)
 for(const profile of profiles){
   const options=sides(profile)
   if(!options.length){
@@ -48,16 +48,32 @@ for(const profile of profiles){
   for(const n of options){
     const graph=Buffer.from(original)
     setGraphSize(graph,profile,n)
+    if(profile.hvi){
+      assert.deepEqual(graph,original)
+      continue
+    }
     for(const offset of [47,42,11,6]){
       const pos=graph.length-offset
       assert.equal((graph[pos]&127)+(graph[pos+1]<<7),n)
     }
-    assert.deepEqual(graph.subarray(0,-47),original.subarray(0,-47))
+    if(profile.sizes==='former'){
+      assert.equal(graph.readBigInt64LE(2993),BigInt(n))
+      assert.equal(graph.readBigInt64LE(46825),BigInt(n*n/4))
+      assert.equal(graph.readBigInt64LE(125369),BigInt(n*n/16))
+    }else assert.deepEqual(graph.subarray(0,-47),original.subarray(0,-47))
   }
   const bad=Buffer.from(original)
+  assert.throws(()=>setGraphSize(original,profile,513))
+  if(profile.hvi)continue
+  if(profile.sizes==='former'){
+    bad[171273]^=1
+    const before=Buffer.from(bad)
+    assert.throws(()=>setGraphSize(bad,profile,160),/mezivýsledků/)
+    assert.deepEqual(bad,before)
+    bad[171273]^=1
+  }
   bad[bad.length-1]^=1
   assert.throws(()=>setGraphSize(bad,profile,options.find(n=>n!==profile.edge)))
-  assert.throws(()=>setGraphSize(original,profile,513))
 }
 const mobile=profiles.find(p=>p.name==='MobileIE-6Ch')
 const basic={profile:mobile,hash:mobile.hash,input:{w:192},output:{w:192}}

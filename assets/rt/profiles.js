@@ -13,6 +13,7 @@ export const profiles=[
   {
     "name": "Retinexformer · LOL-v1",
     "hash": "9b4810dc51322fab70be8658ee0ad1df64a54aa814497b7849767baa2ff32cd1",
+    "sizes": "former",
     "edge": 128,
     "url": "https://huggingface.co/CaiYuanhao/Retinexformer/resolve/05871bbe75288332bb179ee5ae50f9c29ece8399/LOL_v1.pth"
   },
@@ -98,6 +99,7 @@ export const profiles=[
     "edge": 192,
     "hash": "4e3ac461eff58b158e245452081bc93286010eea2e7e681a9325f2dfa61f85f9",
     "url": "https://raw.githubusercontent.com/Choise-ieee/HVI-CIDNet-cpp-onnx/c082d374432476aa698e12ea2f4d40538a7ac181/HVI-CIDNet-Generalization.onnx",
+    "sizes": "hvi",
     "hvi": true
   }
 ]

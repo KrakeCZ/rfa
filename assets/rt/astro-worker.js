@@ -25,7 +25,7 @@ async function setup(file,accelerator,sr,threads,target) {
     }
   }
   postMessage({type:'note',message:'Ověřeno · '+title+' · spouštím ONNX Runtime…'})
-  const api=await import('../live/custom.js?v=studio1')
+  const api=await import('../live/custom.js?v=shape106')
   effects=await import('../live/effects.js?v=studio2')
   const {openGraph}=await import('./onnx.js?v=auto1')
   const graph=await openGraph(bytes,accelerator,threads,target)

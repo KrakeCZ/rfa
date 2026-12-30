@@ -1,6 +1,6 @@
 import {LOCAL_FP32} from './models.js?v=prep1'
 import {benchmark,profile,remember,saved} from '../lab/performance.js?v=prep1'
-import {labels} from '../lab/session.js?v=prep1'
+import {labels} from '../lab/session.js?v=shape106'
 import {recordRun} from '../lab/manager.js?v=1'
 
 export const automatic=id=>['auto','maximum','balanced','eco'].includes(id)

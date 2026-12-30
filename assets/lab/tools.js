@@ -1,7 +1,7 @@
 import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr103'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=decoder105'
+import {ports,showPorts} from './ports.js?v=shape106'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -11,7 +11,7 @@ import {setupSR} from '../live/controls.js?v=auto1'
 import {benchmark,profile,remember,saved,eta,keepAwake} from './performance.js?v=140'
 import {layout,render} from './large.js?v=140'
 import {canvas,ctx,tiled,tileCount} from './tiles.js?v=5'
-import {session,labels} from './session.js?v=prep1'
+import {session,labels} from './session.js?v=shape106'
 
 import {preference} from '../live/preferences.js?v=1'
 const el=id=>document.getElementById(id)
@@ -22,7 +22,7 @@ function clearDraft(){
 }
 function fits(files,signal,status) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=packed',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=shape106',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -635,7 +635,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     if(kind==='sid'){
       if((await import('../rt/sony-recipe.js')).default.source===hash)return
     }else{
-      const {recipe}=await import('../rt/temporal.js?v=brve96')
+      const {recipe}=await import('../rt/temporal.js?v=shape106')
       const {weights}=await recipe(kind)
       if(weights[hash]?.family===kind)return
     }

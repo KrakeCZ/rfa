@@ -4,7 +4,7 @@ import {nnReasons,nnStatus,inspectNN} from '../live/nn-support.js?v=auto1'
 import {preference} from '../live/preferences.js?v=1'
 import {policy,threadLimit} from './policy.js?v=auto1'
 import {benchmark} from './performance.js?v=140'
-import {labels,fallbackReason} from './session.js?v=prep1'
+import {labels,fallbackReason} from './session.js?v=shape106'
 
 const el=id=>document.getElementById(id)
 let current

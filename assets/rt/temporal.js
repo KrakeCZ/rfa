@@ -142,10 +142,10 @@ export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false){
   const lrid=name==='lrid_net_final'
   const max=lrid?16:300
   if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
-  const {checkedGraph}=await import('./checked-graph.js?v=decoder105')
+  const {checkedGraph}=await import('./checked-graph.js?v=shape106')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
   const split=gpu&&family==='brve'?await splitBrve(bytes,decoder):null
-  const graph=await checkedGraph(bytes,gpu,glow,undefined,split)
+  const graph=await checkedGraph(bytes,gpu,glow,undefined,split,family==='fastllve')
   const scratch={}
   async function render(packed,report,writeRows){
     const [,,h,w,c]=packed.shape

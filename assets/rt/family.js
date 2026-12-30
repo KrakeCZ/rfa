@@ -1,4 +1,4 @@
-import {sides} from '../live/input-size.js?v=retinex-sides'
+import {sides} from '../live/input-size.js?v=shape106'
 // The checkpoint is only a byte source. Never deserialize pickle, ZIP or user code.
 export async function materialize(bytes,hash){
   const {templates,recipes}=await import('./recipes.js?v=2')
@@ -24,6 +24,7 @@ export async function materialize(bytes,hash){
 export function setGraphSize(graph,profile,n){
   if(n===profile.edge)return
   if(!sides(profile).includes(n))throw Error('Nepodporovaný rozměr grafu.')
+  if(profile.hvi)return // Both HVI exports have symbolic spatial dimensions.
   function suffix(side){
     const dim=[10,3,8,128|(side&127),side>>7]
     const tensor=[18,24,10,22,8,1,18,18,10,2,8,1,10,2,8,3,...dim,...dim]
@@ -33,6 +34,27 @@ export function setGraphSize(graph,profile,n){
   }
   const expected=suffix(profile.edge),offset=graph.length-expected.length
   if(!expected.every((byte,i)=>graph[offset+i]===byte))throw Error('Graf nemá očekávaný tvar vstupu a výstupu.')
+  if(profile.sizes==='former'){
+    // Scalar INT64 Constant.raw_data feeding Unsqueeze -> Concat -> Reshape
+    // in the pinned LOL-v1 recipe. Never rewrite weights or channel counts.
+    const spatial={
+      128:[2993,3353,269094,269274],
+      16384:[3713,10419,13032,15648,18519,269634,273295,275911,278537],
+      64:[46285,46465,88057,88237,196366,196546,232056,232236],
+      4096:[46825,53528,56172,58819,61721,88597,92245,94880,97525,196906,200561,203208,205865,232596,236253,238900,241557],
+      32:[124877,125041,162658,162822],
+      1024:[125369,131424,133836,136251,138897,163150,166457,168860,171273]
+    }
+    const view=new DataView(graph.buffer,graph.byteOffset,graph.byteLength)
+    for(const [value,positions] of Object.entries(spatial)){
+      if(graph.length!==6736603||positions.some(i=>view.getUint32(i,true)!==+value||view.getUint32(i+4,true)))
+        throw Error('Nečekaný tvar mezivýsledků Retinexformeru.')
+    }
+    for(const [value,positions] of Object.entries(spatial)){
+      const resized=value*(n/128)**(value>=1024?2:1)
+      for(const i of positions)view.setUint32(i,resized,true)
+    }
+  }
   graph.set(suffix(n),offset)
 }
 

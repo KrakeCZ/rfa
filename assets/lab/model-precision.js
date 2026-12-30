@@ -6,7 +6,7 @@ const median=values=>values.slice().sort((a,b)=>a-b)[2]
 function run(file,hash,rgba,signal,progress){
   signal.throwIfAborted()
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('../rt/camera-worker.js?v=pair',import.meta.url))
+    const worker=new Worker(new URL('../rt/camera-worker.js?v=shape106',import.meta.url))
     const stop=()=>finish(signal.reason)
     // A cold run and five measured runs may exceed two minutes together.
     // Renew only for a new stage. Always bound the entire model run.

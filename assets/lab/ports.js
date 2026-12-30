@@ -38,7 +38,7 @@ async function attempt(signal,status,job){
 function execute(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=decoder105',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=shape106',{type:'module'})
     const stop=()=>finish(signal.reason)
     const fail=message=>finish(Object.assign(Error(message),{retryCPU:!!job.gpu}))
     const watchdog=()=>setTimeout(()=>fail('Výpočet dvě minuty neohlásil pokrok.'),120000)

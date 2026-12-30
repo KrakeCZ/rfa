@@ -83,6 +83,8 @@ Volba Uložit nebo obnovit výpočet videa umožňuje zachovat vypočítané sn�
 
 Po zapnutí importu fotografií zvol Kalibrovat Bayer DNG. Změna režimu vymaže výběr vstupů a kalibračních souborů. Experiment vyžaduje klasický DNG obou pořadí bajtů s nekomprimovanými 10/12/14/16bitovými řádky v proužcích nebo v plných dlaždicích s výplní okrajů v hlavním IFD nebo v jednom Bayer SubIFD, Bayer 2 × 2, orientaci 1, černou úroveň společnou nebo po pozicích masky 2 × 2, jednu bílou úroveň, sudé rozměry do 16 Mpx a 72 MiB. Dlaždice mají rozměry v násobcích 16 px. Kalibrační data mohou používat jiné rozložení bloků při zachování shodných parametrů snímače. Komprimované, vícesložkové a složitěji vnořené RAW použij v běžném importu bez kalibrace.
 
+DNG s LinearizationTable (50712) převede Studio před odečtením černé podle tabulky SHORT. Kódy mimo tabulku použijí její poslední hodnotu. Pro kalibraci i série musí být tabulka shodná. Korekce černé po řádcích a sloupcích zatím nejsou podporované.
+
 Pokud DNG obsahuje ActiveArea, Studio vynechá okraje snímače a pracuje s aktivní oblastí se sudou šířkou a výškou. Bayerova maska a černé úrovně začínají v jejím levém horním rohu. Kalibrační soubory musí mít stejnou polohu výřezu. Maskované okraje jsou povolené jen mimo aktivní oblast a s uvedenou černou úrovní. Limit 16 Mpx platí pro celý uložený rastr.
 
 Vyber hlavní snímky a podle potřeby samostatný Bias, Dark včetně biasu a Flat. Kontroluje se označení fotoaparátu, ISO, rozměry, vzor masky, úrovně a čas. Ověř také shodný fyzický snímač, nastavení optiky a teplotu. Z hlavního snímku se odečte Dark, při jeho absenci Bias nebo černá úroveň. Flat po odečtu biasu nebo černé úrovně se normalizuje pro každou ze čtyř poloh zvlášť. Neplatné a nasycené bloky se nezapočítají.
@@ -166,6 +168,8 @@ V paměti platí pro oba režimy limit 15 minut a odhad výstupu do 512 MiB. Vst
 #### Reprodukce časových modelů
 
 Při exportu videa FastLLVE a BRVE se součty a váhy překryvů ukládají jen pro pás vysoký nejvýše 128 řádků. Hotové řádky se průběžně zapisují do obrazu pro enkodér. Například u BRVE s DNG 4000 × 3000 px a výstupem 2000 × 1500 px klesá velikost těchto dvou polí z 57,2 na 4,9 MiB. V paměti zůstává i časové okno vstupů, model, výstupní obraz a data kodeku. Při zápisu na disk se zakódované video průběžně ukládá po blocích do dočasného souboru. Export samostatného souboru float32 si zachovává celý výsledek.
+
+FastLLVE na WebGPU znovu používá vstupní buffer při shodném tvaru tenzoru. Každá dlaždice přepíše data. Při změně tvaru se buffer nahradí a první výsledek pro každý tvar se kontroluje proti CPU.
 
 Export ověříš po sestavení webu příkazem `python tests/sequence_video.py /cesta/k/vaham`. Test používá indoor.pth a brve.pth, Playwright s Chromiem, FFmpeg s libx264 a ffprobe. Kontroluje dekódované snímky, zvukovou stopu a pořadí syntetických DNG. Pro volitelný test nastav CHECK_DNG_COLOR=1 a CHECK_GPU=1. Pro samostatnou kontrolu BRVE nastav VIDEO_FAMILY=brve. CHECK_DECODER=1 společně s CHECK_GPU=1 zapne rozšířený dekodér. CHECK_DISK=1 ověří průběžný zápis. SWIFTSHADER=1 zvolí softwarové WebGPU pro ověření správnosti.
 

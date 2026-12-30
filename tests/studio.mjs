@@ -567,3 +567,54 @@ for(const channels of [28,52]){
   assert.deepEqual([allocated,writes,destroyed,released],[1,8,1,1])
   console.log('BRVE input buffer allocated once, refreshed every tile and released')
 }
+
+for(const bits of [10,12,14,16])for(const le of [true,false]){
+  const table=Array.from({length:110},(_,i)=>10*i)
+  const frame=(type,values,tiled=true)=>readCFA(sensorFixture(bits,le,true,tiled,
+    [[50712,type,...values],[50717,4,2000]]),'Light')
+  const raw=frame(3,table)
+  assert.equal(raw.at(0,0),1000)
+  assert.equal(raw.at(17,17),1090)
+  assert.equal(frame(3,table,false).at(0,0),1090)
+  assert.throws(()=>frame(4,[100]),/tabulka/)
+  assert.throws(()=>frame(3,[]))
+  table[100]++
+  assert.throws(()=>calibrateCFA(raw,{dark:frame(3,table)},true),/Nesouhlasí/)
+}
+console.log('DNG linearization, saturation and calibration identity OK')
+
+{
+  const prev=globalThis.GPUBufferUsage
+  globalThis.GPUBufferUsage={STORAGE:1,COPY_DST:2,COPY_SRC:4}
+  let creates=0,destroys=0,writes=0
+  const device={
+    createBuffer(){creates++;return {destroy(){destroys++}}},
+    queue:{writeBuffer(buffer,offset,data){writes++;buffer.value=data[0]}}
+  }
+  class Tensor{
+    constructor(type,data,dims){this.value=data[0];this.dims=dims}
+    dispose(){}
+    static fromGpuBuffer(buffer,{dims}){return {buffer,dims,dispose(){}}}
+  }
+  const open=async()=>({ort:{Tensor,env:{webgpu:{device}}},verify(){},session:{
+    release(){},
+    async run({frames}){
+      return {result:{type:'float32',dims:frames.dims,dispose(){},
+        getData:async()=>Float32Array.of(frames.buffer?.value??frames.value,0)}}
+    }
+  }})
+  const {checkedGraph}=await import('../assets/rt/checked-graph.js')
+  const graph=await checkedGraph('fast',true,false,open,null,true)
+  try{
+    for(const [i,dims] of [[1,2],[1,2],[2,1],[1,2]].entries()){
+      const values=await graph.run('frames','result',Float32Array.of(i,0),dims,dims)
+      assert.equal(values[0],i)
+    }
+  }finally{
+    await graph.close()
+    if(prev===undefined)delete globalThis.GPUBufferUsage
+    else globalThis.GPUBufferUsage=prev
+  }
+  assert.deepEqual([creates,writes,destroys],[3,4,3])
+  console.log('FastLLVE refreshes the GPU input and reallocates on shape changes')
+}

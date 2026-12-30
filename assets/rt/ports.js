@@ -71,17 +71,17 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
   if(video){
     if(!['brve','fastllve'].includes(family)||sid||!file||manifest)
       throw Error('Pro video vyber původní váhy FastLLVE nebo BRVE a nech JSON prázdný.')
-    const {sequenceVideo}=await import('./sequence-video.js?v=decoder105')
+    const {sequenceVideo}=await import('./sequence-video.js?v=shape106')
     return [await sequenceVideo(family,file,inputs,{...video,gpu,color,decoder},(progress,fraction)=>postMessage({progress,fraction}))]
   }
   let packed
   if(family){
     if(sid)throw Error('Vyber pouze jednu rodinu.')
-    const {packSequence}=await import('./sequences.js?v=check95')
+    const {packSequence}=await import('./sequences.js?v=shape106')
     const native=!!file&&!manifest&&['brve','fastllve','two-shots','glow-fm'].includes(family)
     packed=await packSequence(family,inputs,simd,native)
     if(native){
-      const {runTemporal,previewRaw}=await import('./temporal.js?v=decoder105')
+      const {runTemporal,previewRaw}=await import('./temporal.js?v=shape106')
       const calibrated=color&&family==='brve'
       const colors=calibrated&&await import('./dng-color.js')
       const matrix=calibrated&&colors.displayMatrix(packed.sensors[1].colorProfile())
@@ -96,7 +96,7 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
   if(sid){
     if(inputs.length!==1||!inputs[0].name.toLowerCase().endsWith('.dng')||inputs[0].size>72*1048576)
       throw Error('SID vyžaduje jeden Bayer DNG do 72 MiB.')
-    const {readCFA}=await import('../lab/cfa.js?v=tiles')
+    const {readCFA}=await import('../lab/cfa.js?v=shape106')
     const {packSid}=await import('../lab/sid.js')
     const raw=readCFA(await inputs[0].arrayBuffer(),'SID')
     if(file&&!manifest){

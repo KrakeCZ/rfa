@@ -1,6 +1,8 @@
 // Only opt in after testing the exact export at every size. An arbitrary
 // TFLite shape or a model filename is not evidence that resizing is safe.
 const groups={
+  former:[128,160,192],
+  hvi:[128,160,192,224,256],
   retinex:[128,160,192,224,256],
   rgb:[128,160,192,224,256,320,384,448,512],
   // Zero-DCE++ downsamples by 12 before upsampling the curve.
