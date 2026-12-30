@@ -181,11 +181,11 @@ function sensorFixture(bits,le,nested,tiled=false,extraTags=[]){
     put(p,items.length,2)
     for(const [id,type,...a] of items){
       p+=2
-      const size=[0,1,1,2,4,8][type]
-      put(p,id,2);put(p+2,type,2);put(p+4,type===5?1:a.length,4)
+      const size=type===10?8:[0,1,1,2,4,8][type]
+      put(p,id,2);put(p+2,type,2);put(p+4,type===10?a.length/2:type===5?1:a.length,4)
       let start=p+8
       if(a.length*size>4){
-        put(start,extra,4);start=extra;extra+=a.length*size
+        put(start,extra,4);start=extra;extra+=a.length*size/(type===10?2:1)
       }
       a.forEach((v,i)=>put(start+i*Math.min(size,4),v,Math.min(size,4)))
       p+=10
@@ -618,3 +618,30 @@ console.log('DNG linearization, saturation and calibration identity OK')
   assert.deepEqual([creates,writes,destroys],[3,4,3])
   console.log('FastLLVE refreshes the GPU input and reallocates on shape changes')
 }
+
+for(const bits of [10,12,14,16])for(const le of [true,false]){
+  const frame=(...tags)=>readCFA(sensorFixture(bits,le,true,true,
+    [[50829,3,1,1,3,5],...tags]),'Delta')
+  const dx=[50715,10,9,2,-1,2,1,1,-2,1],dy=[50716,10,2,1,-1,1]
+  const raw=frame(dx,dy)
+  assert.equal(raw.blackAt(0,0),16.5)
+  assert.equal(raw.blackAt(3,1),37)
+  assert.equal(raw.maxBlack,38.5)
+  assert.equal(frame(dx).maxBlack,39.5)
+  assert.equal(frame(dy).maxBlack,39)
+  const astro=calibrateCFA(raw,{},true)
+  assert.equal(astro.channels[0][0],119-16.5)
+  assert.equal(astro.channels[2][1],140-37)
+  assert.throws(()=>calibrateCFA(raw,{dark:frame(dx)},true),/Nesouhlasí/)
+  assert.throws(()=>frame([50716,10,1,1]))
+  assert.throws(()=>frame([50716,10,1,0,1,1]))
+  assert.throws(()=>frame([50716,3,1,1]))
+  assert.throws(()=>frame([50716,10,1,1,65536,1]))
+  const expected=(119-16.5)/(raw.white-38.5)
+  const packed=await blendFrames({sensors:[raw],shape:[1,1,1,2,4]},async tile=>tile,()=>{})
+  assert.ok(Math.abs(packed[0]-expected)<1e-7)
+  const sid=packSid({...raw,w:32,h:32,at:(x,y)=>raw.at(x%4,y%2),blackAt:(x,y)=>raw.blackAt(x%4,y%2)},1)
+  assert.equal(sid.backend,'JS')
+  assert.equal(sid.data[0],Math.fround(expected))
+}
+console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal data OK')

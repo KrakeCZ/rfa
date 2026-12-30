@@ -45,8 +45,8 @@ export async function runSony(file,raw,ratio,simd,report,gpu=false){
   const {w,h}=raw
   if(raw.order.join()!=='0,1,1,2')throw Error('SID Sony vyžaduje RGGB.')
   const bytes=await sonyGraph(file)
-  const {packSid}=await import('../lab/sid.js')
-  const {checkedGraph}=await import('./checked-graph.js')
+  const {packSid}=await import('../lab/sid.js?v=raw107')
+  const {checkedGraph}=await import('./checked-graph.js?v=raw107')
   const graph=await checkedGraph(bytes,gpu)
   const chunks=[]
   let ctx,band,done=0,clipped=0
@@ -55,10 +55,11 @@ export async function runSony(file,raw,ratio,simd,report,gpu=false){
   try{
     try{ctx=new OffscreenCanvas(w,h).getContext('2d')}catch{}
     for(const {x,y,left,top,cw,ch,width,height} of regions(w,h,core)){
-      const tile={...raw,w:width,h:height,at(i,j){
+      const sample=fn=>(i,j)=>{
         const u=i+left,v=j+top
-        return raw.at(u<w?u:w-2+(u%2),v<h?v:h-2+(v%2))
-      }}
+        return fn(u<w?u:w-2+(u%2),v<h?v:h-2+(v%2))
+      }
+      const tile={...raw,w:width,h:height,at:sample(raw.at),blackAt:raw.blackAt&&sample(raw.blackAt)}
       const {data,shape}=packSid(tile,ratio,simd)
       const rgb=await graph.run('raw','rgb',data,shape,[1,height,width,3])
       if(!x)band=new Float32Array(w*ch*3)

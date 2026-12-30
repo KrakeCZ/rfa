@@ -25,17 +25,22 @@ Na počítači s již připojeným telefonem přes bezdrátové ADB spusť při 
 
 Pro celý nezrcadlený obraz do 640 × 640 px bez ořezu a rotace lze použít tři přímé buffery z Android Image nebo CameraX ImageProxy. Vstupy musí začínat na prvním vzorku a výstup musí mít vlastní paměť. Jas má krok 1, U a V mají společný řádkový krok a krok vzorku 1 nebo 2. Při prokládání se mohou překrývat. Výstup RGBA8888 má neprůhlednou alfu. Barevnou matici vyber podle zdroje, samotný formát YUV neurčuje rozsah ani barevný standard.
 
+## Adaptér CameraX
+
+Do zdrojů Android aplikace přidej také camerax/ZeroAnalyzer.java a závislost androidx.camera:camera-core (ověřeno s 1.4.2). Po načtení vah nastav analýzu na samostatném sériovém vlákně.
+
 ```java
-// V analyzátoru CameraX. Model a výstupní buffer připrav předem.
-try {
-    ImageProxy.PlaneProxy[] p = image.getPlanes();
-    Zero.enhanceYuv(p[0].getBuffer(), p[1].getBuffer(), p[2].getBuffer(),
-        p[0].getRowStride(), p[1].getRowStride(), p[1].getPixelStride(),
-        image.getWidth(), image.getHeight(), Zero.Color.BT601_LIMITED,
-        rgba, image.getWidth()*4, 128);
-} finally {
-    image.close();
-}
+ImageAnalysis analysis = new ImageAnalysis.Builder()
+    .setTargetResolution(new android.util.Size(640, 480))
+    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
+    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+    .build();
+analysis.setAnalyzer(executor, new ZeroAnalyzer(128, Zero.Color.BT601_LIMITED, sink));
+cameraProvider.bindToLifecycle(owner, selector, analysis);
 ```
+
+Implementuj ZeroAnalyzer.Sink. Metoda frame dostává RGBA s krokem 4 × šířka, rozměry výřezu, otočení ve stupních a čas v ns. Obraz se neotáčí. Před asynchronním předáním na UI obsah zkopíruj, další snímek paměť znovu použije. Chyby zpracování obslouží metoda error. Adaptér uzavírá každý ImageProxy i při chybě. Při ukončení zavolej analysis.clearAnalyzer() a cameraProvider.unbind(analysis).
+
+CameraX může dodat jinou velikost, než požaduješ. Výřez musí začít na sudém sloupci a řádku a mít každou stranu nejvýše 640 px. Při chybě rozměrů zvol podporovanou velikost analýzy. Integrace vyžaduje hostitelskou aplikaci s oprávněním ke kameře.
 
 Dostupné matice jsou BT601_LIMITED, BT601_FULL a BT709_LIMITED. Převod zapisuje přímo do pracovního pole modelu a pro každý blok 2 × 2 používá jednu dvojici chrominančních vzorků. Kamera zůstává v odpovědnosti volající aplikace. Pro test s referenčním převodem nastav ZERO_TFLITE na cestu k ověřenému souboru FP32 a spusť python tests/sid_native.py. Test používá syntetické roviny, liché rozměry, neúplný poslední řádek výplně a různá pořadí U a V.

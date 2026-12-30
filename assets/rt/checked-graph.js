@@ -9,7 +9,37 @@ export function compareTile(cpu,gpu){
 
 export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,split=null,reuseInput=false){
   const tested=new Set()
-  let engine,trunk,upload
+  let engine,trunk,upload,readback
+  function releaseOutput(){
+    const old=readback
+    readback=null
+    try{old?.tensor.dispose()}finally{old?.buffer.destroy();old?.staging.destroy()}
+  }
+  // Split BRVE has a fixed output. Bind both ends of the GPU graph once
+  // and copy directly from mapped staging memory to the caller's array.
+  function bindOutput(dims){
+    const {ort}=engine,device=ort.env?.webgpu?.device
+    if(!device?.createCommandEncoder||!ort.Tensor.fromGpuBuffer)return
+    if(readback&&readback.key!==dims.join())releaseOutput()
+    if(!readback){
+      const size=dims.reduce((a,b)=>a*b,4)
+      const buffer=device.createBuffer({size,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST})
+      let staging
+      try{
+        staging=device.createBuffer({size,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST})
+        const tensor=ort.Tensor.fromGpuBuffer(buffer,{dims,dataType:'float32'})
+        readback={key:dims.join(),tensor,buffer,staging,async read(){
+          const commands=device.createCommandEncoder()
+          commands.copyBufferToBuffer(buffer,0,staging,0,size)
+          device.queue.submit([commands.finish()])
+          await staging.mapAsync(GPUMapMode.READ)
+          try{return new Float32Array(staging.getMappedRange()).slice()}
+          finally{staging.unmap()}
+        }}
+      }catch(error){staging?.destroy();buffer.destroy();throw error}
+    }
+    return readback
+  }
   function releaseUpload(){
     const old=upload
     upload=null
@@ -38,15 +68,17 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
     const tensor=shared??new runtime.ort.Tensor('float32',data,shape)
     let result
     try{
-      result=(await runtime.session.run({[input]:tensor}))[output]
+      const target=shared&&split?bindOutput(expected):null
+      result=(await runtime.session.run({[input]:tensor},target?{[output]:target.tensor}:undefined))[output]
+      if(target&&result!==target.tensor)throw Error('WebGPU nepoužilo připravený výstup.')
       if(result.type!=='float32'||result.dims.join()!==expected.join())throw Error('Chybný tvar výstupu.')
       runtime.verify(result)
-      const values=await result.getData()
+      const values=target?await target.read():await result.getData()
       if(!values.every(Number.isFinite))throw Error('Neplatné hodnoty výstupu.')
       // Keep the WASM output alive until the GPU session has consumed it.
       if(consume)return await consume(values)
-      return values.slice()
-    }finally{result?.dispose();if(!shared)tensor.dispose()}
+      return target?values:values.slice()
+    }finally{if(result!==readback?.tensor)result?.dispose();if(!shared)tensor.dispose()}
   }
   async function run(input,output,data,shape,expected){
     const key=shape.join()
@@ -81,7 +113,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
   }
   async function close(){
     try{await Promise.all([engine?.session.release(),trunk?.session.release()])}
-    finally{releaseUpload()}
+    finally{try{releaseOutput()}finally{releaseUpload()}}
   }
   return {run,close}
 }

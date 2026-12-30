@@ -7,7 +7,7 @@ export function packSid(raw,ratio,simd=true){
   if(!(ratio>=1&&ratio<=300))throw Error('Poměr expozic SID musí být 1 až 300.')
   const levels=Array.isArray(black)?black:Array(4).fill(black)
   const data=new Float32Array(w*h),shape=[1,h/2,w/2,4]
-  if(simd){
+  if(simd&&!raw.blackAt){
     let api
     try{
       const wasm=Uint8Array.from(atob(binary),c=>c.charCodeAt(0))
@@ -31,8 +31,9 @@ export function packSid(raw,ratio,simd=true){
   }
   let i=0
   for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2)for(const k of [0,1,3,2]){
-    const v=raw.at(x+k%2,y+(k>>1))
-    data[i++]=Math.min(1,Math.max(0,(v-levels[k])*ratio/(white-levels[k])))
+    const u=x+k%2,row=y+(k>>1),v=raw.at(u,row)
+    const zero=raw.blackAt?raw.blackAt(u,row):levels[k]
+    data[i++]=Math.min(1,Math.max(0,(v-zero)*ratio/(white-(raw.maxBlack??levels[k]))))
   }
   return {data,shape,backend:'JS'}
 }

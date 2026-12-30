@@ -43,17 +43,20 @@ def split_transfer(browser, url):
       const {checkedGraph}=await import('../assets/rt/checked-graph.js')
       const [full,trunk,head]=graphs.map(b=>new Uint8Array(b))
       const {openGraph}=await import('../assets/rt/onnx.js?v=check95')
-      let bound
+      let bound,destination
       async function open(...args){
         const runtime=await openGraph(...args)
         if(args[1]==='webgpu'){
           const run=runtime.session.run.bind(runtime.session)
-          runtime.session.run=feeds=>{
+          runtime.session.run=(feeds,fetches)=>{
             const tensor=feeds.packed
             if(tensor.location!=='gpu-buffer'||(bound&&bound!==tensor.gpuBuffer))
               throw Error('Expected one shared GPU input')
             bound=tensor.gpuBuffer
-            return run(feeds)
+            const buffer=fetches?.result?.gpuBuffer
+            if(!buffer||(destination&&buffer!==destination))throw Error('Expected one shared GPU output')
+            destination=buffer
+            return run(feeds,fetches)
           }
         }
         return runtime

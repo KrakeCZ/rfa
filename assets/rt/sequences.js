@@ -35,8 +35,8 @@ export async function packSequence(family,files,simd,native=false){
     let frame,w,h,bitmap
     try{
       if(family==='brve'||(native&&family==='two-shots')){
-        const {readCFA}=await import('../lab/cfa.js?v=shape106')
-        const {packSid}=await import('../lab/sid.js')
+        const {readCFA}=await import('../lab/cfa.js?v=raw107')
+        const {packSid}=await import('../lab/sid.js?v=raw107')
         const raw=readCFA(await file.arrayBuffer(),family==='brve'?'BRVE':'2-Shots')
         if(identity&&(raw.identity!==identity||raw.exposure!==exposure))
           throw Error('BRVE vyžaduje stejný snímač, ISO, expozici a kalibraci.')

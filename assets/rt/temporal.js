@@ -66,9 +66,9 @@ export async function blendFrames({data,shape,sensors,images},predict,report,{ed
         const raw=sensors[t],v=2*Math.min(y+row,h-1)
         for(let j=0;j<n;j++){
           const k=j%4,u=2*(x+(j>>2))
-          const black=Array.isArray(raw.black)?raw.black[k]:raw.black
+          const black=raw.blackAt?raw.blackAt(u+(k&1),v+(k>>1)):Array.isArray(raw.black)?raw.black[k]:raw.black
           const sample=raw.at(u+(k&1),v+(k>>1))
-          const value=(sample-black)/(raw.white-black)*ratio
+          const value=(sample-black)/(raw.white-(raw.maxBlack??black))*ratio
           tile[dst+j]=lrid?value:Math.min(1,Math.max(0,value))
         }
       }else{
@@ -142,7 +142,7 @@ export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false){
   const lrid=name==='lrid_net_final'
   const max=lrid?16:300
   if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
-  const {checkedGraph}=await import('./checked-graph.js?v=shape106')
+  const {checkedGraph}=await import('./checked-graph.js?v=raw107')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
   const split=gpu&&family==='brve'?await splitBrve(bytes,decoder):null
   const graph=await checkedGraph(bytes,gpu,glow,undefined,split,family==='fastllve')
