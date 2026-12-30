@@ -44,7 +44,9 @@ export async function resumeVideo(file,c,signal,convert){
     if(previous&&previous!==key)throw Error('Uložené video má jiný obsah, model, sestavení nebo nastavení. Obnov původní volby nebo smaž uložené snímky.')
     if(!previous)await tx(s=>s.put(key,'key'),'readwrite')
     let hits=0,full=false,bytes=await tx(s=>s.get('bytes'))||0
+    let limit=2**31
     const cache={
+      limitGrowth(room){limit=Math.min(limit,bytes+room)},
       async load(index,time,width,height){
         const row=await tx(s=>s.get(index))
         if(!row||row.time!==time||row.width!==width||row.height!==height)return null
@@ -61,10 +63,10 @@ export async function resumeVideo(file,c,signal,convert){
         }catch{return null}
       },
       async save(index,time,canvas){
-        if(full)return
+        if(full||bytes>=limit){full=true;return}
         try{
           const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
-          if(!png||bytes+png.size>2**31){full=true;return}
+          if(!png||bytes+png.size>limit){full=true;return}
           const sum=await digest(await png.arrayBuffer())
           signal.throwIfAborted()
           bytes+=png.size

@@ -1,10 +1,12 @@
 import {nightFilter} from '../live/night.js?v=1'
-import {videoSize} from './video-size.js?v=rate'
+import {videoSize} from './video-size.js?v=long102'
 import {canvas,ctx,tiled} from './tiles.js?v=5'
 
 export async function video(file,config,process,signal,status) {
+  if(!file||!Number.isSafeInteger(file.size)||file.size<=0)throw Error('Vyber neprázdné video.')
+  if(!config.disk&&file.size>512*1048576)throw Error('Pro video nad 512 MiB zapni průběžný zápis na disk.')
   if(config.resume){
-    const {resumeVideo}=await import('./video-resume.js')
+    const {resumeVideo}=await import('./video-resume.js?v=long102')
     return resumeVideo(file,config,signal,cache=>convert(file,config,process,signal,status,cache))
   }
   return convert(file,config,process,signal,status)
@@ -12,7 +14,6 @@ export async function video(file,config,process,signal,status) {
 
 async function convert(file,config,process,signal,status,cache){
   const disk=config.disk
-  if(!file||file.size>(disk?2**31:512*1048576))throw Error('Vyber video do '+(disk?'2 GiB':'512 MiB')+'.')
   if(!globalThis.VideoDecoder||!globalThis.VideoEncoder)throw Error('Chybí dekodér nebo enkodér WebCodecs. Zkus aktuální Chrome nebo Edge.')
   const m=await import('../media/mediabunny.min.mjs')
   const input=new m.Input({formats:m.ALL_FORMATS,source:new m.BlobSource(file)})
@@ -22,10 +23,11 @@ async function convert(file,config,process,signal,status,cache){
     const track=await input.getPrimaryVideoTrack(),audio=await input.getPrimaryAudioTrack()
     if(!track||!await track.canDecode())throw Error('Tento videokodek nelze v prohlížeči přečíst.')
     const duration=await input.computeDuration()
-    if(!Number.isFinite(duration)||duration<=0||duration>(disk?1800:900))throw Error('Vyber klip do '+(disk?30:15)+' minut se známou délkou.')
+    if(!Number.isFinite(duration)||duration<=0||(!disk&&duration>900))throw Error(disk?'Vyber klip se známou délkou.':'Pro video nad 15 minut zapni průběžný zápis na disk.')
     const iw=await track.getDisplayWidth(),ih=await track.getDisplayHeight()
     const {w:width,h:height,tiles,bitrate,estimate}=videoSize(iw,ih,config,duration)
-    if(disk)temp=await (await import('./video-store.js')).temporaryVideo(estimate)
+    if(disk)temp=await (await import('./video-store.js?v=long102')).temporaryVideo(estimate)
+    if(cache&&temp)cache.limitGrowth(temp.cacheBudget)
     const w=width/config.scale,h=height/config.scale
     const original=ctx(canvas(w,h)),out=ctx(canvas(w,h))
     const noise=['noise','both'].includes(config.motion)?65:0
@@ -114,6 +116,9 @@ async function convert(file,config,process,signal,status,cache){
     retained=true
     return {dispose:temp?.dispose,blob:fileOut||new Blob([target.buffer],{type:'video/'+ext}),ext,
       info:frames+' snímků · '+width+' × '+height+' · '+(bitrate/1e6).toFixed(1)+' Mb/s cíl · '+(frames/duration).toFixed(2)+' sn./s média · '+(frames/elapsed).toFixed(2)+' sn./s výpočtu · '+(audio?'se zvukem · změna odstupu stop '+Math.round(skew*1000)+' ms':'zdroj bez zvuku')}
+  } catch(error) {
+    if(error?.name==='QuotaExceededError')throw Error('Prohlížeči došlo místo. Uvolni úložiště nebo sniž datový tok.')
+    throw error
   } finally {
     signal.removeEventListener('abort',stop)
     if(temp&&!retained)await temp.dispose()

@@ -19,18 +19,25 @@ export async function removeUnused(){
   }
   return removed
 }
+export function diskBudget(estimate,{usage,quota}){
+  const free=Math.floor(quota-usage)-32*1048576
+  const required=Math.ceil(estimate*1.1)
+  if(!Number.isSafeInteger(free)||!Number.isSafeInteger(required)||required<=0||free<required)
+    throw Error('Málo místa pro dočasné video. Potřeba přibližně '+Math.ceil(required/1048576+32)+' MiB v úložišti webu. Zvol menší rozměry nebo kratší klip.')
+  return {limit:free,cacheBudget:Math.min(2**31,free-required)}
+}
 export async function temporaryVideo(estimate){
   if(!supported())throw Error('Chybí místní úložiště pro video. Vypni průběžný zápis.')
-  const {usage,quota}=await navigator.storage.estimate()
-  if(!(quota-usage>estimate*1.1+32*1048576))throw Error('Málo místa pro dočasné video. Zvol menší rozměry nebo kratší klip.')
+  const {limit,cacheBudget}=diskBudget(estimate,await navigator.storage.estimate())
   const dir=await directory()
   let name,unlock,handle,stream,end=0
   return {
+    cacheBudget,
     writable:new WritableStream({
       async write({data,position}){
         if(!stream)throw Error('Chybí cílový soubor videa.')
         end=Math.max(end,position+data.byteLength)
-        if(end>2**31)throw Error('Výstup překročil 2 GiB.')
+        if(!Number.isSafeInteger(position)||position<0||!Number.isSafeInteger(end)||end>limit)throw Error('Výstup překročil dostupné místo v úložišti webu.')
         await stream.write({type:'write',position,data})
       },
       async close(){

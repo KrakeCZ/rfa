@@ -1,4 +1,5 @@
-import {supported,removeUnused} from './video-store.js'
+import {supported,removeUnused,diskBudget} from './video-store.js?v=long102'
+import {videoSize} from './video-size.js?v=long102'
 import {queueStore} from './queue-store.js?v=1'
 import {ports,showPorts} from './ports.js?v=brve96'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
@@ -129,6 +130,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('labBackend').onchange=describe
   function syncVideoFields(){
     const size=el('videoSize').value
+    el('videoWidth').max=el('videoHeight').max=el('videoDisk').checked?'7680':'3840'
     el('videoCustom').hidden=size!=='custom'
     el('videoHeight').disabled=el('videoLock').checked
     return size
@@ -139,6 +141,45 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   function videoBounds(c){
     const limit=Number(el('videoSize').value)||Infinity
     return {w:Math.min(c.w,limit),h:Math.min(c.h,limit)}
+  }
+  function videoConfig(c){
+    return {videoMbps:Number(el('videoMbps').value),resume:el('resumeVideo').checked,build:el('videoBuild').dataset.build,disk:el('videoDisk').checked,bounds:videoBounds(c),size:el('videoSize').value,customWidth:el('videoWidth').valueAsNumber,
+          customHeight:el('videoHeight').valueAsNumber,lock:el('videoLock').checked,motion:el('videoMotion').value}
+  }
+  let clipMeta
+  function showClipPlan(c){
+    const note=el('clipPlan')
+    if(!clipMeta||clipMeta.file!==el('clip').files[0])return
+    const {file,w,h,duration,space}=clipMeta
+    const config=videoConfig(c)
+    const source=w+' × '+h+' px · '+Math.round(duration*10)/10+' s · '+Math.ceil(file.size/1048576)+' MiB'
+    try{
+      if(!config.disk&&(duration>900||file.size>512*1048576))throw Error('Pro tento klip zapni průběžný zápis na disk.')
+      const plan=videoSize(w,h,config,duration)
+      if(config.disk&&space)diskBudget(plan.estimate,space)
+      note.textContent=source+' → '+plan.w+' × '+plan.h+' px · odhad '+Math.ceil(plan.estimate/1048576)+' MiB'+
+        (config.disk?' na disku':' v paměti')
+    }catch(error){note.textContent=source+' · '+error.message}
+  }
+  async function inspectClip(file){
+    clipMeta=null
+    const note=el('clipPlan')
+    note.textContent=file?'Načítám údaje videa…':''
+    if(!file)return
+    let reader
+    try{
+      const m=await import('../media/mediabunny.min.mjs')
+      reader=new m.Input({formats:m.ALL_FORMATS,source:new m.BlobSource(file)})
+      const track=await reader.getPrimaryVideoTrack()
+      const w=await track.getDisplayWidth(),h=await track.getDisplayHeight()
+      const duration=await reader.computeDuration()
+      const space=supported()?await navigator.storage.estimate().catch(()=>null):null
+      if(file!==el('clip').files[0])return
+      clipMeta={file,w,h,duration,space}
+      showClipPlan(settings(false,true))
+    }catch{
+      if(file===el('clip').files[0])note.textContent='Velikost výstupu se nepodařilo odhadnout.'
+    }finally{reader?.dispose()}
   }
   function settings(sr=false,exporting=false){
     const c=select()
@@ -200,6 +241,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     const selection=el('accelerator').value==='auto'?
       (best?'Podle měření · '+labels[preview.accelerator]:'Bez měření · CPU'):labels[preview.accelerator]
     el('method').textContent=full?estimate(config):'PNG · rychlý náhled do 512 px'
+    showClipPlan(config)
     const video=videoBounds(config)
     el('videoBackend').textContent=size==='sr'?(srFile?'Real-ESRGAN ×4 · '+srFile.name:'Vyber ONNX v Real-ESRGAN.')+' · Vstup do 960 × 540 px nebo na výšku, nejvýše 60 sekund.':
       config.title+' · '+target+(Number(size)<=512?' · nejvýše ':' · dlaždice ')+video.w+' × '+video.h+' px.'
@@ -463,10 +505,9 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       }
       engine=session({...c,transferFrames:true},signal,status)
       if(task==='video'){
-        const {video}=await import('./video.js?v=rate')
+        const {video}=await import('./video.js?v=long102')
         signal.throwIfAborted()
-        Object.assign(c,{videoMbps:Number(el('videoMbps').value),resume:el('resumeVideo').checked,build:el('videoBuild').dataset.build,disk:el('videoDisk').checked,bounds:videoBounds(c),size:el('videoSize').value,customWidth:el('videoWidth').valueAsNumber,
-          customHeight:el('videoHeight').valueAsNumber,lock:el('videoLock').checked,motion:el('videoMotion').value})
+        Object.assign(c,videoConfig(c))
         const data=await video(el('clip').files[0],c,engine.process,signal,(n,p,full)=>
           status((full?'Další snímky se už neukládají · ':'')+c.title+' · snímek '+n+' · '+Math.floor(100*p)+' % · '+engine.backend,p))
         if(signal.aborted){await data.dispose?.();return}
@@ -722,6 +763,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el(id).onchange=()=>{
       const files=el(id).files
       el(label).textContent=files.length>1?files.length+' souborů':files[0]?.name||''
+      if(id==='clip')inspectClip(files[0])
       el(button).disabled=!files.length
       clear()
     }
@@ -736,6 +778,8 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     }catch(e){report(e.message)}
   }
   el('videoDisk').disabled=!supported()
+  el('videoDisk').onchange=el('videoMbps').onchange=describe
+  for(const id of ['videoWidth','videoHeight'])el(id).oninput=()=>{if(clipMeta)showClipPlan(settings(false,true))}
   el('clearVideoTemp').disabled=!supported()
   el('clearVideoTemp').onclick=async()=>{
     try{report('Odstraněné nepoužívané soubory videa · '+await removeUnused())}
