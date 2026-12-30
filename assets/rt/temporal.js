@@ -137,7 +137,7 @@ export async function assembleBrve(bytes,{parts,digest}){
 }
 
 export async function splitBrve(bytes,decoder=false){
-  const {default:recipes}=await import('./brve-split.js?v=stage112')
+  const {default:recipes}=await import('./brve-split.js?v=bridge113')
   const last=decoder===true||decoder==='last-checked'
   const verifyEvery=decoder==='deep'||decoder==='base-checked'||decoder==='last-checked'
   const recipe=decoder==='deep'?recipes.deep:last?recipes.decoder:recipes.base
@@ -152,11 +152,11 @@ export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false){
   const lrid=name==='lrid_net_final'
   const max=lrid?16:300
   if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
-  const {checkedGraph}=await import('./checked-graph.js?v=stage112')
+  const {checkedGraph}=await import('./checked-graph.js?v=bridge113')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
   const split=gpu&&family==='brve'?
     (decoder==='full'?{full:true}:await splitBrve(bytes,decoder)):null
-  const graph=split?.full?(await import('./brve-pipeline.js?v=stage112')).stagedBrve(bytes):
+  const graph=split?.full?(await import('./brve-pipeline.js?v=bridge113')).stagedBrve(bytes):
     await checkedGraph(split?.verifyEvery?null:bytes,gpu,glow,undefined,split,family==='fastllve')
   const scratch={}
   async function render(packed,report,writeRows){

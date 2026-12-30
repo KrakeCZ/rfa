@@ -1,15 +1,21 @@
-import recipe from './brve-stages.js'
+import {makeBridge} from './brve-bridge.js'
+import recipe from './brve-stages.js?v=bridge113'
 import {openGraph} from './onnx.js?v=check95'
-import {assembleBrve} from './temporal.js?v=stage112'
+import {assembleBrve} from './temporal.js?v=bridge113'
 
 const shape=[1,3,128,128,4],output=[1,128,128,4]
 const shapes={...recipe.shapes,frames:shape,result:output}
 
-async function execute(runtime,inputs){
+async function execute(runtime,inputs,bridge){
   const feeds={},values={}
   let results
   try{
     for(const name of runtime.session.inputNames){
+      if(bridge){
+        feeds[name]=bridge.input(name)
+        if(!feeds[name])throw Error('Chybí GPU vstup BRVE.')
+        continue
+      }
       if(!inputs[name])throw Error('Chybí vstup BRVE.')
       feeds[name]=new runtime.ort.Tensor('float32',inputs[name],shapes[name])
     }
@@ -26,13 +32,13 @@ async function execute(runtime,inputs){
     return values
   }finally{
     for(const t of Object.values(results??{}))t.dispose()
-    for(const t of Object.values(feeds))t.dispose()
+    if(!bridge)for(const t of Object.values(feeds))t.dispose()
   }
 }
 
 export function stagedBrve(bytes,open=openGraph,assemble=assembleBrve){
   const stages=[],quality={checked:0,replaced:0,maxError:0,corrected:0}
-  let cpu
+  let cpu,bridge
   async function run(input,out,data,dims,expected,progress=()=>{}){
     if(input!=='frames'||out!=='result'||dims.join()!==shape.join()||expected.join()!==output.join())
       throw Error('Neplatná dlaždice BRVE.')
@@ -43,14 +49,25 @@ export function stagedBrve(bytes,open=openGraph,assemble=assembleBrve){
     try{
       for(const [i,part] of recipe.stages.entries()){
         stages[i]??=await open(await assemble(bytes,part),'webgpu',1)
-        const values=await execute(stages[i],state)
+        if(!i&&stages[i].ort.env?.webgpu?.device&&stages[i].ort.Tensor.fromGpuBuffer)
+          bridge??=await makeBridge(stages[i].ort,shapes,recipe.signInput)
+        if(bridge&&i<recipe.stages.length-1){
+          const {count,signFix}=await bridge.run(stages[i],data,ref)
+          quality.corrected+=count
+          quality.signFixes=(quality.signFixes??0)+Number(signFix)
+          quality.gpuChecks=(quality.gpuChecks??0)+stages[i].session.outputNames.length
+          for(const name of stages[i].session.outputNames)delete ref[name]
+          progress('WebGPU '+(i+1)+' / '+recipe.stages.length)
+          continue
+        }
+        const values=await execute(stages[i],state,bridge)
         for(const [name,value] of Object.entries(values)){
           const target=ref[name]
           if(!target||target.length!==value.length)throw Error('Chyba kontroly BRVE.')
           let delta=0
           for(let j=0;j<value.length;j++)delta=Math.max(delta,Math.abs(value[j]-target[j]))
           // Reset accumulated drift before the next binary activation.
-          const replace=delta>1/255
+          const replace=delta>1/255||(name===recipe.signInput&&value.some((x,j)=>Math.sign(x)!==Math.sign(target[j])))
           state[name]=replace?target:value
           if(name==='result'){
             quality.checked++
@@ -65,7 +82,8 @@ export function stagedBrve(bytes,open=openGraph,assemble=assembleBrve){
     }catch(error){throw Object.assign(Error(error.message),{retryCPU:true})}
   }
   async function close(){
-    await Promise.all([cpu,...stages].map(r=>r?.session.release()))
+    try{await Promise.all([cpu,...stages].map(r=>r?.session.release()))}
+    finally{bridge?.close()}
   }
   return {run,close,quality}
 }

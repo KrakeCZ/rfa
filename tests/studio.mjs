@@ -683,14 +683,14 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
 
 {
   const {stagedBrve}=await import('../assets/rt/brve-pipeline.js')
-  const {default:recipe}=await import('../assets/rt/brve-stages.js')
+  const {default:recipe}=await import('../assets/rt/brve-stages.js?v=bridge113')
   const opened=[],closed=[],progress=[]
   const drift=[.003,.01521,.002,NaN]
-  const tap=Object.keys(recipe.shapes)[0],out=[1,128,128,4]
+  const tap=recipe.signInput,out=[1,128,128,4]
   const mock=async (part,backend)=>{
     opened.push(backend)
     const index=recipe.stages.indexOf(part)
-    const names=index<0?[tap,'result']:index===0?[tap]:index===6?['result']:[]
+    const names=index<0?[tap,'result']:index===0?[tap]:index===7?['result']:[]
     const input=index===1?tap:'frames'
     return {ort:{Tensor:class {constructor(type,data){this.data=data} dispose(){}}},verify(){},session:{
       inputNames:[input],outputNames:names,release(){closed.push(backend)},
@@ -699,7 +699,7 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
         return Object.fromEntries(names.map(name=>{
           const dims=name===tap?recipe.shapes[tap]:out
           const values=new Float32Array(dims.reduce((a,b)=>a*b))
-          if(index>=0)values[0]=name===tap?.1:drift.shift()
+          if(index>=0)values[0]=name===tap ? 2**-26 : drift.shift()
           return [name,{type:'float32',dims,dispose(){},getData:async()=>values}]
         }))
       }
@@ -711,11 +711,11 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
     assert.equal((await run())[0],Math.fround(.003))
     assert.equal((await run())[0],0)
     assert.equal((await run())[0],Math.fround(.002))
-    assert.equal(progress.length,24)
+    assert.equal(progress.length,27)
     assert.deepEqual(graph.quality,{checked:3,replaced:1,corrected:3,maxError:Math.fround(.01521)})
     await assert.rejects(run(),error=>error.retryCPU===true)
   }finally{await graph.close()}
-  assert.deepEqual(opened,['wasm',...Array(7).fill('webgpu')])
+  assert.deepEqual(opened,['wasm',...Array(8).fill('webgpu')])
   assert.deepEqual(closed.sort(),opened)
   console.log('BRVE checks intermediate drift and final tiles, rejects NaN and closes all stages')
 }

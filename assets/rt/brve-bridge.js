@@ -1,0 +1,120 @@
+// Fixed BRVE outputs stay in application-owned GPU buffers. Read only one
+// status word per intermediate. Keep the final RAW comparison on the host.
+const code=`
+@group(0) @binding(0) var<storage, read> value: array<u32>;
+@group(0) @binding(1) var<storage, read> reference: array<f32>;
+@group(0) @binding(2) var<storage, read_write> status: atomic<u32>;
+
+override checkSign: bool = false;
+@compute @workgroup_size(128)
+fn check(@builtin(global_invocation_id) id: vec3u) {
+  let i=id.x;
+  if (i>=arrayLength(&value)) {return;}
+  let bits=value[i];
+  if ((bits & 0x7f800000u)==0x7f800000u) {
+    atomicOr(&status,4u);
+  } else if (checkSign && sign(bitcast<f32>(bits))!=sign(reference[i])) {
+    atomicOr(&status,8u);
+  } else if (abs(bitcast<f32>(bits)-reference[i])>=1.0/255.0) {
+    // Conservatively include the f32 rounding boundary.
+    atomicOr(&status,2u);
+  }
+  if (i==0u) {atomicOr(&status,1u);}
+}`
+
+export async function makeBridge(ort,shapes,signInput){
+  const device=ort.env.webgpu.device
+  const {STORAGE,COPY_SRC,COPY_DST,MAP_READ}=GPUBufferUsage
+  const usage=STORAGE|COPY_SRC|COPY_DST
+  const compile=checkSign=>device.createComputePipelineAsync({layout:'auto',
+    compute:{module:device.createShaderModule({code}),entryPoint:'check',constants:{checkSign}}})
+  const normal=await compile(false),sign=await compile(true)
+  const slots=new Map(),buffers=[]
+  const stride=device.limits.minStorageBufferOffsetAlignment
+  const align=n=>Math.ceil(n/stride)*stride
+  let refs,flags,read
+  function buffer(size,usage){
+    const b=device.createBuffer({size,usage})
+    buffers.push(b)
+    return b
+  }
+  function slot(name){
+    if(!slots.has(name)){
+      const dims=shapes[name],size=dims.reduce((n,d)=>n*d,4)
+      const gpu=buffer(size,usage)
+      const tensor=ort.Tensor.fromGpuBuffer(gpu,{dataType:'float32',dims})
+      slots.set(name,{gpu,tensor,size})
+    }
+    return slots.get(name)
+  }
+  function reserve(old,size,usage){
+    if(old&&old.size>=size)return old
+    old?.destroy()
+    return buffer(size,usage)
+  }
+  async function run(runtime,frames,ref){
+    const {session}=runtime
+    if(runtime.ort.env.webgpu.device!==device)throw Error('Změna zařízení WebGPU.')
+    const names=session.outputNames
+    const feeds={},targets={}
+    for(const name of names)targets[name]=slot(name).tensor
+    for(const name of session.inputNames){
+      feeds[name]=slot(name).tensor
+      if(name==='frames')device.queue.writeBuffer(slot(name).gpu,0,frames)
+    }
+    const result=await session.run(feeds,targets)
+    for(const name of names){
+      if(result[name]!==targets[name])throw Error('Chybí výstup v bufferu BRVE.')
+      runtime.verify(result[name])
+    }
+    const bytes=names.reduce((n,k)=>n+align(slot(k).size),0)
+    const length=stride*names.length
+    refs=reserve(refs,bytes,usage)
+    flags=reserve(flags,length,usage)
+    read=reserve(read,length,MAP_READ|COPY_DST)
+    const cmd=device.createCommandEncoder()
+    cmd.clearBuffer(flags)
+    const pass=cmd.beginComputePass()
+    const offsets=[]
+    let offset=0
+    for(const [i,name] of names.entries()){
+      const {gpu,size}=slot(name)
+      if(ref[name]?.byteLength!==size)throw Error('Chybí reference BRVE.')
+      offsets.push(offset)
+      device.queue.writeBuffer(refs,offset,ref[name])
+      const pipeline=name===signInput?sign:normal
+      pass.setPipeline(pipeline)
+      pass.setBindGroup(0,device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
+        {binding:0,resource:{buffer:gpu,size}},
+        {binding:1,resource:{buffer:refs,offset,size}},
+        {binding:2,resource:{buffer:flags,offset:i*stride,size:4}}
+      ]}))
+      pass.dispatchWorkgroups(Math.ceil(size/512))
+      offset+=align(size)
+    }
+    pass.end()
+    for(let i=0;i<names.length;i++)cmd.copyBufferToBuffer(flags,i*stride,read,i*4,4)
+    device.queue.submit([cmd.finish()])
+    await read.mapAsync(GPUMapMode.READ,0,4*names.length)
+    let count=0,signFix=false
+    try{
+      const status=new Uint32Array(read.getMappedRange(0,4*names.length))
+      const fix=device.createCommandEncoder()
+      for(const [i,name] of names.entries()){
+        if(status[i]===1)continue
+        if((status[i]&5)!==1)throw Error('Chyba kontroly BRVE na GPU.')
+        if(status[i]&8)signFix=true
+        const {gpu,size}=slot(name)
+        fix.copyBufferToBuffer(refs,offsets[i],gpu,0,size)
+        count++
+      }
+      if(count)device.queue.submit([fix.finish()])
+    }finally{read.unmap()}
+    return {count,signFix}
+  }
+  function close(){
+    for(const {tensor} of slots.values())tensor.dispose()
+    for(const b of buffers)b.destroy()
+  }
+  return {run,close,input:name=>slots.get(name)?.tensor}
+}

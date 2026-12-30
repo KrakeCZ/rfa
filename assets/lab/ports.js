@@ -22,7 +22,11 @@ export async function ports(signal,status){
         if(mode==='deep')compute+=' · dvě úrovně dekodéru'
         if(mode==='full')compute='WebGPU + CPU · celý graf s kontrolou CPU'
         compute+=' · ověřeno '+checked+' · nahrazeno CPU '+replaced+' · max. odchylka před náhradou '+maxError.toPrecision(3)
-        if(mode==='full')compute+=' · mezivýsledky nahrazené CPU '+outputs[0].quality.corrected
+        if(mode==='full'){
+          const {corrected,gpuChecks,signFixes}=outputs[0].quality
+          compute+=' · mezivýsledky nahrazené CPU '+corrected
+          if(gpuChecks)compute+=' · kontrol na GPU '+gpuChecks+' · dlaždic s opravou znaménka '+signFixes
+        }
       }
     }catch(error){
       if(!error.retryCPU||signal.aborted)throw error
@@ -48,7 +52,7 @@ async function attempt(signal,status,job){
 function execute(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=stage112',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=bridge113',{type:'module'})
     const stop=()=>finish(signal.reason)
     const fail=message=>finish(Object.assign(Error(message),{retryCPU:!!job.gpu}))
     const watchdog=()=>setTimeout(()=>fail('Výpočet dvě minuty neohlásil pokrok.'),120000)

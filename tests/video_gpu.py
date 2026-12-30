@@ -72,6 +72,29 @@ def split_transfer(browser, url):
         }
       }finally{await graph.close()}
       if(!bound)throw Error('Missing GPU input')
+      const {makeBridge}=await import('../assets/rt/brve-bridge.js')
+      const left=await openGraph(trunk,'webgpu',1)
+      const right=await openGraph(head,'webgpu',1)
+      const bridge=await makeBridge(left.ort,{frames:dims,packed:dims},'packed')
+      try{
+        const ref=new Float32Array(a.length)
+        for(const [x,y,expected] of [[0,2**-26,1],[.5,.501,0],[.5,.6,1],[0,0,0]]){
+          a.fill(0)
+          ref.fill(0)
+          a[a.length-1]=x
+          ref[a.length-1]=y
+          const {count,signFix}=await bridge.run(left,a,{packed:ref})
+          if(count!==expected||signFix!==(y===2**-26))throw Error('Incorrect BRVE correction count')
+          const {result}=await right.session.run({packed:bridge.input('packed')})
+          try{
+            const data=await result.getData()
+            if(data.at(-1)!==Math.fround(expected?y:x))throw Error('Incorrect BRVE handoff')
+          }finally{result.dispose()}
+        }
+      }finally{
+        await Promise.all([left.session.release(),right.session.release()])
+        bridge.close()
+      }
     }""", [model(b'frames', b'result'), model(b'frames', b'packed'), model(b'packed', b'result')])
     page.close()
     print('8/8 ONNX WASM -> WebGPU split handoffs passed', flush=True)

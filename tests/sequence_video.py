@@ -69,6 +69,7 @@ def verify(browser, url, weights, folder, family):
             if os.getenv('CHECK_DECODER') == 'full':
                 assert 'celý graf s kontrolou CPU · ověřeno 4' in status, status
                 assert 'mezivýsledky nahrazené CPU' in status, status
+                assert 'kontrol na GPU 56 ' in status, status
             else:
                 assert 'rekonstrukce na GPU' in status, status
             if os.getenv('CHECK_VERIFY') == '1':

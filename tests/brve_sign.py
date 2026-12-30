@@ -48,7 +48,7 @@ def prefix(path):
     return model.SerializeToString()
 
 
-PROBE = """async () => {
+PROBE = """async disableFusion => {
   const {openGraph}=await import('/assets/rt/onnx.js')
   const bytes=new Uint8Array(await document.querySelector('#signProbe').files[0].arrayBuffer())
   const data=new Float32Array(3*128*128*4)
@@ -58,7 +58,7 @@ PROBE = """async () => {
     data[i]=seed/4294967296*.02
   }
   async function run(backend){
-    const r=await openGraph(bytes,backend)
+    const r=await openGraph(bytes,backend,1,undefined,disableFusion&&backend==='webgpu')
     const frames=new r.ort.Tensor('float32',data,[1,3,128,128,4])
     const values={}
     let out
@@ -105,7 +105,7 @@ if __name__ == '__main__':
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.evaluate("document.body.appendChild(Object.assign(document.createElement('input'),{type:'file',id:'signProbe'}))")
         page.set_input_files('#signProbe', dict(name='probe.onnx', mimeType='application/octet-stream', buffer=probe))
-        results = page.evaluate(PROBE)
+        results = page.evaluate(PROBE, os.getenv('BRVE_DISABLE_FUSION') == '1')
         assert len(results) == 6
         for row in results:
             print(row)

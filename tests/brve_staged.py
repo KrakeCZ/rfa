@@ -43,8 +43,9 @@ CHECK = """async () => {
       const start=performance.now(),progress=[]
       const got=await graph.run('frames','result',input,shape,[1,128,128,4],m=>progress.push(m))
       const error=got.reduce((a,v,j)=>Math.max(a,Math.abs(v-raw[j])),0)
-      if(got.length!==raw.length||!(error<=1/255)||progress.length!==8||graph.quality.checked!==i+1)
+      if(got.length!==raw.length||!(error<=1/255)||progress.length!==9||graph.quality.checked!==i+1)
         throw Error('BRVE '+samples[i][0]+' '+error)
+      if(graph.quality.gpuChecks!==14*(i+1))throw Error('Missing GPU checks')
       console.log(JSON.stringify({name:samples[i][0],error,ms:performance.now()-start,...graph.quality}))
     }
     if(graph.quality.replaced===samples.length)throw Error('All final tiles fell back to CPU')
