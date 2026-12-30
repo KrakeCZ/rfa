@@ -191,8 +191,9 @@
         <option value="last">Rekonstrukce a poslední blok dekodéru</option>
         <option value="deep">Dvě úrovně dekodéru · kontrola každé dlaždice</option>
        </select>
-       <small>U dvou úrovní počítá každou dlaždici také CPU. Pokud se výstup liší o více než 1/255, použije se celá dlaždice z CPU. Kontrola je pomalejší a vyžaduje více paměti.</small>
+       <small>Při kontrole každé dlaždice počítá celý obraz také CPU. Pokud se výstup liší o více než 1/255, použije se celá dlaždice z CPU. Kontrola je pomalejší a vyžaduje více paměti.</small>
       </label>
+      <label class="check" hidden id="verifyRow"><input type="checkbox" id="portVerify"> BRVE · kontrolovat každou dlaždici proti CPU</label>
       <label class="check" hidden id="colorRow"><input type="checkbox" id="portColor"> BRVE · barvy z profilu DNG pro PNG a video</label>
       <details class="library" id="portLibrary" hidden></details>
       <label hidden>Výstup adaptéru<select id="sequenceOutput"><option value="frame">Jeden výstup ze série</option><option value="video">Souvislé video</option></select></label>

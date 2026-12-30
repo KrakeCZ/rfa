@@ -9,6 +9,8 @@ export function compareTile(cpu,gpu){
 
 export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,split=null,reuseInput=false){
   const tested=new Set()
+  const full=split?.full===true
+  const verifyEvery=full||split?.verifyEvery
   let engine,trunk,upload,readback,baseline
   const quality={checked:0,replaced:0,maxError:0}
   function releaseOutput(){
@@ -16,7 +18,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
     readback=null
     try{old?.tensor.dispose()}finally{old?.buffer.destroy();old?.staging.destroy()}
   }
-  // Split BRVE has a fixed output. Bind both ends of the GPU graph once
+  // BRVE has a fixed output. Bind both ends of the GPU graph once
   // and copy directly from mapped staging memory to the caller's array.
   function bindOutput(dims){
     const {ort}=engine,device=ort.env?.webgpu?.device
@@ -65,7 +67,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
   }
   const create=backend=>open(bytes,backend,1,undefined,disableFusion)
   async function predict(runtime,input,output,data,shape,expected,consume){
-    const shared=gpu&&runtime===engine&&(reuseInput||(split&&input==='packed'))?uploadFeatures(data,shape):null
+    const shared=gpu&&runtime===engine&&(reuseInput||full||(split&&input==='packed'))?uploadFeatures(data,shape):null
     const tensor=shared??new runtime.ort.Tensor('float32',data,shape)
     let result
     try{
@@ -85,7 +87,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
     const key=shape.join()
     const args=[input,output,data,shape,expected]
     let reference
-    if(gpu&&split?.verifyEvery){
+    if(gpu&&verifyEvery){
       // A tiny drift at a Sign input can affect a later frame even when
       // the first tile passed. Keep the unmodified CPU graph for this job.
       baseline??=await create('wasm')
@@ -97,7 +99,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
     }
     try{
       let values
-      if(gpu&&split){
+      if(gpu&&split&&!full){
         trunk??=await open(split.trunk,'wasm',1)
         const dims=[1,split.channels??28,128,128]
         engine??=await open(split.head,'webgpu',1)
@@ -108,7 +110,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
         values=await predict(engine,...args)
       }
       if(reference){
-        if(split?.verifyEvery){
+        if(verifyEvery){
           let delta=0
           if(reference.length!==values.length)throw Error('Chybná délka výstupu BRVE.')
           for(let i=0;i<values.length;i++)delta=Math.max(delta,Math.abs(reference[i]-values[i]))

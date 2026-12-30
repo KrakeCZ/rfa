@@ -7,7 +7,9 @@ export async function ports(signal,status){
     disk:el('sequenceDisk').checked,count:Number(el('windowFrames').value),limit:Number(el('sequenceLimit').value),fps:el('rawFps').valueAsNumber
   }:null
   const mode=gpu&&el('sequenceMode').value==='brve'?el('portDecoder').value:'base'
-  const job={video,color,decoder:mode==='deep'?'deep':mode==='last',family:el('sequenceMode').value,sid:el('sidMode').checked,ratio:el('sidRatio').valueAsNumber,
+  const strict=gpu&&el('sequenceMode').value==='brve'&&el('portVerify').checked
+  const decoder=mode==='deep'||mode==='full'?mode:strict?mode+'-checked':mode==='last'
+  const job={video,color,decoder,family:el('sequenceMode').value,sid:el('sidMode').checked,ratio:el('sidRatio').valueAsNumber,
     simd:el('sidSIMD').checked,file:el('portModel').files[0],manifest:el('portManifest').files[0],inputs:[...el('portFiles').files]}
   let outputs,compute='ONNX CPU'
   if(gpu&&navigator.gpu){
@@ -15,9 +17,11 @@ export async function ports(signal,status){
       status('WebGPU · ověřuji výpočet proti CPU…')
       outputs=await attempt(signal,status,{...job,gpu:true})
       compute=job.family==='brve'?'WebGPU + CPU · rekonstrukce na GPU'+(mode==='last'?' · poslední blok dekodéru':''):'WebGPU + CPU'
-      if(mode==='deep'){
+      if(mode==='deep'||mode==='full'||strict){
         const {checked,replaced,maxError}=outputs[0].quality
-        compute+=' · dvě úrovně dekodéru · ověřeno '+checked+' · nahrazeno CPU '+replaced+' · max. odchylka před náhradou '+maxError.toPrecision(3)
+        if(mode==='deep')compute+=' · dvě úrovně dekodéru'
+        if(mode==='full')compute='WebGPU + CPU · celý graf s kontrolou CPU'
+        compute+=' · ověřeno '+checked+' · nahrazeno CPU '+replaced+' · max. odchylka před náhradou '+maxError.toPrecision(3)
       }
     }catch(error){
       if(!error.retryCPU||signal.aborted)throw error
@@ -43,7 +47,7 @@ async function attempt(signal,status,job){
 function execute(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=deep108',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=full110',{type:'module'})
     const stop=()=>finish(signal.reason)
     const fail=message=>finish(Object.assign(Error(message),{retryCPU:!!job.gpu}))
     const watchdog=()=>setTimeout(()=>fail('Výpočet dvě minuty neohlásil pokrok.'),120000)

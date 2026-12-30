@@ -123,7 +123,9 @@ export function previewRaw(raw,rgb=new Float32Array(raw.length/4*3)){
 // independent model weights or accepts a user-supplied graph.
 export async function splitBrve(bytes,decoder=false){
   const {default:recipes}=await import('./brve-split.js?v=deep108')
-  const recipe=decoder==='deep'?recipes.deep:decoder?recipes.decoder:recipes.base
+  const last=decoder===true||decoder==='last-checked'
+  const verifyEvery=decoder==='deep'||decoder==='base-checked'||decoder==='last-checked'
+  const recipe=decoder==='deep'?recipes.deep:last?recipes.decoder:recipes.base
   async function assemble({parts,digest}){
     const data=new Blob(parts.map(p=>typeof p==='string'?
       Uint8Array.from(atob(p),c=>c.charCodeAt(0)):bytes.subarray(...p)))
@@ -131,7 +133,7 @@ export async function splitBrve(bytes,decoder=false){
     if(await sha(result)!==digest)throw Error('Nesouhlasí otisk části BRVE.')
     return result
   }
-  return {verifyEvery:decoder==='deep',channels:decoder==='deep'?64:decoder?52:28,trunk:await assemble(recipe.trunk),head:await assemble(recipe.head)}
+  return {verifyEvery,channels:decoder==='deep'?64:last?52:28,trunk:await assemble(recipe.trunk),head:await assemble(recipe.head)}
 }
 
 export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false){
@@ -142,9 +144,10 @@ export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false){
   const lrid=name==='lrid_net_final'
   const max=lrid?16:300
   if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
-  const {checkedGraph}=await import('./checked-graph.js?v=deep108')
+  const {checkedGraph}=await import('./checked-graph.js?v=full110')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
-  const split=gpu&&family==='brve'?await splitBrve(bytes,decoder):null
+  const split=gpu&&family==='brve'?
+    (decoder==='full'?{full:true}:await splitBrve(bytes,decoder)):null
   const graph=await checkedGraph(bytes,gpu,glow,undefined,split,family==='fastllve')
   const scratch={}
   async function render(packed,report,writeRows){

@@ -27,8 +27,13 @@ def verify(browser, url, weights, folder, family):
         page.check('#portGPU')
         if raw and os.getenv('CHECK_DECODER') == '1':
             page.select_option('#portDecoder','last')
-        if raw and os.getenv('CHECK_DECODER') == 'deep':
-            page.select_option('#portDecoder','deep')
+        if raw and os.getenv('CHECK_DECODER') == 'full':
+            # Diagnostic only. Do not expose this expensive mode in the public selector.
+            page.locator('#portDecoder').evaluate("e => e.add(new Option('Test', 'full'))")
+        if raw and os.getenv('CHECK_VERIFY') == '1':
+            page.check('#portVerify')
+        if raw and os.getenv('CHECK_DECODER') in ('deep', 'full'):
+            page.select_option('#portDecoder', os.environ['CHECK_DECODER'])
     if raw:
         if os.getenv('CHECK_DNG_COLOR') == '1':
             page.check('#portColor')
@@ -64,7 +69,12 @@ def verify(browser, url, weights, folder, family):
     if os.getenv('CHECK_GPU') == '1':
         assert 'WebGPU + CPU' in status, status
         if raw:
-            assert 'rekonstrukce na GPU' in status, status
+            if os.getenv('CHECK_DECODER') == 'full':
+                assert 'celý graf s kontrolou CPU · ověřeno 4' in status, status
+            else:
+                assert 'rekonstrukce na GPU' in status, status
+            if os.getenv('CHECK_VERIFY') == '1':
+                assert 'ověřeno 4' in status, status
             if os.getenv('CHECK_DECODER') == 'deep':
                 assert 'dvě úrovně dekodéru · ověřeno 4' in status, status
             assert ('poslední blok dekodéru' in status) == (os.getenv('CHECK_DECODER') == '1')

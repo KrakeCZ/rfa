@@ -671,3 +671,33 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
   assert.equal(released,3)
   console.log('BRVE checks later tiles, replaces the entire drifting tile and resumes')
 }
+
+{
+  const {checkedGraph}=await import('../assets/rt/checked-graph.js')
+  const opened=[],closed=[]
+  const drift=[.003,.01521,.002,NaN]
+  const mock=async (bytes,backend)=>{
+    assert.equal(bytes,'original')
+    opened.push(backend)
+    return {ort:{Tensor:class {dispose(){}}},verify(){},session:{
+      release(){closed.push(backend)},
+      async run({frames}){
+        assert.ok(frames)
+        const values=backend==='wasm'?Float32Array.of(0,0):Float32Array.of(.001,drift.shift())
+        return {result:{type:'float32',dims:[2],dispose(){},getData:async()=>values}}
+      }
+    }}
+  }
+  const graph=await checkedGraph('original',true,false,mock,{full:true})
+  const run=()=>graph.run('frames','result',null,[1,3,128,128,4],[2])
+  try{
+    assert.equal((await run())[1],Math.fround(.003))
+    assert.deepEqual([...(await run())],[0,0])
+    assert.equal((await run())[1],Math.fround(.002))
+    assert.deepEqual(graph.quality,{checked:3,replaced:1,maxError:Math.fround(.01521)})
+    await assert.rejects(run(),error=>error.retryCPU===true)
+  }finally{await graph.close()}
+  assert.deepEqual(opened,['wasm','webgpu'])
+  assert.deepEqual(closed.sort(),opened)
+  console.log('Full BRVE verifies every tile, replaces drift, rejects NaN and closes both sessions')
+}
