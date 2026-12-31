@@ -46,7 +46,7 @@ export async function runSony(file,raw,ratio,simd,report,gpu=false){
   if(raw.order.join()!=='0,1,1,2')throw Error('SID Sony vyžaduje RGGB.')
   const bytes=await sonyGraph(file)
   const {packSid}=await import('../lab/sid.js?v=raw107')
-  const {exportGraph}=await import('./checked-graph.js?v=run115')
+  const {exportGraph}=await import('./checked-graph.js?v=tiles122')
   const graph=await exportGraph(bytes,gpu)
   const chunks=[]
   let ctx,band,done=0,clipped=0
@@ -61,7 +61,7 @@ export async function runSony(file,raw,ratio,simd,report,gpu=false){
       }
       const tile={...raw,w:width,h:height,at:sample(raw.at),blackAt:raw.blackAt&&sample(raw.blackAt)}
       const {data,shape}=packSid(tile,ratio,simd)
-      const rgb=await graph.run('raw','rgb',data,shape,[1,height,width,3])
+      const rgb=await graph.runTile('raw','rgb',data,shape,[1,height,width,3])
       if(!x)band=new Float32Array(w*ch*3)
       for(let row=0;row<ch;row++){
         const start=((y-top+row)*width+x-left)*3

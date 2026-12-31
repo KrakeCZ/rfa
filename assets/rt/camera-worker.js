@@ -69,7 +69,7 @@ function withLiteVideo(run,options,rt,model,spec){
   if(options.live&&options.accelerator==='webgpu'&&model.isFullyAccelerated&&
     model.options?.accelerator==='webgpu'&&spec.c===3&&spec.dtype==='float32'){
     run.video=async(...args)=>{
-      const {liteVideo}=await import('./model-video.js?v=1')
+      const {liteVideo}=await import('./model-video.js?v=video122')
       liteVideo(run,rt,model,spec)
       return run.video(...args)
     }
@@ -249,6 +249,7 @@ self.onmessage=async({data})=>{
       }catch(e){
         console.warn('VideoFrame',e.name,String(e.message).slice(0,250))
         bitmap?.close()
+        try{await runner?.closeVideo?.()}catch{}
         postMessage({type:'videoFallback'})
       }finally{data.videoFrame.close()}
       return

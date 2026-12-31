@@ -59,12 +59,30 @@ export function geometry(W,H,w,h){
   return [W,H,x,y,(W-x)>>1,(H-y)>>1]
 }
 export async function videoModel(device,spec,bind){
+  const cleanup=[]
+  const onClose=fn=>cleanup.push(fn)
+  async function close(){
+    for(const release of cleanup.splice(0).reverse()){
+      try{await release()}catch{}
+    }
+  }
+  try{
+    const render=await createRenderer(device,spec,bind,onClose)
+    render.close=close
+    return render
+  }catch(error){await close();throw error}
+}
+async function createRenderer(device,spec,bind,onClose){
   const {w:W,h:H,layout}=spec
   const size=Math.ceil(W*H*12/16)*16
-  const buffer=(size,usage)=>device.createBuffer({size,usage})
+  const buffer=(size,usage)=>{
+    const value=device.createBuffer({size,usage})
+    onClose(()=>value.destroy())
+    return value
+  }
   const U=GPUBufferUsage
   const src=buffer(size,U.STORAGE|U.COPY_SRC|U.COPY_DST)
-  const infer=await bind(src)
+  const infer=await bind(src,onClose)
   const flag=buffer(4,U.STORAGE|U.COPY_DST|U.COPY_SRC)
   const check=buffer(4,U.COPY_DST|U.MAP_READ)
   const uniform=buffer(48,U.UNIFORM|U.COPY_DST)
@@ -72,32 +90,40 @@ export async function videoModel(device,spec,bind){
   const canvas=new OffscreenCanvas(1,1),ctx=canvas.getContext('webgpu')
   const format=navigator.gpu.getPreferredCanvasFormat()
   ctx.configure({device,format,alphaMode:'opaque'})
+  onClose(()=>ctx.unconfigure())
   const prep=await device.createComputePipelineAsync({layout:'auto',
     compute:{module:device.createShaderModule({code:pack}),entryPoint:'main'}})
   const module=device.createShaderModule({code:display})
   const render=await device.createRenderPipelineAsync({layout:'auto',
     vertex:{module,entryPoint:'vertex'},fragment:{module,entryPoint:'fragment',targets:[{format}]}})
-  function group(pipeline,frame,...buffers){
+  function group(pipeline,texture,...buffers){
     return device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
-      {binding:0,resource:device.importExternalTexture({source:frame})},
+      {binding:0,resource:texture},
       {binding:1,resource:sampler},...[uniform,...buffers].map((buffer,i)=>({binding:i+2,resource:{buffer}}))
     ]})
   }
+  const params=new ArrayBuffer(48)
+  const transform=new Float32Array(params,0,4),dims=new Uint32Array(params,16)
+  let previous
   return async(frame,w,h,mirror,crop)=>{
     if(canvas.width!==2*w)canvas.width=2*w
     if(canvas.height!==h)canvas.height=h
-    const params=new ArrayBuffer(48)
-    new Float32Array(params).set([w,h,(mirror?-1:1)/crop,1/crop])
-    new Uint32Array(params,16).set([...geometry(W,H,w,h),Number(layout==='NCHW')])
     device.pushErrorScope('validation')
     let error
     try{
-      device.queue.writeBuffer(uniform,0,params)
+      // The worker keeps this VideoFrame open through both submissions.
+      const texture=device.importExternalTexture({source:frame})
+      if(!previous||previous.w!==w||previous.h!==h||previous.mirror!==mirror||previous.crop!==crop){
+        transform.set([w,h,(mirror?-1:1)/crop,1/crop])
+        dims.set([...geometry(W,H,w,h),Number(layout==='NCHW')])
+        device.queue.writeBuffer(uniform,0,params)
+        previous={w,h,mirror,crop}
+      }
       const cmd=device.createCommandEncoder()
       cmd.clearBuffer(flag)
       const compute=cmd.beginComputePass()
       compute.setPipeline(prep)
-      compute.setBindGroup(0,group(prep,frame,src))
+      compute.setBindGroup(0,group(prep,texture,src))
       compute.dispatchWorkgroups(Math.ceil(W/8),Math.ceil(H/8))
       compute.end()
       device.queue.submit([cmd.finish()])
@@ -106,7 +132,7 @@ export async function videoModel(device,spec,bind){
         const pass=draw.beginRenderPass({colorAttachments:[{view:ctx.getCurrentTexture().createView(),
           loadOp:'clear',storeOp:'store',clearValue:[0,0,0,1]}]})
         pass.setPipeline(render)
-        pass.setBindGroup(0,group(render,frame,output,flag))
+        pass.setBindGroup(0,group(render,texture,output,flag))
         pass.draw(3)
         pass.end()
         draw.copyBufferToBuffer(flag,0,check,0,4)
@@ -123,6 +149,11 @@ export async function videoModel(device,spec,bind){
 }
 export function attachVideo(run,device,spec,bind){
   let render
+  run.closeVideo=async()=>{
+    const old=render
+    render=null
+    await old?.close()
+  }
   run.prepareVideo=async()=>{render??=await videoModel(device,spec,bind)}
   run.video=async(...args)=>{
     if(!render)await run.prepareVideo()
@@ -131,8 +162,9 @@ export function attachVideo(run,device,spec,bind){
   return run
 }
 export function liteVideo(run,rt,model,spec){
-  return attachVideo(run,rt.getWebGpuDevice(),spec,src=>{
+  return attachVideo(run,rt.getWebGpuDevice(),spec,(src,onClose)=>{
     const input=new rt.Tensor(src,spec.shape,'float32')
+    onClose(()=>input.delete())
     return async consume=>{
       const outputs=await model.run(input)
       try{
@@ -150,10 +182,14 @@ export function compatibleReplay(expected,actual){
 }
 export function ortVideo(run,ort,session,spec,graph=null){
   const device=ort.env.webgpu.device
-  return attachVideo(run,device,spec,async src=>{
+  return attachVideo(run,device,spec,async(src,onClose)=>{
     const dst=device.createBuffer({size:src.size,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_SRC|GPUBufferUsage.COPY_DST})
+    onClose(()=>dst.destroy())
     const tensor=b=>ort.Tensor.fromGpuBuffer(b,{dims:spec.shape,dataType:'float32'})
-    const input=tensor(src),output=tensor(dst)
+    const input=tensor(src)
+    onClose(()=>input.dispose())
+    const output=tensor(dst)
+    onClose(()=>output.dispose())
     async function execute(engine){
       const cmd=device.createCommandEncoder()
       cmd.clearBuffer(dst)
@@ -162,6 +198,7 @@ export function ortVideo(run,ort,session,spec,graph=null){
       if(result.output.location!=='gpu-buffer'||result.output.gpuBuffer!==dst)throw Error('GPU binding')
     }
     let candidate
+    onClose(()=>candidate?.release())
     async function revert(){
       run.capture='fallback'
       try{await candidate?.release()}catch{}

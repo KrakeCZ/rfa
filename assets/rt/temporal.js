@@ -149,7 +149,7 @@ export async function splitBrve(bytes,decoder=false){
 
 export async function probeTemporal(family,file,count,decoder,report){
   const {bytes}=await materializeSequence(family,file)
-  const {checkedGraph}=await import('./checked-graph.js?v=sr119')
+  const {checkedGraph}=await import('./checked-graph.js?v=tiles122')
   const vsr=family==='realbasicvsr',glow=family==='glow-fm',edge=vsr?64:glow?256:128
   if(vsr)count=3
   const c=family==='brve'||family==='two-shots'?4:3
@@ -173,7 +173,7 @@ export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false,t
   const max=lrid?16:300
   if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
   if(typeof decoder!=='boolean')throw Error('Kontrolní graf patří do diagnostiky.')
-  const {exportGraph}=await import('./checked-graph.js?v=sr119')
+  const {exportGraph}=await import('./checked-graph.js?v=tiles122')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
   const split=gpu&&family==='brve'?await splitBrve(bytes,decoder):null
   const graph=await exportGraph(bytes,gpu,glow,undefined,split,family==='fastllve',threads)
@@ -181,7 +181,7 @@ export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false,t
   async function render(packed,report,writeRows){
     const [,,h,w,c]=packed.shape
     const values=await blendFrames(packed,(tile,dims)=>
-      graph.run('frames','result',tile,vsr?[3,64,64,3]:dims,vsr?[1,256,256,3]:[1,edge,edge,c],report),report,{edge,scale:vsr?4:1,ratio:shots?ratio:1,lrid,writeRows,scratch:writeRows?scratch:undefined})
+      graph.runTile('frames','result',tile,vsr?[3,64,64,3]:dims,vsr?[1,256,256,3]:[1,edge,edge,c]),report,{edge,scale:vsr?4:1,ratio:shots?ratio:1,lrid,writeRows,scratch:writeRows?scratch:undefined})
     return {quality:graph.quality,name:vsr?name:shots?(lrid?'two-shots-lrid-rggb':'two-shots-sid-eld-rggb'):glow?'glow-fm-s-generative':raw?'brve-llrvd-rggb':'fastllve-'+name,shape:vsr?[1,h*4,w*4,c]:[1,h,w,c],values,raw}
   }
   return {render,quality:graph.quality,close:graph.close}

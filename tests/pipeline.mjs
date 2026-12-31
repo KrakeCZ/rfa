@@ -86,3 +86,22 @@ for(const stale of [false,true]){
   else await connect(devices,'environment','r',()=>true,()=>{},24,undefined,'old')
   assert.deepEqual(requests,[stale?'manual':'r'])
 }
+
+{
+  const {videoModel}=await import('../assets/rt/model-video.js')
+  const original=globalThis.GPUBufferUsage
+  globalThis.GPUBufferUsage={STORAGE:1,COPY_SRC:2,COPY_DST:4}
+  try{
+    const freed=[]
+    const device={createBuffer:()=>({destroy:()=>freed.push('buffer')})}
+    await assert.rejects(videoModel(device,{w:64,h:64},async(src,onClose)=>{
+      onClose(()=>freed.push('input'))
+      onClose(()=>{throw Error('cleanup')})
+      throw Error('setup')
+    }),/setup/)
+    assert.deepEqual(freed,['input','buffer'])
+  }finally{
+    if(original===undefined)delete globalThis.GPUBufferUsage
+    else globalThis.GPUBufferUsage=original
+  }
+}

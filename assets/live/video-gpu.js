@@ -30,14 +30,20 @@ export async function videoRenderer(device){
   const sampler=device.createSampler({minFilter:'linear',magFilter:'linear'})
   const shape=device.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
   ctx.configure({device,format,alphaMode:'opaque'})
-  return async(frame,w,h,mirror,crop)=>{
+  const params=new Float32Array(4)
+  let previous
+  const render=async(frame,w,h,mirror,crop)=>{
     if(canvas.width!==2*w)canvas.width=2*w
     if(canvas.height!==h)canvas.height=h
     device.pushErrorScope('validation')
     let error
     try{
       const texture=device.importExternalTexture({source:frame})
-      device.queue.writeBuffer(shape,0,new Float32Array([w,h,(mirror?-1:1)/crop,1/crop]))
+      if(!previous||previous.w!==w||previous.h!==h||previous.mirror!==mirror||previous.crop!==crop){
+        params.set([w,h,(mirror?-1:1)/crop,1/crop])
+        device.queue.writeBuffer(shape,0,params)
+        previous={w,h,mirror,crop}
+      }
       const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),entries:[
         {binding:0,resource:texture},{binding:1,resource:sampler},{binding:2,resource:{buffer:shape}}
       ]})
@@ -55,4 +61,6 @@ export async function videoRenderer(device){
     // The bitmap carries the submitted texture. Avoid a device-wide fence.
     return canvas.transferToImageBitmap()
   }
+  render.close=()=>{shape.destroy();ctx.unconfigure()}
+  return render
 }

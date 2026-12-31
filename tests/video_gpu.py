@@ -40,7 +40,7 @@ def split_transfer(browser, url):
     page = browser.new_page()
     page.goto(url + 'kamera/?mode=fast')
     page.evaluate("""async graphs=>{
-      const {checkedGraph}=await import('../assets/rt/checked-graph.js')
+      const {checkedGraph,exportGraph}=await import('../assets/rt/checked-graph.js')
       const [full,trunk,head]=graphs.map(b=>new Uint8Array(b))
       const {openGraph}=await import('../assets/rt/onnx.js?v=check95')
       let bound,destination
@@ -72,6 +72,18 @@ def split_transfer(browser, url):
         }
       }finally{await graph.close()}
       if(!bound)throw Error('Missing GPU input')
+      bound=destination=null
+      const tiles=await exportGraph(full,true,false,open,{trunk,head})
+      let previous
+      try{
+        for(let k=0;k<4;k++){
+          for(let i=0;i<a.length;i++)a[i]=(i%17)-k
+          const out=await tiles.runTile('frames','result',a,dims,dims)
+          if(tiles.quality.fallback||(previous&&out!==previous)||!out.every((x,i)=>x===Math.max(0,a[i])))
+            throw Error('Stale GPU tile '+k)
+          previous=out
+        }
+      }finally{await tiles.close()}
       const {makeBridge}=await import('../assets/rt/brve-bridge.js')
       const left=await openGraph(trunk,'webgpu',1)
       const right=await openGraph(head,'webgpu',1)
@@ -111,6 +123,9 @@ def check(browser, url):
     assert page.evaluate('''async () => {
       const {videoRenderer}=await import('../assets/live/video-gpu.js?v=1')
       const device=await (await navigator.gpu.requestAdapter()).requestDevice()
+      let writes=0
+      const write=device.queue.writeBuffer.bind(device.queue)
+      device.queue.writeBuffer=(...args)=>{writes++;return write(...args)}
       const render=await videoRenderer(device)
       const c=new OffscreenCanvas(160,80), g=c.getContext('2d')
       for(let i=0;i<4;i++){
@@ -118,7 +133,13 @@ def check(browser, url):
         g.fillRect(i*40,0,40,80)
       }
       const frame=new VideoFrame(c,{timestamp:0})
+      for(const [mirror,crop] of [[false,1],[false,1],[true,1],[true,2]]){
+        const bitmap=await render(frame,80,40,mirror,crop)
+        bitmap.close()
+      }
       const out=await render(frame,80,40,true,2)
+      if(writes!==3)throw Error('Geometry uploads '+writes)
+      render.close()
       const dest=new OffscreenCanvas(160,40).getContext('2d')
       dest.drawImage(out,0,0)
       const rgb=x=>Array.from(dest.getImageData(x,20,1,1).data).slice(0,3)
@@ -203,6 +224,10 @@ def models(browser,url):
       const bytes=Uint8Array.from(atob('CAg6YAoVCgVpbnB1dBIGb3V0cHV0IgRTcXJ0EgR0ZXN0Wh8KBWlucHV0EhYKFAgBEhAKAggBCgIIAwoCCEAKAghgYiAKBm91dHB1dBIWChQIARIQCgIIAQoCCAMKAghACgIIYEIECgAQEQ=='),x=>x.charCodeAt(0))
       const session=await ort.InferenceSession.create(bytes,{executionProviders:['webgpu'],preferredOutputLocation:'gpu-buffer'})
       const run=ortVideo(()=>{},ort,session,{w:96,h:64,layout:'NCHW',shape:[1,3,64,96]},bytes)
+      const device=ort.env.webgpu.device
+      const external=device.importExternalTexture.bind(device)
+      let imports=0
+      device.importExternalTexture=(...args)=>{imports++;return external(...args)}
       const c=new OffscreenCanvas(160,80),g=c.getContext('2d'),samples=[]
       for(const color of ['#004000','#400000']){
         g.fillStyle=color;g.fillRect(0,0,80,80)
@@ -212,6 +237,9 @@ def models(browser,url):
         g.drawImage(image,0,0);image.close();f.close()
         for(const x of [85,155])samples.push([...g.getImageData(x,20,1,1).data].slice(0,3))
       }
+      if(imports!==2)throw Error('Expected one texture per frame')
+      await run.closeVideo()
+      await run.closeVideo()
       console.log('graph capture validation',run.capture)
       if(run.capture!=='verified')throw Error('Capture control failed')
       // A broken candidate returns a valid buffer without writing any output.
@@ -229,6 +257,7 @@ def models(browser,url):
         const actual=[...g.getImageData(120,20,1,1).data].slice(0,3)
         if(actual.join()!==(color==='#004000'?'0,128,0':'128,0,0'))throw Error('Stale output')
       }
+      await fallback.closeVideo()
       if(fallback.capture!=='fallback'||released!==1)throw Error('Invalid capture cleanup')
       console.log('Invalid capture rejected, two fresh frames passed')
       await session.release()

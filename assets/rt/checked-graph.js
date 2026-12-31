@@ -30,12 +30,17 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
       try{
         staging=device.createBuffer({size,usage:GPUBufferUsage.MAP_READ|GPUBufferUsage.COPY_DST})
         const tensor=ort.Tensor.fromGpuBuffer(buffer,{dims,dataType:'float32'})
-        readback={key:dims.join(),tensor,buffer,staging,async read(){
+        readback={key:dims.join(),tensor,buffer,staging,async read(destination){
           const commands=device.createCommandEncoder()
           commands.copyBufferToBuffer(buffer,0,staging,0,size)
           device.queue.submit([commands.finish()])
           await staging.mapAsync(GPUMapMode.READ)
-          try{return new Float32Array(staging.getMappedRange()).slice()}
+          try{
+            const mapped=new Float32Array(staging.getMappedRange())
+            if(!destination)return mapped.slice()
+            destination.set(mapped)
+            return destination
+          }
           finally{staging.unmap()}
         }}
       }catch(error){staging?.destroy();buffer.destroy();throw error}
@@ -65,7 +70,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
     return upload.tensor
   }
   const create=backend=>open(bytes,backend,1,undefined,disableFusion)
-  async function predict(runtime,input,output,data,shape,expected,consume){
+  async function predict(runtime,input,output,data,shape,expected,consume,destination){
     const shared=gpu&&runtime===engine&&(reuseInput||(split&&input==='packed'))?uploadFeatures(data,shape):null
     const tensor=shared??new runtime.ort.Tensor('float32',data,shape)
     let result
@@ -75,11 +80,15 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
       if(target&&result!==target.tensor)throw Error('WebGPU nepoužilo připravený výstup.')
       if(result.type!=='float32'||result.dims.join()!==expected.join())throw Error('Chybný tvar výstupu.')
       runtime.verify(result)
-      const values=target?await target.read():await result.getData()
-      if(!values.every(Number.isFinite))throw Error('Neplatné hodnoty výstupu.')
+      const values=target?await target.read(destination):await result.getData()
+      for(let i=0;i<values.length;i++)if(!Number.isFinite(values[i]))throw Error('Neplatné hodnoty výstupu.')
       // Keep the WASM output alive until the GPU session has consumed it.
       if(consume)return await consume(values)
-      return target?values:values.slice()
+      if(target)return values
+      if(!destination)return values.slice()
+      if(destination.length!==values.length)throw Error('Chybná délka dlaždice.')
+      destination.set(values)
+      return destination
     }finally{if(result!==readback?.tensor)result?.dispose();if(!shared)tensor.dispose()}
   }
   // Strict BRVE adds a second output to the original CPU graph. Keep the
@@ -105,7 +114,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
       tensor.dispose()
     }
   }
-  async function run(input,output,data,shape,expected){
+  async function run(input,output,data,shape,expected,report,destination){
     const key=shape.join()
     const args=[input,output,data,shape,expected]
     let reference
@@ -126,11 +135,11 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
           values=pair.values
         }else{
           values=await predict(trunk,input,'packed',data,shape,dims,
-            packed=>predict(engine,'packed',output,packed,dims,expected))
+            packed=>predict(engine,'packed',output,packed,dims,expected,null,destination))
         }
       }else{
         engine??=await create(gpu?'webgpu':'wasm')
-        values=await predict(engine,...args)
+        values=await predict(engine,...args,null,destination)
       }
       if(reference){
         if(verifyEvery){
@@ -168,7 +177,15 @@ export async function exportGraph(bytes,gpu,disableFusion=false,open=openGraph,s
     open(model,backend,backend==='wasm'?threads:count,...rest)
   let active=await checkedGraph(bytes,gpu,disableFusion,launch,split,reuse,false)
   const quality={fallback:false}
-  return {quality,close:()=>active.close(),async run(...args){
+  let tile
+  // Only serial consumers may borrow this result until the next tile.
+  // Keep the scratch array across a GPU -> CPU retry, never a mapped view.
+  function runTile(input,output,data,shape,expected){
+    const length=expected.reduce((a,b)=>a*b,1)
+    if(tile?.length!==length)tile=new Float32Array(length)
+    return run(input,output,data,shape,expected,undefined,tile)
+  }
+  async function run(...args){
     try{return await active.run(...args)}
     catch(error){
       if(!gpu||!error.retryCPU)throw error
@@ -178,5 +195,6 @@ export async function exportGraph(bytes,gpu,disableFusion=false,open=openGraph,s
       active=await checkedGraph(bytes,false,disableFusion,launch,null,false,false)
       return active.run(...args)
     }
-  }}
+  }
+  return {quality,runTile,run,close(){tile=null;return active.close()}}
 }
