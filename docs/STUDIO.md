@@ -357,3 +357,27 @@ Na sledovaných výstupech porovnává shader hodnoty vůči známým prahům. Z
 Počet cílených oprav nezahrnuje tenzory nahrazené celé. Vynechané kopie udávají objem celých bufferů, které by se při stejných detekovaných změnách kopírovaly uvnitř GPU. Metrika nezahrnuje nahrávání reference, jednotlivé zápisy shaderu ani čas. CPU stále počítá celý referenční graf. Test nepokrývá všechny binární aktivace.
 
 Po sestavení lze spustit původní kontrolu příkazem `python tests/brve_staged.py cesta/brve.pth` a cílenou variantu přidáním `--local`. Vyžadují Playwright a Chromium s WebGPU. Volba `SWIFTSHADER=1` slouží k softwarovému ověření, nikoli k měření výkonu telefonu. Čítače ve výpisu se sčítají přes tři vzorky.
+
+### BRVE · dokáže GPU předpovědět změnu znaménka?
+
+Po sestavení spusť `python tests/brve_margin.py cesta/brve.pth > margin.json`. Vyžaduje Python s balíčky onnx a playwright, Node.js, Chromium s WebGPU a původní váhy LLRVD. Cestu k Chromiu lze zadat přes `CHROMIUM`. Pro softwarový test nastav `SWIFTSHADER=1`. Pro kontrolu bez optimalizací grafu WebGPU nastav také `BRVE_DISABLE_FUSION=1`. Souhrn jde na standardní chybový výstup. JSON obsahuje výsledky po vrstvách. Žádné váhy ani obrázky se neukládají.
+
+Test používá stejných prvních šest vstupů operace Sign jako `brve_sign.py`. Pro každou počáteční hodnotu generátoru (seed) zkouší dvě trojice snímků 128 × 128 × 4, jednu s hodnotami do 0,02 a druhou do 1. Na výstupech WebGPU vyznačí shader všechny pozice, kde absolutní hodnota nepřekračuje zvolenou hranici. GPU při výběru nemá přístup k referenci. Test ověří každý příznak proti hodnotě stažené z GPU. Na samostatném výpočtu WASM pak vyhodnotí rozdíly znaménka včetně přechodů do nuly a z nuly. Kontroluje i přesnou hranici, obě nuly a neplatné hodnoty.
+
+- `flagged` je počet pozic vybraných ke kontrole.
+- `caught` a `missed` počítají zachycené a přehlédnuté rozdíly znaménka oproti WASM.
+- `false_positive` jsou vybrané pozice se shodným znaménkem.
+- `first_layer` počítá zachycené rozdíly vůči všem rozdílům v první odlišné sledované vrstvě každého vstupu. Neurčuje příčinu změny.
+
+Hranice se vztahují k vnitřním aktivacím. Tolerance 1/255 pro konečný RAW zůstává samostatná. Test nepouští celý graf, nic neopravuje a není součástí exportu. Dokončení měření neznamená, že je detektor spolehlivý. Test zahrnuje čtení dat z GPU a porovnání s CPU. Nelze z něj odvodit rychlost exportu.
+
+Měření s BRVE LLRVD v Chromiu 158 na softwarovém WebGPU SwiftShader zahrnulo 103 809 024 pozic v každé konfiguraci. Pásmo ±0,000001 bylo zvoleno po první sérii (seedy 1–4), před ověřením na druhé sérii (5–8).
+
+| Optimalizace WebGPU | Seedy | Vybrané pozice | Zachyceno celkem | Přehlédnuto | Zachyceno v první odlišné vrstvě |
+|---|---|---:|---:|---:|---:|
+| Výchozí | 1–4 | 93 | 6 z 11 | 5 | 5 z 5 |
+| Výchozí | 5–8 | 101 | 3 ze 3 | 0 | 3 ze 3 |
+| Vypnuté | 1–4 | 93 | 5 z 9 | 4 | 5 z 5 |
+| Vypnuté | 5–8 | 100 | 3 ze 3 | 0 | 3 ze 3 |
+
+Ani široké pásmo ±0,001 nezachytilo ve výchozím režimu tři rozdíly v pozdějších vrstvách. Samotná blízkost nule proto nestačí jako podmínka pro vypnutí referenčního výpočtu. Další experiment má prověřit, zda kontrola vybraných pozic před každou operací Sign zabrání šíření odchylek. Tyto výsledky nelze přenášet na fyzické GPU bez měření.

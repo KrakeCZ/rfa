@@ -93,8 +93,8 @@ PROBE = """async disableFusion => {
 }"""
 
 
-if __name__ == '__main__':
-    probe = prefix(Path(sys.argv[1]))
+def evaluate(path, script):
+    probe = prefix(path)
     flags = ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
              '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface']
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=ROOT/'_site')) as server, sync_playwright() as pw:
@@ -105,8 +105,14 @@ if __name__ == '__main__':
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.evaluate("document.body.appendChild(Object.assign(document.createElement('input'),{type:'file',id:'signProbe'}))")
         page.set_input_files('#signProbe', dict(name='probe.onnx', mimeType='application/octet-stream', buffer=probe))
-        results = page.evaluate(PROBE, os.getenv('BRVE_DISABLE_FUSION') == '1')
-        assert len(results) == 6
-        for row in results:
-            print(row)
-        browser.close()
+        try:
+            return page.evaluate(script, os.getenv('BRVE_DISABLE_FUSION') == '1')
+        finally:
+            browser.close()
+
+
+if __name__ == '__main__':
+    results = evaluate(Path(sys.argv[1]), PROBE)
+    assert len(results) == 6
+    for row in results:
+        print(row)
