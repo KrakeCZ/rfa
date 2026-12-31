@@ -2,7 +2,7 @@ import {srModels} from '../rt/known.js?v=bulk117'
 import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr116'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=jpeg127'
+import {ports,showPorts} from './ports.js?v=series128'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -679,7 +679,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('verifyRow').hidden=el('decoderRow').hidden||['deep','full','independent','fusion'].includes(el('portDecoder').value)
     const jpeg=kind==='brve'&&[...el('portFiles').files].some(f=>/\.jpe?g$/i.test(f.name))
     el('colorRow').hidden=kind!=='brve'||jpeg
-    el('jpegHelp').hidden=kind!=='brve'
+    el('jpegHelp').hidden=kind!=='brve'||el('sequenceOutput').value==='video'
     el('brveHelp').hidden=kind!=='brve'||jpeg||el('sequenceOutput').value==='video'
   }
   adapterOptions()
@@ -716,12 +716,12 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('sequenceRGB').hidden=!movie||raw
     el('sequenceRaw').hidden=!movie||!raw
     el('fastHelp').hidden=movie||sequence.value!=='fastllve'
-    const accept=movie?(raw?'.dng':'video/*'):defaultAccept
+    const accept=movie?(raw?'.dng,.jpg,.jpeg':'video/*'):defaultAccept
     if(files.accept!==accept)files.value=''
     files.accept=accept
     files.multiple=!movie||raw
     adapterOptions()
-    el('portLabel').textContent=movie?(raw?'Série DNG RGGB':'Videoklip'):raw&&!manifest.files.length?'3 DNG nebo 1 či 3 JPG/JPEG · experiment':'Tenzory, DNG nebo obrázky PNG a JPEG'
+    el('portLabel').textContent=movie?(raw?'Série DNG RGGB nebo JPG/JPEG · experiment':'Videoklip'):raw&&!manifest.files.length?'3 DNG nebo 1 či 3 JPG/JPEG · experiment':'Tenzory, DNG nebo obrázky PNG a JPEG'
     el('runPorts').textContent=movie?'Vytvořit video':'Spustit adaptér'
     if(clear)showPorts()
   }

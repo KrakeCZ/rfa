@@ -311,7 +311,9 @@ Po výpočtu zůstane dostupný původní výstup .f32. Pro náhled a stažení 
 
 V Adaptérech vyber BRVE a původní PTH, nech profil JSON prázdný a zvol **Jeden výstup ze série**. Vyber jediný JPG/JPEG, nebo tři stejně velké záběry se stejnou expozicí pojmenované podle pořadí. Každý smí mít do 42 MiB a 16 Mpx včetně zarovnání. Jedna fotka se použije třikrát bez výhody časové informace. U trojice je výsledkem prostřední snímek podle čísel v názvech.
 
-Studio přibližně linearizuje dekódované sRGB a vzorkuje mozaiku RGGB. Liché rozměry doplní opakováním posledního řádku nebo sloupce. PNG má poloviční rozměry zaokrouhlené nahoru. Čtyřkanálový výstup brve-jpeg-experiment ve formátu .f32 není původní RAW. Kompresi, přepaly ani zpracování fotoaparátem nelze tímto převodem vrátit. Profil barev DNG se nepoužije. Výstup není vhodný pro měření. Souvislé video a test úseků ze souborů nadále vyžadují DNG.
+Studio přibližně linearizuje dekódované sRGB a vzorkuje mozaiku RGGB. Liché rozměry doplní opakováním posledního řádku nebo sloupce. PNG má poloviční rozměry zaokrouhlené nahoru. Čtyřkanálový výstup brve-jpeg-experiment ve formátu .f32 není původní RAW. Kompresi, přepaly ani zpracování fotoaparátem nelze tímto převodem vrátit. Profil barev DNG se nepoužije. Výstup není vhodný pro měření. Pro **Souvislé video** zvol alespoň dvě číslované fotky JPEG stejné velikosti. Soubory se řadí číselně podle názvu. S DNG je nelze míchat. Okraje se opakují do násobku čtyř před vytvořením mozaiky. Výstup má poloviční rozměry po doplnění a je bez zvuku. Výpočet postupně dekóduje fotky pro okno tří snímků. První a poslední snímek doplní chybějícího souseda. Každá fotka se ve videu objeví jednou. Pro delší záznamy zapni průběžný zápis na disk.
+
+Samostatný test CPU používá středový výřez z prvních 3, 5, 7, 10, 25 nebo 50 JPEG. Zvolená délka testu nemění exportní okno ani FPS.
 
 ### Ověření společného výpočtu BRVE
 

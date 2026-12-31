@@ -106,15 +106,17 @@ export function centreTile(sensor){
 
 export async function probeClip(file,files,count,progress){
   if(![3,5,7,10,25,50].includes(count))throw Error('Neplatná délka testu BRVE.')
-  if(files.length&&files.length<count)throw Error('Vyber alespoň '+count+' DNG nebo zruš výběr pro syntetický test.')
+  if(files.length&&files.length<count)throw Error('Vyber alespoň '+count+' DNG nebo JPEG, případně zruš výběr pro syntetický test.')
   const {materializeSequence}=await import('./temporal.js?v=brve124')
   const {bytes}=await materializeSequence('brve',file)
   const frames=[]
+  let source='syntetický vstup'
   if(files.length){
-    const {negatives}=await import('./sequence-video.js?v=brve124')
+    const {negatives,isJpegSeries}=await import('./sequence-video.js?v=series128')
+    source=isJpegSeries(files)?'JPEG experiment':'DNG'
     for await(const {raw:sensor} of negatives(files,25,true)){
       frames.push(centreTile(sensor))
-      progress('DNG '+frames.length+' / '+count)
+      progress(source+' '+frames.length+' / '+count)
       if(frames.length===count)break
     }
   }else{
@@ -130,6 +132,6 @@ export async function probeClip(file,files,count,progress){
     const ms=performance.now()-start
     if(result.length!==count||!result.every(x=>x.length===plane&&x.every(Number.isFinite))||!(ms>0))
       throw Error('Neúplný test BRVE.')
-    return {count,ms,source:files.length?'DNG':'syntetický vstup'}
+    return {count,ms,source}
   }finally{await graph.close()}
 }

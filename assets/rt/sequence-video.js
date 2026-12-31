@@ -19,12 +19,21 @@ export async function* windows(source,count){
   }
 }
 
+export const isJpegSeries=files=>files.some(f=>/\.jpe?g$/i.test(f.name))
 export async function* negatives(files,fps,disk=false){
+  const jpeg=isJpegSeries(files)
+  if(jpeg&&(files.length<2||files.some(f=>!/^.+\.jpe?g$/i.test(f.name))))
+    throw Error('BRVE · vyber alespoň dvě fotky JPG/JPEG. Nemíchej je s DNG.')
   if(!(fps>=1&&fps<=60)||!files.length||(!disk&&files.length>900*fps)||
     new Set(files.map(f=>f.name)).size!==files.length||
-    files.some(f=>!f.name.toLowerCase().endsWith('.dng')||f.size>42*1048576))
-    throw Error('Vyber různě pojmenované DNG do 42 MiB každý, 1–60 FPS a nad 15 minut zapni zápis na disk.')
+    files.some(f=>(!jpeg&&!f.name.toLowerCase().endsWith('.dng'))||f.size>42*1048576))
+    throw Error('Vyber různě pojmenované DNG nebo JPEG do 42 MiB každý, 1–60 FPS a nad 15 minut zapni zápis na disk.')
   let identity,exposure,i=0
+  if(jpeg){
+    const {jpegFrames}=await import('./brve-jpeg.js?v=series128')
+    for await(const raw of jpegFrames(files))yield {raw,timestamp:i++/fps,duration:1/fps}
+    return
+  }
   for(const file of [...files].sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))){
     const raw=readCFA(await file.arrayBuffer(),file.name)
     nativeShape('brve',3,raw.w,raw.h)
@@ -91,7 +100,8 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
   const raw=family==='brve',vsr=family==='realbasicvsr'
   if(!globalThis.VideoEncoder||(!raw&&!globalThis.VideoDecoder))throw Error('Pro video potřebuješ WebCodecs.')
   const m=await import('../media/mediabunny.min.mjs')
-  const colors=raw&&color&&await import('./dng-color.js?v=band100')
+  const jpeg=raw&&isJpegSeries(inputs)
+  const colors=raw&&!jpeg&&color&&await import('./dng-color.js?v=band100')
   if(disk&&!handle)throw Error('Chybí cílový soubor.')
   let matrix,temp
   let input,track,audio,source,size,graph,output,origin=0,duration
@@ -197,7 +207,7 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
     const stored=await temp?.file()
     const blob=stored?stored.slice(0,stored.size,type):new Blob([target.buffer],{type})
     await verify(m,blob,frames,audio,track,end,progress)
-    const info=family.toUpperCase()+' · '+frames+' snímků · '+w+' × '+h+' · '+codec+' · '+(ac||'bez zvuku')+(matrix?' · profil DNG':'')
+    const info=family.toUpperCase()+(jpeg?' · JPEG experiment':'')+' · '+frames+' snímků · '+w+' × '+h+' · '+codec+' · '+(ac||'bez zvuku')+(matrix?' · profil DNG':'')
     return {blob,ext,quality:graph.quality,info:info+(disk?' · zápis na disk':'')}
   }finally{
     if(output?.state==='started')await output.cancel().catch(()=>{})

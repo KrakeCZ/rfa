@@ -69,11 +69,11 @@ async function rgbPreview(data,[,h,w]){
 }
 async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,decoder,diagnostic,clipCount}){
   const jpeg=family==='brve'&&inputs.some(f=>/\.jpe?g$/i.test(f.name))
-  if(jpeg&&(!diagnostic||diagnostic==='clip')&&(video||!file||manifest))
-    throw Error('BRVE JPEG · zvol Jeden výstup ze série a původní váhy PTH bez JSON. Video a měření úseku používají DNG.')
+  if(jpeg&&(!diagnostic||diagnostic==='clip')&&(!file||manifest))
+    throw Error('BRVE JPEG · vyber původní váhy PTH bez JSON.')
   if(diagnostic==='clip'){
     if(family!=='brve'||!video||!file||manifest||gpu)throw Error('Neplatný test úseku BRVE.')
-    const {probeClip}=await import('./brve-clip.js?v=clip126')
+    const {probeClip}=await import('./brve-clip.js?v=series128')
     return [await probeClip(file,inputs,clipCount,progress=>postMessage({progress}))]
   }
   if(diagnostic){
@@ -96,7 +96,7 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
   if(video){
     if(!['brve','fastllve','realbasicvsr'].includes(family)||sid||!file||manifest)
       throw Error('Pro video vyber původní váhy FastLLVE, RealBasicVSR nebo BRVE a nech JSON prázdný.')
-    const {sequenceVideo}=await import('./sequence-video.js?v=brve124')
+    const {sequenceVideo}=await import('./sequence-video.js?v=series128')
     return [await sequenceVideo(family,file,inputs,{...video,gpu,color,decoder},(progress,fraction)=>postMessage({progress,fraction}))]
   }
   let packed
@@ -104,7 +104,7 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
     if(sid)throw Error('Vyber pouze jednu rodinu.')
     const {packSequence}=await import('./sequences.js?v=raw107')
     const native=!!file&&!manifest&&['brve','fastllve','two-shots','glow-fm'].includes(family)
-    packed=jpeg?await (await import('./brve-jpeg.js')).packJpeg(inputs):await packSequence(family,inputs,simd,native)
+    packed=jpeg?await (await import('./brve-jpeg.js?v=series128')).packJpeg(inputs):await packSequence(family,inputs,simd,native)
     if(native){
       const {runTemporal,previewRaw}=await import('./temporal.js?v=brve124')
       const calibrated=!jpeg&&color&&family==='brve'

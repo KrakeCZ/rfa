@@ -211,11 +211,11 @@
       </div>
       <div id="sequenceRaw" hidden>
        <label>FPS výstupního videa<input type="number" id="rawFps" value="25" min="1" max="60" step="any"></label>
-       <small>BRVE LLRVD · původní PTH bez JSON. Vyber číslované nekomprimované DNG RGGB se stejnou expozicí a ISO do 16 Mpx a 42 MiB každý. Rozměry musí být dělitelné čtyřmi. Okno 3 snímků, orientační barvy, poloviční rozměry, bez zvuku. Nad 15 minut zapni zápis na disk.</small>
+       <small>BRVE LLRVD · původní PTH bez JSON. Vyber číslované nekomprimované DNG RGGB se stejnou expozicí a ISO do 16 Mpx a 42 MiB každý. Rozměry DNG musí být dělitelné čtyřmi. Experimentálně lze místo DNG vybrat alespoň dvě číslované fotky JPG/JPEG stejných rozměrů se stejnými limity. Okraj doplníme na násobek čtyř. Simulace RGGB může změnit barvy a detaily. Okno 3 snímků, orientační barvy, poloviční rozměry, bez zvuku. Nad 15 minut zapni zápis na disk.</small>
        <details>
         <summary>BRVE · test delšího úseku na CPU</summary>
         <label>Délka testu<select id="clipFrames"><option value="3">3 snímky</option><option value="5">5 snímků</option><option value="7">7 snímků</option><option value="10">10 snímků</option><option value="25">25 snímků</option><option value="50">50 snímků</option></select></label>
-        <small>Bez DNG použijeme syntetický vstup. Jinak změříme středový výřez 128 × 128 RAW z prvních N číslovaných DNG. Měříme výpočet včetně přenosu stavu mezi trojicemi, bez načítání a kódování. Na telefonu začni třemi snímky. Test může trvat několik minut. Nemění export, FPS ani nastavení WebGPU.</small>
+        <small>Bez souborů použijeme syntetický vstup. Jinak změříme středový výřez 128 × 128 RAW z prvních N číslovaných DNG nebo JPEG. Měříme výpočet včetně přenosu stavu mezi trojicemi, bez načítání a kódování. Na telefonu začni třemi snímky. Test může trvat několik minut. Nemění export, FPS ani nastavení WebGPU.</small>
         <button type="button" id="probeClip">Změřit úsek BRVE</button>
        </details>
       </div>

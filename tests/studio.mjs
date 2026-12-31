@@ -937,3 +937,13 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
   await assert.rejects(packJpeg([{name:'1.jpg',size:43*1048576}]),/42 MiB/)
   console.log('BRVE JPEG mosaic and input checks passed')
 }
+{
+  const {negatives}=await import('../assets/rt/sequence-video.js')
+  const one={name:'1.JPG',size:1},two={name:'2.jpeg',size:1}
+  await assert.rejects(negatives([one],25).next(),/alespoň dvě/)
+  await assert.rejects(negatives([one,{name:'2.dng'}],25).next(),/Nemíchej/)
+  await assert.rejects(negatives([one,one],25).next(),/pojmenované/)
+  await assert.rejects(negatives([one,two],61).next(),/FPS/)
+  await assert.rejects(negatives([one,{...two,size:43*1048576}],25).next(),/42 MiB/)
+  console.log('BRVE JPEG video input checks passed')
+}

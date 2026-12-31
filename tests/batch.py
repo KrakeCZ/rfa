@@ -268,7 +268,16 @@ def batch_test(browser,url,graph):
       }
       const one=await photo('1.JPG',0)
       const single=await packJpeg([one])
-      const triple=await packJpeg([await photo('10.jpeg',255),one,await photo('2.jpg',128)])
+      const photos=[await photo('10.jpeg',255),one,await photo('2.jpg',128)]
+      const triple=await packJpeg(photos)
+      const {negatives,windows}=await import('./assets/rt/sequence-video.js')
+      const series=[]
+      for await(const group of windows(negatives(photos,25),3)){
+        const {raw,timestamp,duration}=group[1]
+        if(raw.w!==20||raw.h!==16||timestamp!==series.length/25||duration!==1/25)return false
+        series.push(raw.at(0,0))
+      }
+      if(series.length!==3||!series.every((v,i)=>v===triple.sensors[i].at(0,0)))return false
       const [a,b,c]=triple.sensors.map(s=>s.at(0,0))
       return single.shape.join()==='1,3,7,9,4'&&single.sensors.length===3&&
         single.sensors.every(s=>s===single.sensors[0])&&a<b&&b<c
