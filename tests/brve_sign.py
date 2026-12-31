@@ -17,14 +17,18 @@ from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def prefix(path):
+def verified_model(path):
     data = subprocess.check_output(['node', '--input-type=module', '-e', """
       import {materializeSequence} from './assets/rt/temporal.js'
       import {readFileSync} from 'node:fs'
       const file=new Blob([readFileSync(process.argv[1])])
       process.stdout.write((await materializeSequence('brve',file)).bytes)
     """, str(path.resolve())], cwd=ROOT)
-    model = onnx.load_model_from_string(data)
+    return onnx.load_model_from_string(data)
+
+
+def prefix(path):
+    model = verified_model(path)
     graph = model.graph
     # Activation Sign alternates with weight Sign in this exact ONNX export.
     signs = [node for node in graph.node if node.op_type == 'Sign']

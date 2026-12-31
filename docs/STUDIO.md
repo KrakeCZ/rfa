@@ -381,3 +381,44 @@ Měření s BRVE LLRVD v Chromiu 158 na softwarovém WebGPU SwiftShader zahrnulo
 | Vypnuté | 5–8 | 100 | 3 ze 3 | 0 | 3 ze 3 |
 
 Ani široké pásmo ±0,001 nezachytilo ve výchozím režimu tři rozdíly v pozdějších vrstvách. Samotná blízkost nule proto nestačí jako podmínka pro vypnutí referenčního výpočtu. Další experiment má prověřit, zda kontrola vybraných pozic před každou operací Sign zabrání šíření odchylek. Tyto výsledky nelze přenášet na fyzické GPU bez měření.
+
+### P1 · BRVE LLRVD od prvního Sign až po výstup RAW
+
+Po sestavení webu s lokálními závislostmi použij Python 3.10+, onnx, Playwright, Chromium a Node.js. Pro softwarové měření nastav `SWIFTSHADER=1`. Proměnná `CHROMIUM` může obsahovat cestu k prohlížeči. Spouštěj postupně, test potřebuje několik GiB paměti. Původní váhy musí projít kontrolou aplikace. Test neposílá váhy na veřejný server.
+
+```sh
+python tests/brve_all.py BRVE_LLRVD.pth tapped --samples sign
+python tests/brve_all.py BRVE_LLRVD.pth scaled --samples sign
+python tests/brve_all.py BRVE_LLRVD.pth guard --samples sign
+python tests/brve_all.py BRVE_LLRVD.pth wide
+```
+
+Každý vstup obsahuje tři syntetické snímky 128 × 128 × 4. Vzor `sign` opakuje hodnoty 0 až 0,198 po 0,001, `dark` a `bright` používají stejnou pseudonáhodnou posloupnost se seedem 3 násobenou 0,02 nebo 1. Vstup `flat` je konstantní 0,01. Jde o shodu implementací se skutečnými vahami. K posouzení kvality na scénách s pohybem je třeba samostatné měření na skutečných sekvencích.
+
+Test porovnává výstup neupraveného grafu WASM s verzí WASM rozšířenou o 120 měřicích bodů. Vyžaduje nulovou číselnou odchylku RAW. Samostatně měří variantu WebGPU. Kontroluje umístění výstupů v GPU bufferech, rozměry, konečnost hodnot a 73 506 816 pozic aktivací. Dalších 120 operací Sign patří vahám. Umístění výstupů samo nedokládá, na kterém zařízení proběhla každá operace.
+
+- `tapped` zachová výpočet a přidá výstupy před Sign.
+- `scaled` nejprve sečte součiny znamének, potom použije měřítko výstupního kanálu a nakonec případný posun. Obě varianty dostávají jen snímky, WASM slouží k porovnání.
+- `guard` a `wide` použijí před každým Sign hodnotu z WASM v místech, kde absolutní hodnota na WebGPU nepřekročí 0,000001 nebo 0,001. Ostatní větve grafu původní hodnotu zachovají. Obě varianty předávají všech 120 referenčních tenzorů float32 (280,4 MiB na trojici) a navíc čtou měřicí body zpět.
+
+Výpis JSON udává pro každou odlišnou vrstvu pořadí od 1 a počet změn znaménka včetně přechodů přes nulu. U `wide` se měří až po výběru reference. U zbývajících režimů jde o hodnoty před případným výběrem a třetí číslo udává rozdíly mimo ±0,000001. Dřívější opravy už ovlivňují další vrstvy. `cpuMs` měří původní WASM. `gpuMs` zahrnuje běh měřeného grafu a čtení RAW, vynechává inicializaci, samostatný výpočet reference a následné čtení aktivací. Časy nelze použít jako rychlost exportu.
+
+Test končí chybou při překročení maxima 1/255 v jediné z 65 536 výstupních hodnot, u `guard` také při přehlédnuté změně a u `wide` při jakémkoli zbývajícím rozdílu znaménka. Zamítnuté varianty slouží k reprodukci problému.
+
+#### Měření v Chromiu 158 se SwiftShaderem
+
+| Varianta | Vstup | Největší rozdíl RAW | Hodnoty nad 1/255 |
+|---|---|---:|---:|
+| guard | sign | 0,0129931 | 4 822 |
+| wide | sign | 8,94 × 10⁻⁸ | 0 |
+| wide | dark | 3,07 × 10⁻⁸ | 0 |
+| wide | flat | 5,31 × 10⁻⁸ | 0 |
+| wide | bright | 6,26 × 10⁻⁷ | 0 |
+| scaled | sign | 0,0141164 | 4 803 |
+| tapped | sign | 0,0141712 | 4 846 |
+
+První odlišnost u `tapped`, `scaled` i `guard` nastala ve 12. aktivaci na jediné pozici. Při úzkém pásmu ležela mimo oblast opravy. Tyto tři varianty jsme zamítli po prvním vstupu. Výsledky instrumentovaného grafu nelze zaměňovat s odchylkou běžného hybridního exportu.
+
+Při širším pásmu se shodla všechna znaménka na 294 027 264 pozicích čtyř vstupů. Jde o výsledek s úplnou referencí WASM, nikoli o důkaz obecné platnosti pásma. Běh měřeného grafu trval 85,4 až 98,5 s na trojici na softwarovém adaptéru. Nejde o měření na Adrenu.
+
+**Stav P1.** Máme kontrolu celého grafu a funkční diagnostickou opravu pro uvedené vzorky. Export zůstává hybridní bez tohoto měření. Před odstraněním CPU reference je nutné ověřit lokální přepočet nejistých hodnot počínaje vstupem 12. aktivace, zkontrolovat přiřazení operací na fyzickém GPU a zopakovat srovnání RAW na nezávislých sekvencích včetně delších klipů. Vyžadujeme také měření času a paměti oproti hybridnímu exportu na stejném zařízení.
