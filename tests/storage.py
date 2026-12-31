@@ -290,3 +290,50 @@ def looks_and_cleanup(browser, url):
         assert not p.evaluate("async()=> (await indexedDB.databases()).some(x=>x.name.startsWith('vision-profiles:'))")
     finally:
         ctx.close()
+
+
+def large_library(browser, url):
+    """Large snapshots, legacy buffers and a simulated private store."""
+    ctx = browser.new_context()
+    try:
+        p = ctx.new_page()
+        p.goto(url+'assets/cleanup.html')
+        for fallback in [False, True]:
+            info = p.evaluate("""async fallback=>{
+              const {insertModel,fingerprint}=await import('./live/library.js')
+              const a=new Uint8Array(96*1048576+1)
+              for(let i=0;i<a.length;i+=32*1048576)a[i]=i/33554432+1
+              a[1]=Number(fallback)
+              const hash=await fingerprint(a)
+              const file=new File([a],'test.onnx')
+              const add=IDBObjectStore.prototype.add
+              let rejected=false
+              if(fallback)IDBObjectStore.prototype.add=function(v,key){
+                if(v instanceof Blob&&key[1]===1){
+                  rejected=true
+                  throw new DOMException('private','DataCloneError')
+                }
+                return add.call(this,v,key)
+              }
+              try{await insertModel({kind:'realbasicvsr',file,hash,title:'fixture'})}
+              finally{IDBObjectStore.prototype.add=add}
+              return {hash,rejected}
+            }""",fallback)
+            assert info['rejected'] == fallback
+            p.reload()
+            assert p.evaluate("""async hash=>{
+              const {stored,fingerprint}=await import('./live/library.js')
+              const f=await stored(hash)
+              if(f.name!=='test.onnx'||await fingerprint(await f.arrayBuffer())!==hash)return false
+              const db=await new Promise(resolve=>{
+                const q=indexedDB.open('rfa-vision-v1:'+new URL('../',location.href).pathname)
+                q.onsuccess=()=>resolve(q.result)
+              })
+              const tx=db.transaction('files','readwrite')
+              tx.objectStore('files').delete([hash,1])
+              await new Promise(resolve=>tx.oncomplete=resolve)
+              db.close()
+              try{await stored(hash);return false}catch(e){return e.message.includes('Chybí část')}
+            }""",info['hash'])
+    finally:
+        ctx.close()

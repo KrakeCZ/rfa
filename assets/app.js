@@ -32,7 +32,7 @@ const buttons={zero:'zero',mir:'mirnet',fast:'fast',custom:'custom',astro:'astro
 const files={},astroHashes=new WeakMap()
 let demo=true,mirReady=false,pending=null,mode='zero',seq=0,notice,timer,spec,output,token=0
 let fullSize=false
-import {library} from './live/library.js?v=bulk117'
+import {library} from './live/library.js?v=chunks121'
 const profiles=setupTuning()
 resolution($('#quality'),'photo',128)
 $('#useMir').onclick=()=>{

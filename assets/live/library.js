@@ -33,20 +33,67 @@ async function transaction(mode,work){
 // Keep each structured clone below the browser's per-record limit.
 // Array keys sort by numeric part and never collide with legacy string keys.
 const chunks=hash=>IDBKeyRange.bound([hash,0],[hash,Number.MAX_SAFE_INTEGER])
-function writeBytes(files,hash,name,bytes,method){
-  const step=32*1048576
-  if(bytes.byteLength<=96*1048576)return files[method]({bytes,name},hash)
-  for(let i=0;i<bytes.byteLength;i+=step)
-    files[method](bytes.slice(i,i+step),[hash,i/step])
-  files[method]({name,parts:Math.ceil(bytes.byteLength/step)},hash)
-}
-export async function stored(hash){
-  const value=await transaction('readonly',files=>files.get(hash))
-  if(value?.parts){
-    const parts=await transaction('readonly',files=>files.getAll(chunks(hash)))
-    if(parts.length!==value.parts)throw Error('Chybí část uloženého modelu.')
-    return new File(parts,value.name)
+const partSize=32*1048576
+async function writeModel(item,bytes,method){
+  const {hash,name}=item
+  const large=bytes.byteLength>96*1048576
+  const write=blobs=>transaction('readwrite',(files,index)=>{
+    if(!large)files[method]({bytes,name},hash)
+    else{
+      for(let i=0;i<bytes.byteLength;i+=partSize){
+        const view=new Uint8Array(bytes,i,Math.min(partSize,bytes.byteLength-i))
+        files[method](blobs?new Blob([view]):bytes.slice(i,i+partSize),[hash,i/partSize])
+      }
+      files[method]({name,parts:Math.ceil(bytes.byteLength/partSize)},hash)
+    }
+    index[method](item,hash)
+  })
+  try{await write(large)}
+  catch(e){
+    // Private WebKit stores can reject blobs. Retry only after atomic abort.
+    if(!large||!['DataCloneError','UnknownError','NotSupportedError'].includes(e?.name))throw e
+    await write(false)
   }
+}
+// Keep metadata and all chunks in the same read snapshot. Convert each
+// private structured clone to an immutable Blob as its individual read completes.
+export async function stored(hash){
+  const value=await transaction('readonly',files=>{
+    const result={}
+    const header=files.get(hash)
+    header.onsuccess=()=>{
+      const record=header.result
+      if(!record||!Object.hasOwn(record,'parts')){result.result=record;return}
+      result.result=null
+      // The largest accepted file is 210 MiB. Check the key range as well
+      // so a missing, shifted or extra part cannot be silently ignored.
+      if(!Number.isSafeInteger(record.parts)||record.parts<1||record.parts>7)return
+      const count=files.count(chunks(hash))
+      let valid=true
+      const parts=[]
+      // Two pending reads overlap disk and conversion without queuing a whole file.
+      function queue(i){
+        if(i>=record.parts)return
+        const request=files.get([hash,i])
+        request.onsuccess=()=>{
+          if(!valid||count.result!==record.parts)return
+          const part=request.result
+          if(part instanceof Blob&&part.size>0&&part.size<=partSize)parts.push(part)
+          else if(part instanceof ArrayBuffer&&part.byteLength>0&&part.byteLength<=partSize){
+            parts.push(new Blob([part]))
+            // Only detach our private clone, never a caller's buffer.
+            part.transfer?.(0)
+          }else valid=false
+          if(parts.length===record.parts)result.result=new File(parts,record.name)
+          else if(valid)queue(i+2)
+        }
+      }
+      queue(0)
+      queue(1)
+    }
+    return result
+  })
+  if(value===null)throw Error('Chybí část uloženého modelu nebo je poškozená.')
   // Also read File records from earlier installations.
   return value?.bytes instanceof ArrayBuffer?new File([value.bytes],value.name):value
 }
@@ -75,11 +122,7 @@ async function save(kind,file,validate){
   }
   const name=file.name||(file.size===320017?'Epoch99.pth':'zerodce_512.tflite')
   const item={kind,name,hash,size:file.size}
-  await transaction('readwrite',(files,index)=>{
-    // Ephemeral WebKit stores can reject File and Blob records.
-    writeBytes(files,hash,name,bytes,'put')
-    index.put(item,hash)
-  })
+  await writeModel(item,bytes,'put')
   return item
 }
 function compatible(item,kind){
@@ -172,9 +215,6 @@ export async function insertModel({kind,file,hash,title}){
   const bytes=await file.arrayBuffer()
   if(await fingerprint(bytes)!==hash)throw Error('Soubor se změnil.')
   const name=file.name
-  await transaction('readwrite',(files,index)=>{
-    writeBytes(files,hash,name,bytes,'add')
-    index.add({name,kind,hash,title,size:file.size},hash)
-  })
+  await writeModel({name,kind,hash,title,size:file.size},bytes,'add')
 }
 export {list,fingerprint}

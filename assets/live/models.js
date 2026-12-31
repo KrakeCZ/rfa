@@ -13,7 +13,7 @@ export function modelType(size) {
 export async function downloadZero() {
   // The receiving worker validates the pinned digest again before inference.
   try{
-    const {stored}=await import('./library.js?v=1')
+    const {stored}=await import('./library.js?v=chunks121')
     const local=await stored(ZERO)||await stored(LOCAL_FP32)
     if(local)return local
   }catch{ /* Storage is optional. */ }

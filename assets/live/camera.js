@@ -20,7 +20,7 @@ const $=q=>document.querySelector(q)
 const video=$('#video'), view=$('#view'), src=$('#original'), dst=$('#processed')
 const state=$('#state'), message=$('#message'), select=$('#quality')
 const controls=[...document.querySelectorAll('[data-mode]')]
-import {library} from './library.js?v=bulk117'
+import {library} from './library.js?v=chunks121'
 import {nightPanel} from './night-panel.js?v=1'
 const night=nightPanel(download)
 const trace=stability(download)
@@ -446,7 +446,10 @@ function release() {
     clearTimeout(old.startTimer)
     resetFlow(old)
     clearInterval(old.pulse)
-    if(old.track)old.track.onended=old.track.onmute=old.track.onunmute=null
+    // play() can still be pending before old.track is ready for frame delivery.
+    for(const track of old.stream?.getVideoTracks()||[]){
+      track.onended=track.onmute=track.onunmute=null
+    }
     old.camera?.dispose()
     clearTimeout(old.playTimer)
     clearTimeout(old.timeout)

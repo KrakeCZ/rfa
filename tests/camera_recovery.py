@@ -375,3 +375,36 @@ def prepared_camera(browser, url, video):
     assert p.evaluate('[calls,starts]') == [2,[True,False]]
     p.close()
     print('GPU preparation isolated, worker reused, ordinary start skips probes',flush=True)
+
+
+def interrupted_play(browser, url, video):
+    """Stop while play() is pending, then deliver obsolete completions."""
+    p = browser.new_page()
+    try:
+        p.goto(url+'kamera/?mode=fast')
+        p.evaluate(video)
+        p.select_option('#accelerator','wasm')
+        p.evaluate("""()=>{
+          navigator.mediaDevices.enumerateDevices=async()=>[]
+          window.pending=[]
+          const play=HTMLMediaElement.prototype.play
+          HTMLMediaElement.prototype.play=function(){
+            if(pending.length>=3)return play.call(this)
+            window.pendingVideo=this
+            return new Promise(r=>pending.push(r))
+          }
+        }""")
+        for i in range(3):
+            p.click('#start')
+            p.wait_for_function('n=>pending.length===n',arg=i+1,timeout=10000)
+            p.click('#stopCam')
+            assert p.evaluate("""()=>videoTrack.readyState==='ended'&&!videoTrack.onended&&
+                !videoTrack.onmute&&!videoTrack.onunmute&&!pendingVideo.srcObject""")
+        p.click('#start')
+        expect(p.locator('#state')).to_have_text('Živě',timeout=12000)
+        p.evaluate("pending.forEach(done=>done())")
+        assert p.evaluate("videoTrack.readyState==='live'&&pendingVideo.srcObject.getVideoTracks()[0]===videoTrack")
+        p.click('#stopCam')
+        assert p.evaluate("videoTrack.readyState==='ended'&&!videoTrack.onended&&!pendingVideo.srcObject")
+    finally:
+        p.close()

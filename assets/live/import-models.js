@@ -1,4 +1,4 @@
-import {list,fingerprint,insertModel} from './library.js?v=bulk117'
+import {list,fingerprint,insertModel} from './library.js?v=chunks121'
 import {readWeights,ZERO,LOCAL_FP32,MIR} from './models.js?v=prep1'
 import {profiles} from '../rt/profiles.js?v=lite109'
 import {hash as retinex} from '../rt/retinex-template.js'
