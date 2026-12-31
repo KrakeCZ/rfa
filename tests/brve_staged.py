@@ -9,7 +9,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-CHECK = """async () => {
+CHECK = """async local => {
   const {materializeSequence}=await import('/assets/rt/temporal.js')
   const {stagedBrve}=await import('/assets/rt/brve-pipeline.js')
   const {openGraph}=await import('/assets/rt/onnx.js')
@@ -37,7 +37,7 @@ CHECK = """async () => {
       }
     }
   }finally{await cpu.session.release()}
-  const graph=stagedBrve(bytes)
+  const graph=stagedBrve(bytes,undefined,undefined,local)
   try{
     for(const [i,{input,raw}] of refs.entries()){
       const start=performance.now(),progress=[]
@@ -46,6 +46,8 @@ CHECK = """async () => {
       if(got.length!==raw.length||!(error<=1/255)||progress.length!==9||graph.quality.checked!==i+1)
         throw Error('BRVE '+samples[i][0]+' '+error)
       if(graph.quality.gpuChecks!==12*(i+1))throw Error('Missing GPU checks')
+      if(local&&(graph.quality.replaced||graph.quality.whole+graph.quality.patched<graph.quality.corrected||
+          !Number.isFinite(graph.quality.savedBytes)))throw Error('BRVE local check failed')
       console.log(JSON.stringify({name:samples[i][0],error,ms:performance.now()-start,...graph.quality}))
     }
     if(graph.quality.replaced===samples.length)throw Error('All final tiles fell back to CPU')
@@ -76,5 +78,5 @@ if __name__ == '__main__':
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.evaluate("document.body.appendChild(Object.assign(document.createElement('input'),{type:'file',id:'probe'}))")
         page.set_input_files('#probe', Path(sys.argv[1]))
-        page.evaluate(INDEPENDENT if '--independent' in sys.argv else CHECK)
+        page.evaluate(INDEPENDENT if '--independent' in sys.argv else CHECK, '--local' in sys.argv)
         browser.close()

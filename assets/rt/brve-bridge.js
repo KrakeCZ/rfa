@@ -1,7 +1,7 @@
 // Fixed BRVE outputs stay in application-owned GPU buffers. Read only one
 // status word per intermediate. Keep the final RAW comparison on the host.
-const code=`
-@group(0) @binding(0) var<storage, read> value: array<u32>;
+const code=local=>`
+@group(0) @binding(0) var<storage, read_write> value: array<u32>;
 @group(0) @binding(1) var<storage, read> reference: array<f32>;
 @group(0) @binding(2) var<storage, read_write> status: atomic<u32>;
 
@@ -28,25 +28,28 @@ fn check(@builtin(global_invocation_id) id: vec3u) {
   let i=id.x;
   if (i>=arrayLength(&value)) {return;}
   let bits=value[i];
-  if ((bits & 0x7f800000u)==0x7f800000u) {
+  if ((bits & 0x7f800000u)==0x7f800000u || (bitcast<u32>(reference[i]) & 0x7f800000u)==0x7f800000u) {
     atomicOr(&status,4u);
   } else if (changed(bitcast<f32>(bits),reference[i],i)) {
     // Keep the low three flags. Count positions crossing at least one
     // threshold in the same word (all fixed tensors have < 2^29 entries).
     atomicAdd(&status,8u);
-  } else if (abs(bitcast<f32>(bits)-reference[i])>=1.0/255.0) {
+    ${local?'value[i]=bitcast<u32>(reference[i]);':''}
+  }
+  // Check original bits even when the value crossed a threshold.
+  if (abs(bitcast<f32>(bits)-reference[i])>=1.0/255.0) {
     // Conservatively include the f32 rounding boundary.
     atomicOr(&status,2u);
   }
   if (i==0u) {atomicOr(&status,1u);}
 }`
 
-export async function makeBridge(ort,shapes,thresholds){
+export async function makeBridge(ort,shapes,thresholds,local=false){
   const device=ort.env.webgpu.device
   const {STORAGE,COPY_SRC,COPY_DST,MAP_READ}=GPUBufferUsage
   const usage=STORAGE|COPY_SRC|COPY_DST
   const pipeline=thresholds&&await device.createComputePipelineAsync({layout:'auto',
-    compute:{module:device.createShaderModule({code}),entryPoint:'check'}})
+    compute:{module:device.createShaderModule({code:code(local)}),entryPoint:'check'}})
   const slots=new Map(),buffers=new Set()
   const stride=device.limits.minStorageBufferOffsetAlignment
   const align=n=>Math.ceil(n/stride)*stride
@@ -128,7 +131,7 @@ export async function makeBridge(ort,shapes,thresholds){
     for(let i=0;i<names.length;i++)cmd.copyBufferToBuffer(flags,i*stride,read,i*4,4)
     device.queue.submit([cmd.finish()])
     await read.mapAsync(GPUMapMode.READ,0,4*names.length)
-    let count=0,signChanges=0
+    let count=0,signChanges=0,whole=0,patched=0,savedBytes=0
     try{
       const status=new Uint32Array(read.getMappedRange(0,4*names.length))
       const fix=device.createCommandEncoder()
@@ -137,12 +140,18 @@ export async function makeBridge(ort,shapes,thresholds){
         if((status[i]&5)!==1)throw Error('Chyba kontroly BRVE na GPU.')
         signChanges+=status[i]>>>3
         const {gpu,size}=slot(name)
-        fix.copyBufferToBuffer(refs,offsets[i],gpu,0,size)
         count++
+        if(local&&!(status[i]&2)){
+          patched+=status[i]>>>3
+          savedBytes+=size
+        }else{
+          fix.copyBufferToBuffer(refs,offsets[i],gpu,0,size)
+          whole++
+        }
       }
-      if(count)device.queue.submit([fix.finish()])
+      if(whole)device.queue.submit([fix.finish()])
     }finally{read.unmap()}
-    return {count,signFix:signChanges>0,signChanges}
+    return {count,whole,patched,savedBytes,signFix:signChanges>0,signChanges}
   }
   function close(){
     for(const {tensor} of slots.values())tensor.dispose()

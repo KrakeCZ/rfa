@@ -112,6 +112,22 @@ def split_transfer(browser, url):
         ref[ref.length-2]=.249
         const both=await bridge.run(left,a,{packed:ref})
         if(!both.signFix||both.signChanges!==2||both.count!==1)throw Error('Two crossings in one tensor')
+        const local=await makeBridge(left.ort,{frames:dims,packed:dims},{packed:levels},true)
+        try{
+          for(const large of [false,true,false]){
+            a.fill(.5)
+            ref.fill(.501)
+            a[a.length-1]=.25
+            ref[a.length-1]=large?.6:.251
+            const q=await local.run(left,a,{packed:ref})
+            if(q.signChanges!==1||q.whole!==Number(large)||q.count!==1)throw Error('BRVE local counters')
+            const {result}=await right.session.run({packed:local.input('packed')})
+            try{
+              const output=await result.getData()
+              if(output.at(-1)!==ref.at(-1)||output[0]!== (large?ref[0]:a[0]))throw Error('BRVE local correction')
+            }finally{result.dispose()}
+          }
+        }finally{local.close()}
         const direct=await makeBridge(left.ort,{frames:dims,packed:dims})
         try{
           for(const value of [.25,.5,0]){

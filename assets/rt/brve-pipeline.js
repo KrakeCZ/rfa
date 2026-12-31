@@ -1,4 +1,4 @@
-import {makeBridge} from './brve-bridge.js?v=brve124'
+import {makeBridge} from './brve-bridge.js?v=local129'
 import recipe from './brve-stages.js?v=threshold114'
 import {openGraph} from './onnx.js?v=check95'
 import {assembleBrve} from './temporal.js?v=threshold114'
@@ -67,7 +67,7 @@ function signChanged(name,values,target,levels){
   return false
 }
 
-export function stagedBrve(bytes,open=openGraph,assemble=assembleBrve){
+export function stagedBrve(bytes,open=openGraph,assemble=assembleBrve,local=false){
   const thresholds=readThresholds(bytes)
   const stages=[],quality={checked:0,replaced:0,maxError:0,corrected:0}
   let cpu,bridge
@@ -83,9 +83,15 @@ export function stagedBrve(bytes,open=openGraph,assemble=assembleBrve){
       for(const [i,part] of recipe.stages.entries()){
         stages[i]??=await open(await assemble(bytes,part),'webgpu',1)
         if(!i&&stages[i].ort.env?.webgpu?.device&&stages[i].ort.Tensor.fromGpuBuffer)
-          bridge??=await makeBridge(stages[i].ort,shapes,thresholds)
+          bridge??=await makeBridge(stages[i].ort,shapes,thresholds,local)
+        if(local&&!bridge)throw Error('Cílená oprava vyžaduje sdílené buffery WebGPU.')
         if(bridge&&i<recipe.stages.length-1){
-          const {count,signFix,signChanges}=await bridge.run(stages[i],data,ref)
+          const {count,signFix,signChanges,whole,patched,savedBytes}=await bridge.run(stages[i],data,ref)
+          if(local){
+            quality.patched=(quality.patched??0)+patched
+            quality.whole=(quality.whole??0)+whole
+            quality.savedBytes=(quality.savedBytes??0)+savedBytes
+          }
           quality.corrected+=count
           quality.signChanges=(quality.signChanges??0)+signChanges
           if(signFix)quality.firstSignStage??=i+1

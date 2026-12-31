@@ -347,3 +347,13 @@ V části [Modely](https://krakecz.github.io/rfa/#modely) zvol **Vybrat složku*
 - [RealBasicVSR ×4](https://github.com/ckkelvinchan/RealBasicVSR) je experimentální video adaptér. Otevři odkaz **Adaptér · video** v katalogu, vyber [RealBasicVSR_x4.pth](https://huggingface.co/akhaliq/RealBasicVSR_x4) a videoklip. JSON nech prázdný. Limit delší strany se vztahuje na vstup před zvětšením. Nad 60 sekund použij zápis na disk. Začni krátkou ukázkou.
 - Adaptér používá EMA váhy, jeden průchod čištění, SPyNet a obousměrný přenos příznaků přes tři snímky. Vypočítá prostřední snímek, krajní doplní opakováním. Dlaždice 64 px se překrývají, výstup se skládá po pásech. Omezený časový kontext a okraje mohou změnit výsledek oproti referenčnímu běhu nad celým klipem. Kontrola GPU je samostatná.
 - Šablonu grafu bez vah lze obnovit pomocí `python scripts/realbasicvsr.py RealBasicVSR_x4.pth` s NumPy a ONNX 1.24.0. Generátor používá architekturu [MMEditing v0.16.0](https://github.com/open-mmlab/mmediting/tree/v0.16.0/mmedit/models/backbones/sr_backbones). Prohlížeč pouze kopíruje pevné rozsahy z ověřeného souboru a ověří sestavený graf.
+
+### BRVE · cílené opravy na GPU s referencí CPU
+
+V adaptérech zvol BRVE LLRVD, původní PTH bez JSON, zapni WebGPU a vyber **Cílené opravy na GPU s referencí CPU · pouze test**. Spusť samostatné porovnání s CPU. Pracuje se syntetickou dlaždicí, fotografie ani video se nepoužijí. Tento test nepovoluje export.
+
+Na sledovaných výstupech porovnává shader hodnoty vůči známým prahům. Změnu mezi zápornou hodnotou, nulou a kladnou hodnotou opraví přímo v bufferu. Pokud některá původní odchylka dosáhne hranice 1/255, zkopíruje celý referenční tenzor. Nečíselné a nekonečné hodnoty test zastaví. Konečný RAW musí samostatně projít tolerancí 1/255 bez náhrady výsledku.
+
+Počet cílených oprav nezahrnuje tenzory nahrazené celé. Vynechané kopie udávají objem celých bufferů, které by se při stejných detekovaných změnách kopírovaly uvnitř GPU. Metrika nezahrnuje nahrávání reference, jednotlivé zápisy shaderu ani čas. CPU stále počítá celý referenční graf. Test nepokrývá všechny binární aktivace.
+
+Po sestavení lze spustit původní kontrolu příkazem `python tests/brve_staged.py cesta/brve.pth` a cílenou variantu přidáním `--local`. Vyžadují Playwright a Chromium s WebGPU. Volba `SWIFTSHADER=1` slouží k softwarovému ověření, nikoli k měření výkonu telefonu. Čítače ve výpisu se sčítají přes tři vzorky.

@@ -193,10 +193,10 @@ export async function probeTemporal(family,file,count,decoder,report){
     const {independentBrve}=await import('./brve-pipeline.js?v=brve124')
     return independentBrve(bytes,report)
   }
-  const full=family==='brve'&&decoder==='full'
+  const full=family==='brve'&&['full','local'].includes(decoder)
   const split=!full&&family==='brve'?await splitBrve(bytes,decoder):null
   if(split&&decoder==='fusion')return probeFusion(bytes,split,report,checkedGraph)
-  const graph=full?(await import('./brve-pipeline.js?v=brve124')).stagedBrve(bytes):
+  const graph=full?(await import('./brve-pipeline.js?v=local129')).stagedBrve(bytes,undefined,undefined,decoder==='local'):
     await checkedGraph(bytes,true,glow,undefined,split,family==='fastllve')
   try{
     const data=Float32Array.from({length:count*edge*edge*c},(_,i)=>(i%199)/1000)

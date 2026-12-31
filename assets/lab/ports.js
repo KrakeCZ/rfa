@@ -10,7 +10,7 @@ export async function ports(signal,status,diagnostic=false){
   }:null
   const mode=gpu&&el('sequenceMode').value==='brve'?el('portDecoder').value:'base'
   const strict=gpu&&el('sequenceMode').value==='brve'&&el('portVerify').checked
-  const testOnly=['deep','full','independent'].includes(mode)
+  const testOnly=['deep','full','local','independent'].includes(mode)
   const fusion=mode==='fusion'
   const decoder=testOnly||fusion?mode:strict?mode+'-checked':mode==='last'
   const job={video,color,decoder,family:el('sequenceMode').value,sid:el('sidMode').checked,ratio:el('sidRatio').valueAsNumber,
@@ -38,7 +38,12 @@ export async function ports(signal,status,diagnostic=false){
     }
     if(fusion&&(q.checked!==5||!Number.isFinite(q.maxError)||q.maxError>1/255))
       throw Error('BRVE · pět vzorků neprošlo kontrolou přesnosti.')
-    const detail=mode==='full'?' · opravené tenzory '+q.corrected+
+    if(mode==='local'&&(q.checked!==1||q.gpuChecks!==12||!Number.isFinite(q.maxError)||q.maxError>1/255||
+      ![q.whole,q.patched,q.savedBytes].every(v=>Number.isSafeInteger(v)&&v>=0)))
+      throw Error('BRVE · cílená kontrola je neúplná nebo překročila 1/255.')
+    const detail=mode==='local'?' · cíleně opravené hodnoty '+q.patched+' · celé tenzory '+q.whole+
+      ' · vynechané kopie na GPU '+(q.savedBytes/1048576).toFixed(2)+' MiB · reference CPU':
+      mode==='full'?' · opravené tenzory '+q.corrected+
       (q.signChanges!=null?' · změny znaménka na sledovaných pozicích '+q.signChanges:'')+
       (q.firstSignStage?' · první změna v části '+q.firstSignStage:''):''
     if(q.replaced)throw Error('Odchylka překročila 1/255. Pro export použij CPU.'+detail)
@@ -72,11 +77,11 @@ async function attempt(signal,status,job){
 function execute(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=series128',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=local129',{type:'module'})
     const stop=()=>finish(signal.reason)
     const fail=message=>finish(Error(message))
     const vsr=job.family==='realbasicvsr'&&!job.diagnostic
-    const direct=job.diagnostic&&job.decoder==='independent'
+    const direct=job.diagnostic&&['independent','local'].includes(job.decoder)
     const watchdog=()=>setTimeout(()=>fail(direct?'BRVE pět minut neohlásil pokrok.':vsr?'RealBasicVSR pět minut neohlásil pokrok. Zkus menší model.':'Výpočet dvě minuty neohlásil pokrok.'),vsr||direct?300000:120000)
     let timer=watchdog()
     function finish(error,outputs){
