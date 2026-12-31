@@ -12,7 +12,7 @@ catalog(document.querySelector('#families'),file=>{
   return openModel(file)
 })
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
-import {connect,cameras} from './devices.js?v=start97'
+import {connect,cameras,direction} from './devices.js?v=lens118'
 import {attachCamera,setupTuning,tuning} from './controls.js?v=auto1'
 import {prepareWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=prep1'
 
@@ -352,7 +352,7 @@ function ui(active) {
   $('#start').hidden=active
   $('#stopCam').hidden=!active
   $('#hold').hidden=!active||!!session?.test
-  $('#turn').disabled=!!session?.test
+  $('#turn').disabled=!!session?.test||!!(session&&!session.track&&!session.preparing)
   $('#hold').disabled=true
   $('#frozen').hidden=!frozen
   $('#start').disabled=false
@@ -975,7 +975,7 @@ async function camera(s) {
     s.openTimer=setTimeout(()=>{
       if(session===s)stop('Kamera 30 sekund neodpověděla. Zkontroluj oprávnění a zkus ji spustit znovu.',true)
     },30000)
-    const opened=await connect(navigator.mediaDevices,wanted,deviceId,()=>session===s&&!document.hidden,listCameras,s.requestedCameraFps,s.capture.signal)
+    const opened=await connect(navigator.mediaDevices,wanted,deviceId,()=>session===s&&!document.hidden,listCameras,s.requestedCameraFps,s.capture.signal,s.preferredLens)
     clearTimeout(s.openTimer)
     if(!opened)return
     const {stream,track,actual,selected}=opened
@@ -999,6 +999,7 @@ async function camera(s) {
     // Several drivers expose exposure controls only once video is flowing.
     s.camera=attachCamera(track)
     s.track=track
+    $('#turn').disabled=false
     s.sourceAt=performance.now()
     video.style.transform=s.front?'scaleX(-1)':''
     $('#monitor').hidden=false
@@ -1031,7 +1032,7 @@ async function testDrawing(s,worker) {
     sendFrame(s)
   } catch {if(s===session&&worker===s.worker)stop('Testovací kresbu se nepodařilo načíst.',true)}
 }
-function start(test=false,benchmark=false,preparing=false) {
+function start(test=false,benchmark=false,preparing=false,preferredLens) {
   auto.stop()
   if((mode==='mir'||mode==='custom')&&!files[mode]) {$('#file').click();return}
   if(!isSecureContext || (!test&&!navigator.mediaDevices?.getUserMedia))
@@ -1041,7 +1042,7 @@ function start(test=false,benchmark=false,preparing=false) {
   release()
   frozen=false
   wipe()
-  const s={test,benchmark,preparing,capture:new AbortController(),gaps:0,sourceRetries:0,sourceRecoveries:0,direct:false,frameLimit:mode==='mir'||mode==='custom'?120000:30000}
+  const s={test,benchmark,preparing,preferredLens,capture:new AbortController(),gaps:0,sourceRetries:0,sourceRecoveries:0,direct:false,frameLimit:mode==='mir'||mode==='custom'?120000:30000}
   cancelHardware()
   session=s
   ui(true)
@@ -1365,7 +1366,11 @@ $('#turn').onclick=()=>{
   deviceId=''
   facing=facing==='user'?'environment':'user'
   labelCamera()
-  if(session&&!session.preparing)start()
+  if(session&&!session.preparing){
+    const choices=Array.from(deviceList.options).filter(o=>
+      o.value&&o.value!==session.selected&&direction(o.text)===facing)
+    start(false,false,false,choices.length===1?choices[0].value:undefined)
+  }
 }
 $('#hold').onclick=freeze
 $('#clear').onclick=()=>stop()

@@ -574,6 +574,7 @@ for(const row of entries) {
   row.querySelector('.expand').onclick=e=>viewer(row,e.currentTarget.dataset.all!=='true')
 }
 function jump() {
+  if(!location.hash)return
   const el=document.getElementById(location.hash==='#researchModels'?'modely':location.hash.slice(1))
   if (!el) return
   if (hashMode()&&!lab.busy) {

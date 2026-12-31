@@ -65,3 +65,24 @@ assert.ok(compatibleReplay([0,.5],[.0001,.5]))
 assert.ok(!compatibleReplay([0],[NaN]))
 assert.ok(!compatibleReplay([1],[0]))
 assert.ok(!compatibleReplay([1],[1,1]))
+
+// A known opposite lens must avoid opening the wrong camera first. If it
+// disappeared, allow the normal automatic path. Never override an explicit ID.
+for(const stale of [false,true]){
+  const requests=[]
+  const devices={
+    enumerateDevices:async()=>[{kind:'videoinput',deviceId:'r',label:'Zadní kamera'}],
+    async getUserMedia({video}){
+      requests.push(video.deviceId?.exact||video.facingMode?.exact)
+      if(stale&&video.deviceId)throw new DOMException('Gone','NotFoundError')
+      return {getVideoTracks:()=>[{getSettings:()=>({deviceId:'r'})}]}
+    }
+  }
+  const lens=await connect(devices,'environment','',()=>true,()=>{},24,undefined,stale?'old':'r')
+  assert.equal(lens.actual,'environment')
+  assert.deepEqual(requests,stale?['old','environment']:['r'])
+  requests.length=0
+  if(stale)await assert.rejects(connect(devices,'environment','manual',()=>true,()=>{},24,undefined,'r'),{name:'NotFoundError'})
+  else await connect(devices,'environment','r',()=>true,()=>{},24,undefined,'old')
+  assert.deepEqual(requests,[stale?'manual':'r'])
+}

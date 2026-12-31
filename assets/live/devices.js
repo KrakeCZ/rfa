@@ -19,7 +19,7 @@ export async function cameras(devices,signal) {
   } catch {return []}
   finally{clearTimeout(timer);signal?.removeEventListener('abort',stop)}
 }
-export async function connect(devices,wanted,id,current,show,rate=24,signal) {
+export async function connect(devices,wanted,id,current,show,rate=24,signal,preferred) {
   const close=stream=>stream?.getTracks().forEach(t=>t.stop())
   const hint=rate===0?{}:{frameRate:{ideal:[5,10,15,24,30,60].includes(rate)?rate:24}}
   const byId=value=>({deviceId:{exact:value},...hint})
@@ -27,6 +27,9 @@ export async function connect(devices,wanted,id,current,show,rate=24,signal) {
     {facingMode:{exact:wanted},width:{ideal:1280},height:{ideal:720},...hint},
     {facingMode:{ideal:wanted},...hint},true
   ]
+  // An unambiguous lens from this tab is a hint, never a persistent lock.
+  // A stale device ID must still allow normal facingMode negotiation.
+  if(!id&&preferred)attempts.unshift(byId(preferred))
   let last,switched=false
   for(let i=0;i<attempts.length;i++) {
     const video=attempts[i]
@@ -45,6 +48,10 @@ export async function connect(devices,wanted,id,current,show,rate=24,signal) {
       const actual=['environment','user'].includes(info.facingMode)?info.facingMode:
         direction(track.label)||direction(list.find(d=>d.deviceId===selected)?.label)
       if(video.deviceId&&info.deviceId&&info.deviceId!==video.deviceId.exact)throw new DOMException('Device mismatch','OverconstrainedError')
+      if(!id&&preferred&&i===0&&actual!==wanted){
+        close(stream)
+        continue
+      }
       if(!id&&!switched&&actual!==wanted) {
         const choices=list.filter(d=>d.deviceId!==selected&&direction(d.label)===wanted)
         if(choices.length) {

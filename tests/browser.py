@@ -418,10 +418,20 @@ def exercise(browser, options, url, profile, zero=None):
         assert p.evaluate('window.opens') == ['f','r']
         assert p.input_value('#cameraId') == 'r'
         p.click('#refreshDevices')
-        p.select_option('#cameraId','f')
-        expect(p.locator('#device')).to_contain_text('Přední',timeout=17000)
-        p.click('#turn')
-        expect(p.locator('#device')).to_contain_text('Zadní',timeout=17000)
+        # A track label is available before the first frame settles the layout.
+        # Check both the stream and the displayed result across repeated turns.
+        for _ in range(2):
+            p.select_option('#cameraId','f')
+            expect(p.locator('#device')).to_contain_text('Přední',timeout=17000)
+            expect(p.locator('#state')).to_have_attribute('data-state','on',timeout=17000)
+            assert p.evaluate('window.videoTrack.getSettings().deviceId') == 'f'
+            opened = p.evaluate('window.opens.length')
+            p.click('#turn')
+            expect(p.locator('#device')).to_contain_text('Zadní',timeout=17000)
+            expect(p.locator('#state')).to_have_attribute('data-state','on',timeout=17000)
+            assert p.evaluate('window.opens.slice('+str(opened)+')') == ['r']
+            assert p.evaluate('window.videoTrack.getSettings().deviceId') == 'r'
+            assert p.input_value('#cameraId') == 'r'
         p.evaluate('window.videoTrack.onended()')
         p.click('#retryLive')
         p.locator('#state[data-state=on]').wait_for()
