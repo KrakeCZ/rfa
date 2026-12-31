@@ -10,30 +10,45 @@ export async function ports(signal,status,diagnostic=false){
   }:null
   const mode=gpu&&el('sequenceMode').value==='brve'?el('portDecoder').value:'base'
   const strict=gpu&&el('sequenceMode').value==='brve'&&el('portVerify').checked
-  const decoder=mode==='deep'||mode==='full'?mode:strict?mode+'-checked':mode==='last'
+  const testOnly=['deep','full','independent'].includes(mode)
+  const fusion=mode==='fusion'
+  const decoder=testOnly||fusion?mode:strict?mode+'-checked':mode==='last'
   const job={video,color,decoder,family:el('sequenceMode').value,sid:el('sidMode').checked,ratio:el('sidRatio').valueAsNumber,
     simd:el('sidSIMD').checked,file:el('portModel').files[0],manifest:el('portManifest').files[0],inputs:[...el('portFiles').files]}
   const key=[job.family,job.sid,mode,job.family==='fastllve'?(video?.count||job.inputs.length||3):0].join('/')
   if(diagnostic){
     if(!gpu||!navigator.gpu)throw Error('Vyber váhy a dostupné WebGPU.')
     approved.delete(job.file)
-    status('Diagnostika · porovnávám jednu syntetickou dlaždici s CPU…')
+    status(fusion?'BRVE · porovnávám pět vzorků…':mode==='independent'?'BRVE · tři syntetické vstupy bez oprav…':'Diagnostika · porovnávám jednu syntetickou dlaždici s CPU…')
     const [{quality:q}]=await execute(signal,status,{...job,gpu:true,diagnostic:true})
-    if(q.replaced)throw Error('Odchylka překročila 1/255. Pro export použij CPU.')
-    if(!['deep','full'].includes(mode))approved.set(job.file,key)
-    return [{compute:'Diagnostika · syntetická dlaždice v toleranci 1/255'+
+    if(mode==='independent'){
+      if(q.checked!==3||q.total!==196608||!Number.isFinite(q.maxError)||q.samples?.length!==3)
+        throw Error('Neúplný test BRVE.')
+      const detail=q.samples.map(s=>s.name+' '+s.maxError.toPrecision(3)).join(' · ')
+      const summary='BRVE bez oprav · maxima '+detail+' · nad 1/255: '+q.over+' / '+q.total+' · pouze test'
+      if(q.over||q.maxError>1/255)throw Error(summary)
+      return [{compute:summary}]
+    }
+    if(fusion&&(q.checked!==5||!Number.isFinite(q.maxError)||q.maxError>1/255))
+      throw Error('BRVE · pět vzorků neprošlo kontrolou přesnosti.')
+    const detail=mode==='full'?' · opravené tenzory '+q.corrected+
+      (q.signChanges!=null?' · změny znaménka na sledovaných pozicích '+q.signChanges:'')+
+      (q.firstSignStage?' · první změna v části '+q.firstSignStage:''):''
+    if(q.replaced)throw Error('Odchylka překročila 1/255. Pro export použij CPU.'+detail)
+    if(!testOnly)approved.set(job.file,key)
+    return [{compute:(fusion?'BRVE · 5 vzorků v toleranci 1/255':'Diagnostika · syntetická dlaždice v toleranci 1/255')+
       (q.checked?' · odchylka '+q.maxError.toPrecision(3):'')+
-      (['deep','full'].includes(mode)?' · pouze test':' · WebGPU připraveno')}]
+      detail+(testOnly?' · pouze test':' · WebGPU připraveno')}]
   }
-  if(gpu&&['deep','full'].includes(mode))throw Error('Tento graf je pouze pro diagnostiku. Pro export zvol rekonstrukci nebo poslední blok.')
+  if(gpu&&testOnly)throw Error('Tento graf je pouze pro diagnostiku. Vyber režim bez označení „pouze test“.')
   const enabled=gpu&&navigator.gpu&&approved.get(job.file)===key
   if(gpu&&!enabled)throw Error('Nejdřív spusť samostatný test WebGPU nebo vypni WebGPU pro výpočet na CPU.')
-  const outputs=await attempt(signal,status,{...job,gpu:!!enabled,decoder:mode==='last'})
+  const outputs=await attempt(signal,status,{...job,gpu:!!enabled,decoder:fusion?'fusion':mode==='last'})
   if(outputs[0].quality?.fallback){
     approved.delete(job.file)
     outputs[0].compute='WebGPU → CPU · pokračování od chybné dlaždice'
   }else outputs[0].compute=!enabled?'ONNX CPU':job.family==='brve'?
-    'WebGPU + CPU · rekonstrukce na GPU'+(mode==='last'?' · poslední blok dekodéru':''):'WebGPU'
+    'WebGPU + CPU · rekonstrukce na GPU'+(fusion?' · po spojení snímků':mode==='last'?' · poslední blok dekodéru':''):'WebGPU'
   return outputs
 }
 async function attempt(signal,status,job){
@@ -50,11 +65,12 @@ async function attempt(signal,status,job){
 function execute(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=sr119',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=brve124',{type:'module'})
     const stop=()=>finish(signal.reason)
     const fail=message=>finish(Error(message))
     const vsr=job.family==='realbasicvsr'&&!job.diagnostic
-    const watchdog=()=>setTimeout(()=>fail(vsr?'RealBasicVSR pět minut neohlásil pokrok. Zkus menší model.':'Výpočet dvě minuty neohlásil pokrok.'),vsr?300000:120000)
+    const direct=job.diagnostic&&job.decoder==='independent'
+    const watchdog=()=>setTimeout(()=>fail(direct?'BRVE pět minut neohlásil pokrok.':vsr?'RealBasicVSR pět minut neohlásil pokrok. Zkus menší model.':'Výpočet dvě minuty neohlásil pokrok.'),vsr||direct?300000:120000)
     let timer=watchdog()
     function finish(error,outputs){
       clearTimeout(timer)

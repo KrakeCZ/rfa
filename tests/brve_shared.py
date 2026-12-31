@@ -52,6 +52,17 @@ CHECK = """async () => {
       if(tapped[name].length!==dims.reduce((a,b)=>a*b))throw Error(name)
     }
     checks.push({mode:'full',amplitude,raw:tapped.result.length,taps:Object.keys(recipe.shapes).length})
+    const fusion=await splitBrve(bytes,'fusion')
+    const {packed}=await evaluate(fusion.trunk)
+    const head=await openGraph(fusion.head,'wasm')
+    const input=new head.ort.Tensor('float32',packed,[1,28,128,128])
+    let output
+    try{
+      output=(await head.session.run({packed:input})).result
+      const values=await output.getData()
+      if(values.length!==original.result.length||!values.every((v,i)=>Math.abs(v-original.result[i])<=1/255))throw Error('Centre frame mismatch '+amplitude)
+    }finally{output?.dispose();input.dispose();await head.session.release()}
+    checks.push({mode:'fusion',amplitude,packed:packed.length})
     for(const [mode,key] of [['base-checked','base'],['last-checked','decoder'],['deep','deep']]){
       const parts=recipes[key].trunk.parts
       const old=new Blob(parts.map(p=>typeof p==='string'?

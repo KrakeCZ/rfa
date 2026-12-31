@@ -186,15 +186,17 @@
        <option value="glow-fm">GLOW-FM · 1 RGB, generativní výstup</option>
       </select></label>
       <label class="check" hidden id="gpuRow"><input type="checkbox" id="portGPU"> WebGPU · po samostatném testu</label>
-      <small hidden id="gpuNote">Před prvním exportem otestuj váhy na jedné syntetické dlaždici. Test nezaručuje shodu každého snímku. Při chybě GPU pokračuje CPU od dané dlaždice.</small>
+      <small hidden id="gpuNote">Před prvním exportem otestuj vybraný režim na syntetických datech. Test nezaručuje shodu každého snímku. Při chybě GPU pokračuje CPU od dané dlaždice.</small>
       <label hidden id="decoderRow">BRVE · rozsah WebGPU
        <select id="portDecoder">
         <option value="base">Rekonstrukce</option>
         <option value="last">Rekonstrukce a poslední blok dekodéru</option>
+        <option value="fusion">Po spojení snímků · test 5 vzorků</option>
         <option value="deep">Dvě úrovně dekodéru · pouze test</option>
-        <option value="full">Celý graf · pouze test</option>
+        <option value="full">Celý graf s opravami CPU · pouze test</option>
+        <option value="independent">Celý graf bez oprav CPU · pouze test</option>
        </select>
-       <small>Podrobný test porovná jednu dlaždici s CPU. Celý graf může trvat několik minut. Pro export zvol rekonstrukci nebo poslední blok.</small>
+       <small>Podrobný test porovná jednu dlaždici s CPU. Bez oprav se porovnají tři výsledky RAW až na konci výpočtu. Test celého grafu může trvat několik minut. Režim po spojení snímků zpracuje na GPU závěr sítě jen pro prostřední snímek.</small>
       </label>
       <label class="check" hidden id="verifyRow"><input type="checkbox" id="portVerify"> BRVE · podrobný test rekonstrukce proti CPU</label>
       <label class="check" hidden id="colorRow"><input type="checkbox" id="portColor"> BRVE · barvy z profilu DNG pro PNG a video</label>

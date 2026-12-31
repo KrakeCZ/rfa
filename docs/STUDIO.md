@@ -162,7 +162,13 @@ Export nespouští kontrolní inferenci. Při chybě výpočtu na GPU zpracuje C
 
 Pro BRVE lze po zapnutí WebGPU zvolit také **poslední blok dekodéru**. Tento experiment předá do grafu WebGPU dvě sady po 24 kanálech prostředního snímku a čtyři kanály RAW. Zahrnuje výpočet kanálové pozornosti, binární konvoluci a výstupní rekonstrukci. Některé operace může ONNX Runtime provést na CPU. Dřívější vrstvy zůstávají na CPU. Přenos vstupních dat na dlaždici roste z 1,75 na 3,25 MiB. Porovnej oba režimy se stejnou sérií a nastavením.
 
-**Dvě úrovně dekodéru** a **Celý graf** jsou dostupné pouze pro diagnostiku. Pro export zvol rekonstrukci nebo poslední blok a otestuj tento režim.
+**Po spojení snímků** je volitelný hybridní režim BRVE pro snímek i video. CPU zpracuje trojici až po výstup fusion a vybere prostřední snímek. Na WebGPU přejde 24 kanálů příznaků a 4 kanály RAW (1,75 MiB na dlaždici). Následující část stage2 a rekonstrukce už sousední snímky nepotřebují. Výchozí volba se nemění.
+
+Před použitím spusť samostatný test. Původní graf na CPU připraví pět výstupů RAW. Po jeho uvolnění se stejná data zpracují přesně stejným rozdělením grafu jako při exportu. Test zahrnuje periodický vzorek, šum v šeru, rovnoměrnou plochu, šum v plném rozsahu a střídání nul a jedniček. Každá z 327 680 hodnot musí být konečná a v toleranci 1/255. Test nepokrývá všechny scény. Při exportu se reference nepočítá. Při chybě WebGPU výpočet pokračuje na CPU od aktuální dlaždice.
+
+V Chromiu se softwarovým WebGPU SwiftShader a původními vahami LLRVD byla největší odchylka pěti vzorků přibližně 0,0003965. Při přesunu i předchozí části na GPU překročil první vzorek limit (0,0110). Test celého grafu bez oprav dosáhl na témže vzorku 0,01417. Jde o shodu čísel s CPU, výkon ani vizuální kvalitu na telefonu toto měření neurčuje.
+
+**Dvě úrovně dekodéru** a oba režimy **Celý graf** jsou dostupné pouze pro diagnostiku.
 
 U rekonstrukce a posledního bloku se volba podrobného porovnání vztahuje pouze na samostatný test.
 
@@ -170,7 +176,7 @@ Při podrobném testu vytvoří CPU původní výstup i vstup dekodéru v jednom
 
 Při testu celého grafu s poskytovatelem WebGPU na SwiftShaderu jsme u vstupu `frames[i] = (i % 199) / 1000` našli v encoder_level3.2 první rozdíl znaménka mezi dvanácti sledovanými aktivacemi. Výstup Sign přešel z −1 na +1. Takové rozdíly se mohou v dalších vrstvách zesílit.
 
-**Celý graf · experiment s kontrolou CPU** předává všech 13 364 uzlů v osmi částech poskytovateli WebGPU. Na každé dlaždici se souběžné větve sítě propojí přes původní mezivýstupy včetně všech tří snímků. Předem se na CPU spočítá referenční RAW a 12 kontrolních tenzorů. Pokud se některá složka kontrolního tenzoru liší o více než 1/255, do dalšího výpočtu vstoupí odpovídající tenzor z CPU. Jde o pracovní mez pro omezení šíření odchylek. Vnitřní hodnoty mají různé rozsahy. Rozhodující je samostatná kontrola každé výstupní dlaždice RAW s limitem 1/255. Stav uvádí počet nahrazených mezivýsledků zvlášť.
+**Celý graf s opravami CPU** předává všech 13 364 uzlů v osmi částech poskytovateli WebGPU. Na každé dlaždici se souběžné větve sítě propojí přes původní mezivýstupy včetně všech tří snímků. Předem se na CPU spočítá referenční RAW a 12 kontrolních tenzorů. Pokud se některá složka kontrolního tenzoru liší o více než 1/255, do dalšího výpočtu vstoupí odpovídající tenzor z CPU. Jde o pracovní mez pro omezení šíření odchylek. Vnitřní hodnoty mají různé rozsahy. Rozhodující je samostatná kontrola každé výstupní dlaždice RAW s limitem 1/255. Stav uvádí počet nahrazených mezivýsledků zvlášť.
 
 Šest výstupů mezi částmi grafu vede k osmi ze 120 binárních aktivací. U každé větve porovnáváme jednotlivé kanály s prahem odpovídajícím záporné hodnotě posunu z ověřených vah. Rovnost, kladný a záporný výsledek rozlišujeme i při rozdílu menším než 1/255. Změnu znaménka na tomto vstupu opravujeme výměnou celého příslušného tenzoru za referenci ještě před binarizací. Počet takto opravených dlaždic je součástí výsledku. Ostatní binární vrstvy mohou nadále měnit znaménko. Proto zůstává povinná kontrola výsledného RAW.
 
@@ -178,7 +184,13 @@ Pro ověření prahů spusť `python tests/brve_thresholds.py cesta/brve.pth` s 
 
 Pokud jsou dostupné sdílené buffery WebGPU, mezivýsledky zůstávají na zařízení. Pro každou dlaždici se na GPU přenese 12 referenčních tenzorů o celkové velikosti 27,66 MiB. Shader porovná hodnoty, včetně hraniční hodnoty zaokrouhlené na float32. Před další částí se přečte jedno stavové slovo na tenzor, celkem 48 bajtů. Při neshodě se reference zkopíruje na zařízení do vstupu další části. Finální RAW se stále čte celý. Tyto objemy nezahrnují vnitřní přenosy ONNX Runtime. Bez podpory sdílení se kontrola provádí v JavaScriptu.
 
-U testu celého grafu se po každé části obnoví limit dvou minut bez pokroku. Test může vyžadovat několik minut i na jediné dlaždici.
+Při opravách na GPU obsahuje stejné stavové slovo i počet pozic, na kterých se změnilo znaménko. Pozice společná dvěma větvím se započítá jen jednou, i když se překročí oba prahy. Rozhraní uvádí také první část s takovou změnou. Počet pozic se vztahuje pouze ke sledovaným výstupům. Při opravách se stále nahrazuje celý dotčený tenzor.
+
+**Celý graf bez oprav CPU** slouží k měření skutečné odchylky bez průběžných zásahů. Ve Studiu vyber BRVE, zaškrtni WebGPU, vyber tento rozsah a spusť samostatný test. CPU nejdřív spočítá tři referenční výstupy RAW a uvolní relaci. Osm částí BRVE běží přes poskytovatele WebGPU se sdílenými buffery. Mezi částmi aplikace neposílá referenční tenzory ani nečte kontrolní slova. Vnitřní práci ovladače a ONNX Runtime toto měření nerozlišuje.
+
+Test používá opakující se vzorek, tmavý vstup s reprodukovatelným šumem a konstantní plochu. Každý vstup představuje tři snímky. U každého výsledku se porovná 65 536 hodnot RAW s CPU. Výsledkem je trojice maximálních absolutních odchylek a celkový počet hodnot nad 1/255. Jediná hodnota nad mezí znamená neúspěch. Neplatné hodnoty nebo chybějící výstup test ukončí chybou. Oba testy celého grafu zůstávají oddělené od exportu i při úspěchu.
+
+Po sestavení webu lze spustit `python tests/brve_staged.py cesta/brve.pth --independent`. Bez přepínače se spustí test s opravami. V prohlížeči se limit bez pokroku obnoví po každé části. Pro test bez oprav činí pět minut, pro test s opravami dvě minuty. Test může trvat několik minut i na jediné dlaždici.
 
 Generátor uloží konstantní meze −1 a +1 přímo v přesnosti float32 a odstraní zbytečné převody konstant int64. Jednotlivé části se sestaví z ověřeného plného grafu. Každá má vlastní kontrolní otisk. Uložené původní váhy zůstávají stejné.
 
@@ -270,7 +282,7 @@ Po sestavení spusť `python tests/brve_shared.py cesta/brve.pth` s Playwrightem
 
 Po sestavení spusť `python tests/brve_sign.py cesta/brve.pth` s balíčky onnx a playwright a s instalací Chromia. Test sestaví z ověřeného souboru LLRVD počáteční část grafu. Pro opakování bez optimalizací grafu WebGPU nastav `BRVE_DISABLE_FUSION=1`. Test změří největší absolutní rozdíl a počet změn znaménka před prvními šesti binárními aktivacemi na stejném tmavém syntetickém vstupu. Výpis obsahuje i první odlišnou dvojici. Výsledek závisí na zařízení a optimalizacích grafu. Tolerance 1/255 platí pro výstupní RAW, vnitřní hodnoty mohou mít jiný rozsah.
 
-Pro integrační test nastav `CHECK_GPU=1 VIDEO_FAMILY=brve CHECK_VERIFY=1` a spusť `python tests/sequence_video.py cesta_ke_složce_s_vahami`. Přidáním `CHECK_DECODER=1` zahrneš poslední blok. Volba `CHECK_DECODER=full` otestuje experimentální režim celého grafu. Je paměťově náročná a může vést k ukončení karty. Při návratu na CPU test akcelerace neprojde. Samotné předání celého grafu poskytovateli WebGPU nedokládá provedení všech operací na GPU.
+Pro integrační test nastav `CHECK_GPU=1 VIDEO_FAMILY=brve CHECK_VERIFY=1` a spusť `python tests/sequence_video.py cesta_ke_složce_s_vahami`. Pro test režimu po spojení snímků použij `CHECK_GPU=1 VIDEO_FAMILY=brve CHECK_DECODER=fusion` bez CHECK_VERIFY. Přidáním `CHECK_DECODER=1` zahrneš poslední blok. Volba `CHECK_DECODER=full` otestuje experimentální režim celého grafu. Je paměťově náročná a může vést k ukončení karty. Při návratu na CPU test akcelerace neprojde. Samotné předání celého grafu poskytovateli WebGPU nedokládá provedení všech operací na GPU.
 
 #### Výpočet a diagnostika
 

@@ -29,7 +29,7 @@ def verify(browser, url, weights, folder, family):
             page.select_option('#portDecoder','last')
         if raw and os.getenv('CHECK_VERIFY') == '1':
             page.check('#portVerify')
-        if raw and os.getenv('CHECK_DECODER') in ('deep', 'full'):
+        if raw and os.getenv('CHECK_DECODER') in ('deep', 'full', 'fusion'):
             page.select_option('#portDecoder', os.environ['CHECK_DECODER'])
     if raw:
         if os.getenv('CHECK_DNG_COLOR') == '1':
@@ -78,6 +78,7 @@ def verify(browser, url, weights, folder, family):
         assert 'WebGPU' in status and '→ CPU' not in status and 'ověřeno' not in status, status
         if raw:
             assert 'rekonstrukce na GPU' in status, status
+            assert ('po spojení snímků' in status) == (os.getenv('CHECK_DECODER') == 'fusion')
             assert ('poslední blok dekodéru' in status) == (os.getenv('CHECK_DECODER') == '1')
     if raw and os.getenv('CHECK_DNG_COLOR') == '1':
         assert 'profil DNG' in status, status

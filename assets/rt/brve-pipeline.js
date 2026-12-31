@@ -1,4 +1,4 @@
-import {makeBridge} from './brve-bridge.js?v=threshold114'
+import {makeBridge} from './brve-bridge.js?v=brve124'
 import recipe from './brve-stages.js?v=threshold114'
 import {openGraph} from './onnx.js?v=check95'
 import {assembleBrve} from './temporal.js?v=threshold114'
@@ -85,8 +85,10 @@ export function stagedBrve(bytes,open=openGraph,assemble=assembleBrve){
         if(!i&&stages[i].ort.env?.webgpu?.device&&stages[i].ort.Tensor.fromGpuBuffer)
           bridge??=await makeBridge(stages[i].ort,shapes,thresholds)
         if(bridge&&i<recipe.stages.length-1){
-          const {count,signFix}=await bridge.run(stages[i],data,ref)
+          const {count,signFix,signChanges}=await bridge.run(stages[i],data,ref)
           quality.corrected+=count
+          quality.signChanges=(quality.signChanges??0)+signChanges
+          if(signFix)quality.firstSignStage??=i+1
           fixed||=signFix
           quality.gpuChecks=(quality.gpuChecks??0)+stages[i].session.outputNames.length
           for(const name of stages[i].session.outputNames)delete ref[name]
@@ -122,4 +124,57 @@ export function stagedBrve(bytes,open=openGraph,assemble=assembleBrve){
     finally{bridge?.close()}
   }
   return {run,close,quality}
+}
+
+// Isolated diagnostic. Never supply a CPU intermediate to the WebGPU session,
+// and never return pixels that could accidentally be used for export.
+export async function independentBrve(bytes,progress=()=>{},open=openGraph,assemble=assembleBrve,connect=makeBridge){
+  let seed=3
+  const samples=[
+    ['vzorek',i=>(i%199)/1000],
+    ['šero',()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)*.02],
+    ['plocha',()=>.01]
+  ].map(([name,value])=>({name,frames:Float32Array.from({length:196608},(_,i)=>value(i))}))
+  const quality={checked:0,maxError:0,over:0,total:0,samples:[]}
+  progress('CPU · příprava BRVE')
+  const cpu=await open(bytes,'wasm',1)
+  try{
+    for(const sample of samples){
+      progress('CPU · '+sample.name)
+      sample.reference=(await execute(cpu,{frames:sample.frames.slice()})).result
+    }
+  }finally{await cpu.session.release()}
+
+  const stages=[]
+  let bridge
+  try{
+    for(const sample of samples){
+      for(const [i,part] of recipe.stages.entries()){
+        progress('WebGPU · '+sample.name+' · '+(i+1)+' / '+recipe.stages.length)
+        const runtime=stages[i]??=await open(await assemble(bytes,part),'webgpu',1)
+        bridge??=await connect(runtime.ort,shapes)
+        if(i<recipe.stages.length-1){
+          await bridge.forward(runtime,sample.frames)
+          continue
+        }
+        const {result}=await execute(runtime,null,bridge)
+        if(!result||!sample.reference)throw Error('Chybí výstup BRVE.')
+        let maxError=0,over=0
+        for(let j=0;j<result.length;j++){
+          const delta=Math.abs(result[j]-sample.reference[j])
+          maxError=Math.max(maxError,delta)
+          if(delta>1/255)over++
+        }
+        quality.samples.push({name:sample.name,maxError,over})
+        quality.checked++
+        quality.maxError=Math.max(quality.maxError,maxError)
+        quality.total+=result.length
+        quality.over+=over
+      }
+    }
+  }finally{
+    try{await Promise.all(stages.map(r=>r.session.release()))}
+    finally{bridge?.close()}
+  }
+  return quality
 }

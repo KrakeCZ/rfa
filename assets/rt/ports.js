@@ -81,13 +81,14 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
     }
     const count=family==='fastllve'?(video?.count||inputs.length||3):family==='brve'?3:1
     if(![1,3,5,7].includes(count)||family==='fastllve'&&count===1)throw Error('Vyber 3, 5 nebo 7 snímků.')
-    const {probeTemporal}=await import('./temporal.js?v=bulk117')
+    const {probeTemporal}=await import('./temporal.js?v=brve124')
     return [{quality:await probeTemporal(family,file,count,decoder,progress=>postMessage({progress}))}]
   }
+  if(decoder==='independent')throw Error('Tento režim BRVE je pouze pro diagnostiku.')
   if(video){
     if(!['brve','fastllve','realbasicvsr'].includes(family)||sid||!file||manifest)
       throw Error('Pro video vyber původní váhy FastLLVE, RealBasicVSR nebo BRVE a nech JSON prázdný.')
-    const {sequenceVideo}=await import('./sequence-video.js?v=sr119')
+    const {sequenceVideo}=await import('./sequence-video.js?v=brve124')
     return [await sequenceVideo(family,file,inputs,{...video,gpu,color,decoder},(progress,fraction)=>postMessage({progress,fraction}))]
   }
   let packed
@@ -97,7 +98,7 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
     const native=!!file&&!manifest&&['brve','fastllve','two-shots','glow-fm'].includes(family)
     packed=await packSequence(family,inputs,simd,native)
     if(native){
-      const {runTemporal,previewRaw}=await import('./temporal.js?v=bulk117')
+      const {runTemporal,previewRaw}=await import('./temporal.js?v=brve124')
       const calibrated=color&&family==='brve'
       const colors=calibrated&&await import('./dng-color.js')
       const matrix=calibrated&&colors.displayMatrix(packed.sensors[1].colorProfile())

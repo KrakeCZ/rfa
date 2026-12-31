@@ -31,7 +31,9 @@ fn check(@builtin(global_invocation_id) id: vec3u) {
   if ((bits & 0x7f800000u)==0x7f800000u) {
     atomicOr(&status,4u);
   } else if (changed(bitcast<f32>(bits),reference[i],i)) {
-    atomicOr(&status,8u);
+    // Keep the low three flags. Count positions crossing at least one
+    // threshold in the same word (all fixed tensors have < 2^29 entries).
+    atomicAdd(&status,8u);
   } else if (abs(bitcast<f32>(bits)-reference[i])>=1.0/255.0) {
     // Conservatively include the f32 rounding boundary.
     atomicOr(&status,2u);
@@ -43,15 +45,15 @@ export async function makeBridge(ort,shapes,thresholds){
   const device=ort.env.webgpu.device
   const {STORAGE,COPY_SRC,COPY_DST,MAP_READ}=GPUBufferUsage
   const usage=STORAGE|COPY_SRC|COPY_DST
-  const pipeline=await device.createComputePipelineAsync({layout:'auto',
+  const pipeline=thresholds&&await device.createComputePipelineAsync({layout:'auto',
     compute:{module:device.createShaderModule({code}),entryPoint:'check'}})
-  const slots=new Map(),buffers=[]
+  const slots=new Map(),buffers=new Set()
   const stride=device.limits.minStorageBufferOffsetAlignment
   const align=n=>Math.ceil(n/stride)*stride
   let refs,flags,read
   function buffer(size,usage){
     const b=device.createBuffer({size,usage})
-    buffers.push(b)
+    buffers.add(b)
     return b
   }
   function slot(name){
@@ -59,6 +61,10 @@ export async function makeBridge(ort,shapes,thresholds){
       const dims=shapes[name],size=dims.reduce((n,d)=>n*d,4)
       const gpu=buffer(size,usage)
       const tensor=ort.Tensor.fromGpuBuffer(gpu,{dataType:'float32',dims})
+      if(!thresholds){
+        slots.set(name,{gpu,tensor,size})
+        return slots.get(name)
+      }
       const levels=thresholds[name]
       const config=new Uint32Array(3+(levels?.length||1))
       config.set(levels?[dims[2]*dims[3],dims[1],levels.length/dims[1]]:[1,1,0])
@@ -71,10 +77,10 @@ export async function makeBridge(ort,shapes,thresholds){
   }
   function reserve(old,size,usage){
     if(old&&old.size>=size)return old
-    old?.destroy()
+    if(old){old.destroy();buffers.delete(old)}
     return buffer(size,usage)
   }
-  async function run(runtime,frames,ref){
+  async function forward(runtime,frames){
     const {session}=runtime
     if(runtime.ort.env.webgpu.device!==device)throw Error('Změna zařízení WebGPU.')
     const names=session.outputNames
@@ -89,6 +95,10 @@ export async function makeBridge(ort,shapes,thresholds){
       if(result[name]!==targets[name])throw Error('Chybí výstup v bufferu BRVE.')
       runtime.verify(result[name])
     }
+  }
+  async function run(runtime,frames,ref){
+    await forward(runtime,frames)
+    const names=runtime.session.outputNames
     const bytes=names.reduce((n,k)=>n+align(slot(k).size),0)
     const length=stride*names.length
     refs=reserve(refs,bytes,usage)
@@ -118,25 +128,25 @@ export async function makeBridge(ort,shapes,thresholds){
     for(let i=0;i<names.length;i++)cmd.copyBufferToBuffer(flags,i*stride,read,i*4,4)
     device.queue.submit([cmd.finish()])
     await read.mapAsync(GPUMapMode.READ,0,4*names.length)
-    let count=0,signFix=false
+    let count=0,signChanges=0
     try{
       const status=new Uint32Array(read.getMappedRange(0,4*names.length))
       const fix=device.createCommandEncoder()
       for(const [i,name] of names.entries()){
         if(status[i]===1)continue
         if((status[i]&5)!==1)throw Error('Chyba kontroly BRVE na GPU.')
-        if(status[i]&8)signFix=true
+        signChanges+=status[i]>>>3
         const {gpu,size}=slot(name)
         fix.copyBufferToBuffer(refs,offsets[i],gpu,0,size)
         count++
       }
       if(count)device.queue.submit([fix.finish()])
     }finally{read.unmap()}
-    return {count,signFix}
+    return {count,signFix:signChanges>0,signChanges}
   }
   function close(){
     for(const {tensor} of slots.values())tensor.dispose()
     for(const b of buffers)b.destroy()
   }
-  return {run,close,input:name=>slots.get(name)?.tensor}
+  return {run,forward,close,input:name=>slots.get(name)?.tensor}
 }

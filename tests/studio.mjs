@@ -796,3 +796,85 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
   assert.equal(row,h*s)
   console.log('Temporal 4x SR overlap and streamed output rows passed')
 }
+
+{
+  const {independentBrve}=await import('../assets/rt/brve-pipeline.js')
+  const history=[],inputs=[]
+  let invalid=false
+  const open=async(_,backend)=>{
+    history.push(backend)
+    let step=0
+    return {ort:{Tensor:class {constructor(type,data){this.data=data} dispose(){}}},
+      verify(){},session:{inputNames:['frames'],outputNames:['result'],
+      release(){history.push('close '+backend)},
+      async run(feeds){
+        assert.deepEqual(Object.keys(feeds),['frames'])
+        const data=feeds.frames.data
+        const values=new Float32Array(65536)
+        if(backend==='wasm')inputs.push(data.slice())
+        else{
+          assert.deepEqual(data,inputs[step])
+          values[0]=invalid?NaN:[.001,.005,.01][step]
+        }
+        data.fill(0)
+        step++
+        return {result:{type:'float32',dims:[1,128,128,4],getData:()=>values,dispose(){values.fill(0)}}}
+      }}}
+  }
+  let frames,steps
+  const connect=async()=>({
+    forward(runtime,data){
+      if(!steps)frames={data}
+      assert.equal(frames.data,data)
+      steps=(steps||0)+1
+    },
+    input(){assert.equal(steps,7);steps=0;return frames},
+    close(){history.push('bridge')}
+  })
+  const run=()=>independentBrve(null,()=>{},open,(_,part)=>part,connect)
+  const q=await run()
+  assert.deepEqual(history,['wasm','close wasm',...Array(8).fill('webgpu'),...Array(8).fill('close webgpu'),'bridge'])
+  assert.deepEqual(q.samples.map(s=>s.over),[0,1,1])
+  assert.equal(q.over,2)
+  assert.equal(q.total,196608)
+  assert.equal(q.maxError,Math.fround(.01))
+  assert.equal(q.checked,3)
+  assert.equal(q.result,undefined)
+  invalid=true
+  await assert.rejects(run(),/Neplatné hodnoty/)
+  assert.equal(history.at(-1),'bridge')
+  console.log('BRVE direct test preserves raw drift, rejects NaN and closes independent sessions')
+}
+
+{
+  const {probeFusion}=await import('../assets/rt/temporal.js')
+  const split={channels:28,verifyEvery:false}
+  const log=[]
+  let bad=0
+  async function create(bytes,gpu,disable,open,parts,reuse,diagnostic){
+    if(gpu){
+      assert.equal(parts,split)
+      assert.equal(diagnostic,false)
+      assert.equal(log.at(-1),'closed CPU')
+    }
+    let count=0
+    return {
+      async run(input,output,data){
+        log.push([gpu,++count,data[3]])
+        const result=new Float32Array(65536)
+        if(gpu&&count===5)result[65535]=bad
+        return result
+      },
+      close(){log.push(gpu?'closed GPU':'closed CPU')}
+    }
+  }
+  const check=()=>probeFusion(null,split,undefined,create)
+  assert.equal((await check()).checked,5)
+  assert.deepEqual(log.slice(0,5).map(x=>x[2]),log.slice(6,11).map(x=>x[2]))
+  for(const delta of [.004,NaN]){
+    bad=delta
+    await assert.rejects(check(),Number.isNaN(delta)?/Neplatné/:/vzorek 5/)
+    assert.equal(log.at(-1),'closed GPU')
+  }
+  console.log('BRVE fusion checks five independent references and rejects drift')
+}

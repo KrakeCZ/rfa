@@ -52,6 +52,18 @@ CHECK = """async () => {
   }finally{await graph.close()}
 }"""
 
+INDEPENDENT = """async () => {
+  const {probeTemporal}=await import('/assets/rt/temporal.js')
+  const q=await probeTemporal('brve',document.querySelector('#probe').files[0],3,'independent',
+    name=>console.log(JSON.stringify({name})))
+  if(q.checked!==3||q.total!==196608||q.samples.length!==3||
+     q.samples.some(s=>!Number.isFinite(s.maxError))||
+     q.samples.reduce((n,s)=>n+s.over,0)!==q.over)
+    throw Error('Incomplete BRVE comparison')
+  console.log(JSON.stringify({name:'summary',...q}))
+  if(q.over)throw Error('Raw BRVE exceeds 1/255 without CPU corrections')
+}"""
+
 if __name__ == '__main__':
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=ROOT/'_site')) as server, sync_playwright() as pw:
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -64,5 +76,5 @@ if __name__ == '__main__':
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.evaluate("document.body.appendChild(Object.assign(document.createElement('input'),{type:'file',id:'probe'}))")
         page.set_input_files('#probe', Path(sys.argv[1]))
-        page.evaluate(CHECK)
+        page.evaluate(INDEPENDENT if '--independent' in sys.argv else CHECK)
         browser.close()

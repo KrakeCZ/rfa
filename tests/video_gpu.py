@@ -97,7 +97,8 @@ def split_transfer(browser, url):
           ref.fill(0)
           a[a.length-1]=x
           ref[a.length-1]=y
-          const {count,signFix}=await bridge.run(left,a,{packed:ref})
+          const {count,signFix,signChanges}=await bridge.run(left,a,{packed:ref})
+          if(signChanges!==Number(signFix))throw Error("BRVE sign count")
           if(count!==expected||signFix!==(y===2**-26||y===.251))throw Error('Incorrect BRVE correction count')
           const {result}=await right.session.run({packed:bridge.input('packed')})
           try{
@@ -105,6 +106,24 @@ def split_transfer(browser, url):
             if(data.at(-1)!==Math.fround(expected?y:x))throw Error('Incorrect BRVE handoff')
           }finally{result.dispose()}
         }
+        a.fill(.25)
+        ref.fill(.25)
+        ref[ref.length-1]=.251
+        ref[ref.length-2]=.249
+        const both=await bridge.run(left,a,{packed:ref})
+        if(!both.signFix||both.signChanges!==2||both.count!==1)throw Error('Two crossings in one tensor')
+        const direct=await makeBridge(left.ort,{frames:dims,packed:dims})
+        try{
+          for(const value of [.25,.5,0]){
+            a.fill(value)
+            await direct.forward(left,a)
+            const {result}=await right.session.run({packed:direct.input('packed')})
+            try{
+              const output=await result.getData()
+              if(!output.every(x=>x===value))throw Error('Stale BRVE output without corrections')
+            }finally{result.dispose()}
+          }
+        }finally{direct.close()}
       }finally{
         await Promise.all([left.session.release(),right.session.release()])
         bridge.close()

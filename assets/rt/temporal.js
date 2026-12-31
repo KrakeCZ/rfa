@@ -140,11 +140,47 @@ export async function assembleBrve(bytes,{parts,digest}){
 }
 
 export async function splitBrve(bytes,decoder=false){
-  const {default:recipes}=await import('./brve-split.js?v=threshold114')
+  const {default:recipes}=await import('./brve-split.js?v=fusion124')
   const last=decoder===true||decoder==='last-checked'
   const verifyEvery=decoder==='deep'||decoder==='base-checked'||decoder==='last-checked'
-  const recipe=decoder==='deep'?recipes.deep:last?recipes.decoder:recipes.base
+  const recipe=decoder==='fusion'?recipes.fusion:decoder==='deep'?recipes.deep:last?recipes.decoder:recipes.base
   return {verifyEvery,channels:decoder==='deep'?64:last?52:28,trunk:await assembleBrve(bytes,verifyEvery?recipe.checked:recipe.trunk),head:await assembleBrve(bytes,recipe.head)}
+}
+
+// Compare the actual export split against the unmodified model. The two
+// executions share no intermediate outputs. Only the diagnostic uses both.
+export async function probeFusion(bytes,split,report=()=>{},create){
+  create??=(await import('./checked-graph.js?v=tiles122')).checkedGraph
+  const dims=[1,3,128,128,4],out=[1,128,128,4]
+  let seed=3
+  const noise=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
+  const samples=[i=>(i%199)/1000,()=>noise()*.02,()=>.01,noise,i=>i%2]
+  const refs=[]
+  const cpu=await create(bytes,false)
+  try{
+    for(const fn of samples){
+      report('CPU · '+(refs.length+1)+' / '+samples.length)
+      const input=Float32Array.from({length:196608},(_,i)=>fn(i))
+      const raw=await cpu.run('frames','result',input.slice(),dims,out)
+      refs.push({input,raw})
+    }
+  }finally{await cpu.close()}
+  const gpu=await create(bytes,true,false,undefined,split,false,false)
+  const quality={checked:0,replaced:0,maxError:0}
+  try{
+    for(const {input,raw} of refs){
+      report('WebGPU · '+(quality.checked+1)+' / '+samples.length)
+      const result=await gpu.run('frames','result',input,dims,out)
+      if(result.length!==65536||raw.length!==65536)throw Error('Chybná velikost RAW.')
+      let delta=0
+      for(let i=0;i<raw.length;i++)delta=Math.max(delta,Math.abs(raw[i]-result[i]))
+      if(!Number.isFinite(delta))throw Error('Neplatné hodnoty RAW.')
+      quality.checked++
+      quality.maxError=Math.max(quality.maxError,delta)
+      if(delta>1/255)throw Error('BRVE · vzorek '+quality.checked+' překročil 1/255 ('+delta.toPrecision(4)+'). Použij CPU.')
+    }
+    return quality
+  }finally{await gpu.close()}
 }
 
 export async function probeTemporal(family,file,count,decoder,report){
@@ -153,9 +189,14 @@ export async function probeTemporal(family,file,count,decoder,report){
   const vsr=family==='realbasicvsr',glow=family==='glow-fm',edge=vsr?64:glow?256:128
   if(vsr)count=3
   const c=family==='brve'||family==='two-shots'?4:3
+  if(family==='brve'&&decoder==='independent'){
+    const {independentBrve}=await import('./brve-pipeline.js?v=brve124')
+    return independentBrve(bytes,report)
+  }
   const full=family==='brve'&&decoder==='full'
   const split=!full&&family==='brve'?await splitBrve(bytes,decoder):null
-  const graph=full?(await import('./brve-pipeline.js?v=threshold114')).stagedBrve(bytes):
+  if(split&&decoder==='fusion')return probeFusion(bytes,split,report,checkedGraph)
+  const graph=full?(await import('./brve-pipeline.js?v=brve124')).stagedBrve(bytes):
     await checkedGraph(bytes,true,glow,undefined,split,family==='fastllve')
   try{
     const data=Float32Array.from({length:count*edge*edge*c},(_,i)=>(i%199)/1000)
@@ -172,7 +213,7 @@ export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false,t
   const lrid=name==='lrid_net_final'
   const max=lrid?16:300
   if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
-  if(typeof decoder!=='boolean')throw Error('Kontrolní graf patří do diagnostiky.')
+  if(typeof decoder!=='boolean'&&!(gpu&&family==='brve'&&decoder==='fusion'))throw Error('Kontrolní graf patří do diagnostiky.')
   const {exportGraph}=await import('./checked-graph.js?v=tiles122')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
   const split=gpu&&family==='brve'?await splitBrve(bytes,decoder):null

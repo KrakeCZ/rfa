@@ -2,7 +2,7 @@ import {srModels} from '../rt/known.js?v=bulk117'
 import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr116'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=sr119'
+import {ports,showPorts} from './ports.js?v=brve124'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -671,7 +671,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('gpuRow').hidden=el('gpuNote').hidden=!kind
     el('probePorts').hidden=!kind||!el('portGPU').checked
     el('decoderRow').hidden=kind!=='brve'||!el('portGPU').checked
-    el('verifyRow').hidden=el('decoderRow').hidden||['deep','full'].includes(el('portDecoder').value)
+    el('verifyRow').hidden=el('decoderRow').hidden||['deep','full','independent','fusion'].includes(el('portDecoder').value)
     el('colorRow').hidden=kind!=='brve'
   }
   adapterOptions()

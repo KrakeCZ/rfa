@@ -36,7 +36,7 @@ def fold_brve_constants(model):
     nodes.extend(kept)
 
 
-def hybrid_recipe(model, extended=False, deep=False):
+def hybrid_recipe(model, extended=False, deep=False, centre_only=False):
     """Build two graphs as slices of the verified model plus weight-free literals."""
     import base64
     import hashlib
@@ -59,7 +59,17 @@ def hybrid_recipe(model, extended=False, deep=False):
     # for the centre frame only. Its channel attention reduces spatial axes.
     before, after = [], []
     cut = 77 if extended else 7
-    if deep:
+    if centre_only:
+        assert not deep and not extended
+        cut = 1232
+        fusion = g.node[-cut-1].output[0]
+        assert fusion == '/generator/fusion/Add_output_0'
+        decoder = list(g.node[-cut:-7])
+        # Only the middle frame is used after fusion. The stage2 operations
+        # are independent along the batch axis, including channel attention.
+        assert all('/stage2/' in n.name or n.op_type == 'Constant' for n in decoder)
+        maps, extra, params = [fusion], [g.node[0], g.node[1], g.node[19], *decoder], 126
+    elif deep:
         # Keep the original three-frame temporal work on CPU. The last
         # two resolutions operate independently on each batch item.
         assert extended
@@ -103,7 +113,9 @@ def hybrid_recipe(model, extended=False, deep=False):
 
     centre = gather.input[1]
     del g.node[-cut:]
-    if deep:
+    if centre_only:
+        del g.node[:2]
+    elif deep:
         del g.node[0]
     last_cpu = g.node[-1]
     del g.initializer[-params:]
@@ -142,7 +154,7 @@ def hybrid_recipe(model, extended=False, deep=False):
             raise ValueError('Unexpected data outside shared BRVE spans')
         return dict(parts=pieces, digest=hashlib.sha256(binary).hexdigest())
 
-    spans = [(decoder[0], conv)] if extended else []
+    spans = [(decoder[0], conv)] if extended or centre_only else []
     spans.append((head.graph.initializer[0], head.graph.initializer[-2]))
     return dict(trunk=recipe(trunk, [(g.node[0], last_cpu), (g.initializer[0], g.initializer[-1])]),
                 checked=recipe(checked, [(original.node[0], original.node[-1]),
