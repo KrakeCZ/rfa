@@ -70,12 +70,23 @@ SPARSE = """async () => {
   const {materializeSequence}=await import('/assets/rt/temporal.js')
   const {sparseProbe}=await import('/assets/rt/brve-sparse.js')
   const {bytes}=await materializeSequence('brve',document.querySelector('#probe').files[0])
+  // Print a reproducible fingerprint from the unmodified model, never a GPU output.
+  const {openGraph}=await import('/assets/rt/onnx.js')
+  const original=await openGraph(bytes,'wasm',1)
+  const fixture=new original.ort.Tensor('float32',Float32Array.from({length:196608},(_,i)=>(i%199)/1000),[1,3,128,128,4])
+  let base
+  try{
+    base=await original.session.run({frames:fixture})
+    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',base.result.data)),
+      b=>b.toString(16).padStart(2,'0')).join('')
+    console.log(JSON.stringify({name:'original-sign-sha256',hash}))
+  }finally{fixture.dispose();base?.result.dispose();await original.session.release()}
   let seed=3
   for(const [name,value] of [['sign',i=>(i%199)/1000],['dark',()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)*.02],
     ['flat',()=>.01],['bright',i=>{if(!i)seed=3;return (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296}]]){
     const q=await sparseProbe(bytes,msg=>console.log(JSON.stringify({name,msg})),Float32Array.from({length:196608},(_,i)=>value(i)))
     console.log(JSON.stringify({name,...q}))
-    if(q.over!==0||q.layers!==120||q.total!==65536||!(q.maxError<=1/255)||!(q.patchBytes>0&&q.patchBytes<=33554432))
+    if(q.cpuRuns!==2||q.over!==0||q.layers!==120||q.total!==65536||!(q.maxError<=1/255)||!(q.patchBytes>0&&q.patchBytes<=33554432))
       throw Error('BRVE sparse check failed')
   }
 }"""

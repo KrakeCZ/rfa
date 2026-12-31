@@ -949,13 +949,14 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
 }
 
 {
-  const {selectSigns}=await import('../assets/rt/brve-sparse.js')
-  const x=Float32Array.of(1,-.00001,0,-0,.00009,-.0002)
-  const {indices,updates}=selectSigns(x)
-  assert.deepEqual([...indices],[1,2,3,4])
-  assert.deepEqual(updates,x.slice(1,5))
-  assert.deepEqual([...selectSigns(Float32Array.of(.4,-.2,.3)).indices],[1])
-  for(const a of [[],[NaN],[Infinity],[-Infinity]])assert.throws(()=>selectSigns(a))
-  assert.throws(()=>selectSigns(new Float32Array(1048577)))
-  console.log('BRVE sparse selection, signed zeros, empty candidates and memory bounds passed')
+  const {checkPatch}=await import('../assets/rt/brve-sparse.js')
+  const patch=(ids,x,n=8)=>checkPatch(Int32Array.from(ids),Float32Array.from(x),n)
+  assert.deepEqual([...patch([1,2,3,7],[-.00001,0,-0,.00009]).indices],[1,2,3,7])
+  assert.ok(Object.is(patch([0],[-0]).updates[0],-0))
+  assert.equal(patch([2],[.4]).updates.length,1)
+  for(const ids of [[],[-1],[8],[2,2],[4,2]])assert.throws(()=>patch(ids,ids))
+  for(const a of [[],[NaN],[Infinity],[-Infinity]])assert.throws(()=>patch([0],a))
+  assert.throws(()=>patch([0],[1],0))
+  assert.throws(()=>checkPatch(new Int32Array(1048577),new Float32Array(1048577),1048577))
+  console.log('BRVE compact patch bounds, lengths, signed zeros and invalid values passed')
 }

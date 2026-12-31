@@ -431,7 +431,7 @@ Na vzoru `sign` se před 12. aktivací sešly odchylky dvou větví (2,146 a 2,0
 
 Nová varianta vyhledá na straně WASM v každé aktivaci hodnoty s absolutní velikostí do 0,0001 včetně. Při prázdném výběru použije nejbližší pozici k nule kvůli kompatibilitě s neprázdnými tenzory. Do grafu WebGPU předá dvojice index int32 a hodnota float32. Operace ScatterElements zasáhne jen před Sign. Spojitá větev DACA zůstává beze změny. Tato podmínka je empirická a může minout odchylku na jiném zařízení. Proto se vždy kontroluje také celý výstup RAW vůči původnímu WASM.
 
-Limit 32 MiB se týká součtu dat oprav, nikoli celkové paměti. Test stále vyžaduje dvě spuštění na CPU, uchování 120 výstupů WASM během výběru a běh s poskytovatelem WebGPU. Umístění každé dílčí operace ani fyzický objem přenosu ovladače se neměří. Výsledný RAW se nenahrazuje referencí. Chybná čísla, neúplná data nebo překročení 1/255 test odmítne.
+Limit 32 MiB se týká součtu dat oprav, nikoli celkové paměti. Původní varianta #132 vyžadovala dva běhy na CPU a předávala všech 120 výstupů WASM do JavaScriptu. Aktuální způsob ověření popisuje následující oddíl. Umístění každé dílčí operace ani fyzický objem přenosu ovladače se neměří. Výsledný RAW se nenahrazuje referencí. Chybná čísla, neúplná data nebo překročení 1/255 test odmítne.
 
 Po sestavení spusť `python tests/brve_staged.py BRVE_LLRVD.pth --sparse` pro čtyři syntetické vstupy. Předpis pro složení grafů bez vah se reprodukuje přes `python scripts/brve_sparse.py BRVE_LLRVD.pth`. V prohlížeči se kontroluje otisk sestavených grafů.
 
@@ -445,3 +445,15 @@ Chromium 158 se SwiftShaderem, skutečné váhy LLRVD, syntetické vstupy. Celke
 | bright | 6,26 × 10⁻⁷ | 9 209 808 |
 
 Pro srovnání, plná reference `wide` předá grafu 294 027 264 bajtů opravných dat na vzorek. Menší logický objem dat nedokládá zrychlení inference ani snížení celkové paměti ve stejném poměru.
+
+### BRVE · výběr oprav uvnitř WASM
+
+Volba **120 aktivací · vybrané opravy s CPU · pouze test** provádí výběr přímo v grafu WASM. NonZero získá pozice, Gather příslušné hodnoty. Jsou-li mimo pásmo všechny hodnoty vrstvy, ArgMin dodá nejbližší pozici. Neplatné hodnoty se záměrně zahrnou do výběru, aby je kontrola v JavaScriptu odmítla. Kontrolují se i meze indexů, jejich pořadí, délky, součet velikostí aktivací a rozpočet oprav.
+
+Pro pevný syntetický vzor aplikace kontroluje SHA-256 všech bajtů výsledného RAW float32 proti otisku původního grafu WASM. Při shodě stačí jeden běh CPU. Při neshodě (například odlišném zaokrouhlení na zařízení) provede také původní graf a vyžaduje přesnou číselnou shodu obou RAW. Výsledek WebGPU vždy prochází samostatnou kontrolou všech 65 536 hodnot vůči ověřenému RAW s maximální odchylkou 1/255. Rozhraní zobrazuje počet běhů CPU. Běžný export tento kód nevolá.
+
+Pro reprodukci použij `python tests/brve_staged.py BRVE_LLRVD.pth --sparse`. Test vypíše otisk z původního modelu a pro každý výslovně předaný vstup vynutí druhou referenci i při shodě otisku. Otisk se při změně výsledků nesmí bez prověření přepsat.
+
+Na vzoru sign v Chromiu 158 se původní a nový výběr shodly ve všech indexech i hodnotách. Výstupy měřeného grafu WASM včetně RAW mají 9 487 648 bajtů oproti 294 289 408 bajtům v #132. Data oprav předávaná dál mají v obou případech 9 225 024 bajtů. Jde o součet velikostí výstupních tenzorů, nikoli o celkovou paměť procesu, fyzické přenosy nebo zrychlení. Graf stále počítá síť i na CPU.
+
+Regrese se skutečnými vahami LLRVD v Chromiu 158 se SwiftShaderem potvrdila pro sign, dark, flat a bright stejná maxima odchylky i stejné objemy oprav jako u #132. Žádná z 262 144 hodnot nepřekročila 1/255. Samostatný běh přes worker aplikace pro pevný vstup sign použil jeden běh CPU s maximem 8,94 × 10⁻⁸. Pokus o export v tomto režimu byl odmítnut.

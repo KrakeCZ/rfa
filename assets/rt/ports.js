@@ -89,7 +89,7 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
     }
     const count=family==='fastllve'?(video?.count||inputs.length||3):family==='brve'?3:1
     if(![1,3,5,7].includes(count)||family==='fastllve'&&count===1)throw Error('Vyber 3, 5 nebo 7 snímků.')
-    const {probeTemporal}=await import('./temporal.js?v=sparse132')
+    const {probeTemporal}=await import('./temporal.js?v=compact133')
     return [{quality:await probeTemporal(family,file,count,decoder,progress=>postMessage({progress}))}]
   }
   if(['independent','local','sparse'].includes(decoder))throw Error('Tento režim BRVE je pouze pro diagnostiku.')

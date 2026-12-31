@@ -1,28 +1,18 @@
-import recipe from './brve-sparse-data.js?v=sparse132'
-import {assembleBrve} from './temporal.js?v=sparse132'
+import recipe from './brve-sparse-data.js?v=compact133'
+import {assembleBrve} from './temporal.js?v=compact133'
 import {openGraph} from './onnx.js?v=check95'
 
-// Only the input to Sign is patched. The continuous DACA path is unchanged.
-export function selectSigns(values){
-  let count=0,min=Infinity,closest=0
-  for(let i=0;i<values.length;i++){
-    const a=Math.abs(values[i])
-    if(!Number.isFinite(a))throw Error('Neplatná aktivace BRVE.')
-    if(a<=0.0001)count++
-    if(a<min){min=a;closest=i}
-  }
-  if(!values.length||count>1048576)throw Error('Nepodporovaná velikost oprav BRVE.')
-  // Keep the closest point if there are no candidates. Some providers
-  // cannot dispatch a scatter with empty indices.
-  const indices=new Int32Array(count||1),updates=new Float32Array(count||1)
-  if(!count){
-    indices[0]=closest
-    updates[0]=values[closest]
-  }else{
-    for(let i=0,j=0;i<values.length;i++)if(Math.abs(values[i])<=0.0001){
-      indices[j]=i
-      updates[j++]=values[i]
-    }
+// Pinned synthetic sign fixture only. Generated from the untouched WASM
+// graph. See tests/brve_staged.py --sparse. Never substitute output pixels.
+const referenceDigest='21ae9737bb42b49286852fa55eca04c4e7583e8ee8d53812ad0798a5ef03bc3c'
+
+export function checkPatch(indices,updates,size){
+  if(!(indices instanceof Int32Array)||!(updates instanceof Float32Array)||
+    !Number.isSafeInteger(size)||size<=0||indices.length!==updates.length||
+    indices.length<1||indices.length>1048576)throw Error('Chybná velikost oprav BRVE.')
+  for(let i=0;i<indices.length;i++){
+    if(indices[i]<0||indices[i]>=size||(i&&indices[i]<=indices[i-1])||!Number.isFinite(updates[i]))
+      throw Error('Neplatná oprava BRVE.')
   }
   return {indices,updates}
 }
@@ -32,19 +22,21 @@ async function reference(runtime,data,collect){
   let results
   try{
     results=await runtime.session.run({frames})
-    if(results.result.dims.join()!=='1,128,128,4')throw Error('Chybný tvar RAW.')
+    if(results.result.dims.join()!=='1,128,128,4'||results.result.type!=='float32')
+      throw Error('Chybný tvar RAW.')
     const raw=results.result.data.slice(),patches=[]
+    if(raw.length!==65536||!raw.every(Number.isFinite))throw Error('Neplatný RAW BRVE.')
     let positions=0,bytes=0
     if(collect){
-      for(const name of runtime.session.outputNames.slice(1)){
-        const values=results[name].data
-        const part=selectSigns(values)
-        positions+=values.length
+      for(let k=0;k<120;k++){
+        const key='p'+k,size=results[key+'n'].data[0]
+        const part=checkPatch(results[key+'i'].data,results[key+'v'].data,size)
+        positions+=size
         bytes+=part.indices.byteLength+part.updates.byteLength
         if(bytes>32*1024*1024)throw Error('Překročen limit oprav BRVE.')
-        patches.push(part)
+        patches.push({indices:part.indices.slice(),updates:part.updates.slice()})
       }
-      if(positions!==73506816||patches.length!==120)throw Error('Neúplné aktivace BRVE.')
+      if(positions!==73506816||Object.keys(results).length!==361)throw Error('Neúplné aktivace BRVE.')
     }
     return {raw,patches,bytes}
   }finally{
@@ -53,17 +45,25 @@ async function reference(runtime,data,collect){
   }
 }
 
-export async function sparseProbe(bytes,report=()=>{},data=Float32Array.from({length:196608},(_,i)=>(i%199)/1000)){
-  report('BRVE · referenční RAW na CPU')
-  const base=await openGraph(bytes,'wasm',1)
-  let raw
-  try{raw=(await reference(base,data,false)).raw}finally{await base.session.release()}
-  report('BRVE · výběr pozic ze 120 aktivací CPU')
+export async function sparseProbe(bytes,report=()=>{},input){
+  const data=input??Float32Array.from({length:196608},(_,i)=>(i%199)/1000)
+  report('BRVE · RAW a výběr pozic ze 120 aktivací CPU')
   const cpu=await openGraph(await assembleBrve(bytes,recipe.cpu),'wasm',1)
   let ref
   try{ref=await reference(cpu,data,true)}finally{await cpu.session.release()}
-  if(raw.length!==65536||!raw.every((x,i)=>Number.isFinite(x)&&x===ref.raw[i]))
-    throw Error('Referenční RAW BRVE se změnil.')
+  const raw=ref.raw
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',raw)),
+    b=>b.toString(16).padStart(2,'0')).join('')
+  // Unknown inputs and unrecognised platform rounding require direct comparison.
+  const direct=input!==undefined||digest!==referenceDigest
+  if(direct){
+    report('BRVE · nezávislé ověření původního RAW na CPU')
+    const base=await openGraph(bytes,'wasm',1)
+    try{
+      const original=await reference(base,data,false)
+      if(!raw.every((x,i)=>x===original.raw[i]))throw Error('Referenční RAW BRVE se změnil.')
+    }finally{await base.session.release()}
+  }
   report('BRVE · WebGPU a porovnání RAW')
   const gpu=await openGraph(await assembleBrve(bytes,recipe.gpu),'webgpu',1)
   const feeds={}
@@ -85,7 +85,7 @@ export async function sparseProbe(bytes,report=()=>{},data=Float32Array.from({le
       maxError=Math.max(delta,maxError)
       if(delta>1/255)over++
     }
-    return {checked:1,total:raw.length,maxError,over,patchBytes:ref.bytes,layers:ref.patches.length}
+    return {checked:1,cpuRuns:direct?2:1,total:raw.length,maxError,over,patchBytes:ref.bytes,layers:ref.patches.length}
   }finally{
     result?.dispose()
     for(const t of Object.values(feeds))t.dispose()

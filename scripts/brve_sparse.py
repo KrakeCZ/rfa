@@ -48,12 +48,64 @@ def generate(path):
         parts.append(base64.b64encode(raw[cursor:]).decode())
         return {"parts": parts, "digest": hashlib.sha256(raw).hexdigest()}
 
+    # Expose only selected values to JS. Do not feed selections into the CPU prediction.
     ref = onnx.ModelProto()
     ref.CopyFrom(model)
-    ref.graph.output.extend(
-        h.make_tensor_value_info(n, T.FLOAT, [None] * 4) for n in taps
-    )
-    baseline = recipe(ref, [(nodes[0], nodes[-1])])
+    r = ref.graph
+    del r.node[:]
+
+    def const(name, dtype, dims, values):
+        r.node.append(
+            h.make_node(
+                "Constant", [], [name], value=h.make_tensor(name, dtype, dims, values)
+            )
+        )
+
+    const("end", T.INT64, [1], [1])
+    const("flat", T.INT64, [1], [-1])
+    const("margin", T.FLOAT, [], [0.0001])
+    const("largest", T.FLOAT, [], [3.4028234663852886e38])
+    groups = []
+    start = 0
+    for k, i in enumerate(signs):
+        tag = f"p{k}"
+        groups.append((nodes[start], nodes[i - 1]))
+        r.node.extend(nodes[start:i])
+        start = i
+
+        def op(kind, args, suffix, tag=tag, **kwargs):
+            result = tag + suffix
+            r.node.append(h.make_node(kind, args, [result], **kwargs))
+            return result
+
+        vec = op("Reshape", [taps[k], "flat"], "x")
+        mag = op("Abs", [vec], "a")
+        # Select non-finite values too, so the host can reject them.
+        outside = op("Greater", [mag, "margin"], "b")
+        finite = op("LessOrEqual", [mag, "largest"], "c")
+        mask = op("Not", [op("And", [outside, finite], "d")], "e")
+        ids = op("Reshape", [op("NonZero", [mask], "f"), "flat"], "g")
+        count = op("Size", [ids], "len")
+        nearest = op("ArgMin", [mag], "arg", axis=0, keepdims=1)
+        # Append the nearest element only when the selection is empty.
+        extra = op(
+            "Slice", [nearest, op("Reshape", [count, "flat"], "from"), "end"], "extra"
+        )
+        indices = op(
+            "Cast", [op("Concat", [ids, extra], "both", axis=0)], "i", to=T.INT32
+        )
+        values = op("Gather", [vec, indices], "v", axis=0)
+        size = op("Cast", [op("Size", [vec], "s")], "n", to=T.INT32)
+        r.output.extend(
+            [
+                h.make_tensor_value_info(indices, T.INT32, [None]),
+                h.make_tensor_value_info(values, T.FLOAT, [None]),
+                h.make_tensor_value_info(size, T.INT32, []),
+            ]
+        )
+    groups.append((nodes[start], nodes[-1]))
+    r.node.extend(nodes[start:])
+    baseline = recipe(ref, groups)
     groups = []
     start = 0
     del g.node[:]
