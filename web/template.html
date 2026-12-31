@@ -210,8 +210,14 @@
        <small id="fastVideoHelp">FastLLVE · vyber původní PTH bez JSON a klip. Nad 512 MiB nebo 15 minut zapni zápis na disk. Zachováme časování a hlavní zvukovou stopu. Výpočet na CPU může trvat dlouho.</small>
       </div>
       <div id="sequenceRaw" hidden>
-       <label>Snímky za sekundu<input type="number" id="rawFps" value="25" min="1" max="60" step="any"></label>
+       <label>FPS výstupního videa<input type="number" id="rawFps" value="25" min="1" max="60" step="any"></label>
        <small>BRVE LLRVD · původní PTH bez JSON. Vyber číslované nekomprimované DNG RGGB se stejnou expozicí a ISO do 16 Mpx a 42 MiB každý. Rozměry musí být dělitelné čtyřmi. Okno 3 snímků, orientační barvy, poloviční rozměry, bez zvuku. Nad 15 minut zapni zápis na disk.</small>
+       <details>
+        <summary>BRVE · test delšího úseku na CPU</summary>
+        <label>Délka testu<select id="clipFrames"><option value="3">3 snímky</option><option value="5">5 snímků</option><option value="7">7 snímků</option><option value="10">10 snímků</option><option value="25">25 snímků</option><option value="50">50 snímků</option></select></label>
+        <small>Bez DNG použijeme syntetický vstup. Jinak změříme středový výřez 128 × 128 RAW z prvních N číslovaných DNG. Měříme výpočet včetně přenosu stavu mezi trojicemi, bez načítání a kódování. Na telefonu začni třemi snímky. Test může trvat několik minut. Nemění export, FPS ani nastavení WebGPU.</small>
+        <button type="button" id="probeClip">Změřit úsek BRVE</button>
+       </details>
       </div>
       <small id="fastHelp" hidden>Pro váhy <a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener">FastLLVE od autorů</a> vyber soubor .pth (indoor, outdoor nebo smid), nech JSON prázdný a načti 3, 5 nebo 7 navazujících PNG nebo JPEG do 2 073 600 pixelů na snímek. Výsledkem je prostřední snímek. U velkých fotografií se mohou lišit barvy sousedních dlaždic.</small>
       <small id="shotsHelp" hidden>2-Shots · experiment. Rozbal pretrained_ckpts.zip a vyber sid_eld_net_final.pth (poměr 1–300) nebo lrid_net_final.pth (1–16). Přidej jeden nekomprimovaný DNG RGGB do 16 Mpx, JSON nech prázdný. Výstup RAW, PNG bez kalibrace barev. Vlastní ONNX s JSON používá dvě zarovnané RGB expozice.</small>

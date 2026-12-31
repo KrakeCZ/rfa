@@ -878,3 +878,48 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
   }
   console.log('BRVE fusion checks five independent references and rejects drift')
 }
+
+{
+  const {recurrent,centreTile,probeClip}=await import('../assets/rt/brve-clip.js')
+  const {default:{names:[raw,features,initial,shifted]}}=await import('../assets/rt/brve-clip-recipe.js')
+  const plane=65536,width=plane*6
+  const tile=centreTile({w:4,h:4,black:0,white:16,at:(x,y)=>4*y+x})
+  assert.deepEqual([...tile.slice(0,4)],[0,1/16,4/16,5/16])
+  assert.deepEqual([...tile.slice(-4)],[10/16,11/16,14/16,15/16])
+  await assert.rejects(probeClip(null,[],51),/délka/)
+  await assert.rejects(probeClip(null,[{}],3),/alespoň/)
+  for(const n of [3,5,7,10,25,50]){
+    let steps=0,batches=0
+    const frames=Array.from({length:n},(_,i)=>new Float32Array(plane).fill(i+1))
+    const result=await recurrent(frames,input=>{
+      batches++
+      const f=new Float32Array(width*3)
+      for(let j=0;j<3;j++)f[j*width]=input[j*plane]
+      return {[raw]:input,[features]:f,[initial]:f}
+    },state=>{
+      const a=++steps
+      assert.equal(state[2*width],a+2)
+      if(a>1)assert.equal(state[0],a+100)
+      const next=new Float32Array(width*3)
+      next[0]=a
+      next[width]=a+101
+      next[2*width]=a+202
+      return next
+    },batch=>{
+      const y=new Float32Array(plane*3)
+      for(let j=0;j<3;j++){
+        y[j*plane]=batch[shifted][j*width]
+        y[j*plane+plane/4]=batch[features][j*width]
+      }
+      return y
+    })
+    assert.equal(batches,Math.ceil(n/3))
+    assert.equal(steps,n-2)
+    assert.equal(result.length,n)
+    for(const [i,y] of result.entries()){
+      assert.equal(y[0],i+1+(i===n-1?200:i===n-2?100:0))
+      assert.equal(y[1],i+1)
+    }
+  }
+  console.log('BRVE clip state, frame order, remainder and Bayer alignment passed')
+}

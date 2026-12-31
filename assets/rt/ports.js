@@ -67,7 +67,12 @@ async function rgbPreview(data,[,h,w]){
   ctx.putImageData(rgba,0,0)
   return {png:await canvas.convertToBlob({type:'image/png'}),clipped}
 }
-async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,decoder,diagnostic}){
+async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,decoder,diagnostic,clipCount}){
+  if(diagnostic==='clip'){
+    if(family!=='brve'||!video||!file||manifest||gpu)throw Error('Neplatný test úseku BRVE.')
+    const {probeClip}=await import('./brve-clip.js?v=clip126')
+    return [await probeClip(file,inputs,clipCount,progress=>postMessage({progress}))]
+  }
   if(diagnostic){
     if(!file||manifest||!gpu)throw Error('Pro test vyber původní váhy bez profilu JSON.')
     if(sid){

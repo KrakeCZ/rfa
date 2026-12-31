@@ -16,6 +16,13 @@ export async function ports(signal,status,diagnostic=false){
   const job={video,color,decoder,family:el('sequenceMode').value,sid:el('sidMode').checked,ratio:el('sidRatio').valueAsNumber,
     simd:el('sidSIMD').checked,file:el('portModel').files[0],manifest:el('portManifest').files[0],inputs:[...el('portFiles').files]}
   const key=[job.family,job.sid,mode,job.family==='fastllve'?(video?.count||job.inputs.length||3):0].join('/')
+  if(diagnostic==='clip'){
+    if(job.family!=='brve'||!video||!job.file||job.manifest)throw Error('Pro test vyber původní váhy BRVE bez JSON a souvislé video.')
+    const count=Number(el('clipFrames').value)
+    const [q]=await execute(signal,status,{...job,diagnostic:'clip',gpu:false,clipCount:count})
+    return [{compute:'BRVE · '+q.source+' · '+q.count+' snímků · '+(q.ms/1000).toFixed(2)+' s · '+
+      (1000*q.count/q.ms).toFixed(3)+' snímku/s · CPU/WASM · 128 × 128 · pouze měření'}]
+  }
   if(diagnostic){
     if(!gpu||!navigator.gpu)throw Error('Vyber váhy a dostupné WebGPU.')
     approved.delete(job.file)
@@ -65,7 +72,7 @@ async function attempt(signal,status,job){
 function execute(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=brve124',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=clip126',{type:'module'})
     const stop=()=>finish(signal.reason)
     const fail=message=>finish(Error(message))
     const vsr=job.family==='realbasicvsr'&&!job.diagnostic

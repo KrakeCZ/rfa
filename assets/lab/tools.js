@@ -2,7 +2,7 @@ import {srModels} from '../rt/known.js?v=bulk117'
 import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr116'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=brve124'
+import {ports,showPorts} from './ports.js?v=clip126'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -323,7 +323,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     if(controller||!input)return
     if(!el('cancel').hidden)el('cancel').click()
     const compare=task==='threads'||task==='srThreads'
-    const measuring=compare||task==='bench'||task==='srBench'
+    const measuring=task==='clipProbe'||compare||task==='bench'||task==='srBench'
     if(!measuring&&task!=='probe')clear()
     else {
       el('benchReport').hidden=true
@@ -347,6 +347,11 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     let engine,stream
     try {
       const ev=Number(el('rawEV').value),roll=el('rawRoll').checked
+      if(task==='clipProbe'){
+        const [test]=await ports(signal,status,'clip')
+        status(test.compute,1)
+        return
+      }
       if(task==='ports'||task==='probe'){
         if(task==='probe'){
           const [test]=await ports(signal,status,true)
@@ -741,6 +746,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       else model.value=''
     }
   })
+  el('probeClip').onclick=()=>run('clipProbe')
   el('probePorts').onclick=()=>run('probe')
   el('runPorts').onclick=()=>run('ports')
   for(const id of ['portModel','portManifest','portFiles','sequenceMode','sidMode','sidRatio','sidSIMD','portGPU','portDecoder','portVerify','portColor'])el(id).onchange=()=>{showPorts();adapterOptions();refreshWeights()}
