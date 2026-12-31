@@ -13,7 +13,7 @@ catalog(document.querySelector('#families'),file=>{
 })
 import {freshness,levels,STOP_LIMIT,SOURCE_LIMIT,RESULT_LIMIT} from './freshness.js?v=1'
 import {connect,cameras,direction} from './devices.js?v=lens118'
-import {attachCamera,setupTuning,tuning} from './controls.js?v=auto1'
+import {attachCamera,setupTuning,tuning} from './controls.js?v=looks1'
 import {prepareWeights, ZERO_URL, MIR_URL, ZERO, LOCAL_FP32, MIR} from './models.js?v=prep1'
 
 const $=q=>document.querySelector(q)
@@ -25,7 +25,7 @@ import {nightPanel} from './night-panel.js?v=1'
 const night=nightPanel(download)
 const trace=stability(download)
 $('#startStability').onclick=()=>trace.start(session)
-const profiles=setupTuning()
+const profiles=setupTuning(()=>session?.camera)
 const files={zero:null,mir:null,custom:null}
 let customSpec=null
 let measurement=null
@@ -1436,3 +1436,6 @@ if(new URLSearchParams(location.search).get('profile')==='lowlight')quick()
 
 mountHardware(()=>auto.refresh(),()=>!!session||auto.busy)
 $('#settings').addEventListener('change',()=>auto.refresh())
+$('.cleanupLink').addEventListener('click',event=>{
+  if(!confirm('Zavřít kameru a přejít k výběru dat? Neuložené výsledky se ztratí.'))event.preventDefault()
+})

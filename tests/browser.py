@@ -651,6 +651,9 @@ def main():
             from vision import vision
             from storage import storage
             storage(browser, url, sqrt_graph(), name == 'chromium')
+            if name == "chromium":
+                from storage import looks_and_cleanup
+                looks_and_cleanup(browser, url)
             if name == 'chromium':
                 from camera_recovery import recovery, map_preview, startup_recovery, frame_recovery
                 from camera_recovery import prepared_camera

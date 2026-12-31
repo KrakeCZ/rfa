@@ -2,6 +2,14 @@
 
 Samostatná webová aplikace pro lokální práci s obrazem. [Fotografie](https://krakecz.github.io/rfa/) · [Kamera](https://krakecz.github.io/rfa/kamera/) · [Offline](https://krakecz.github.io/rfa/#offline). Historický název ZIPu AiChat-Vision-Lab-V1.zip zachovává dostupnost starších odkazů. Po nasazení aktualizuj offline kopii na obou stránkách ze stejného původu. Modely zůstávají mimo balíček.
 
+## Moje profily a úklid
+
+V nastavení obrazu otevři **Moje profily**. Ulož pojmenovanou kopii aktuálních ovladačů, použij uloženou kopii, smaž ji nebo přenes jednotlivý profil pomocí JSON. Shodný název se nepřepíše. Při importu můžeš zvolit jiný název. Import uloží profil do místní databáze, změny zapne až **Použít**. Vyber stejný model a režim jako při uložení. Fotografie a video sdílejí profily, kamera má vlastní a předvolba Šero samostatnou sadu.
+
+Kamera ukládá také úpravy Nočního studia a potvrzené ruční volby aktivního snímače. Před uložením vyčkej na potvrzení kamery. Pro obnovení ISO, času nebo zoomu použij profil při zapnuté kameře. Nekompatibilní hodnoty se přeskočí. Zkratka ISO vybírá nejvyšší dostupný krok do 8200, posuvník zachovává celý rozsah objektivu. Export neobsahuje váhy, fotografii ani identifikátor kamery.
+
+Po skrytí stránky studio zastaví živou kameru. Uložené profily, váhy, fronta a offline instalace zůstávají pro příští návštěvu. Ikona koše v záhlaví otevře [výběr místních dat](https://krakecz.github.io/rfa/assets/cleanup.html). Nejdřív ulož výsledky a dokonči úlohy ve všech kartách. Pro úplný úklid studia zvol **Vybrat vše** a potvrď **Smazat vybrané**. Historii návštěv, oprávnění a běžnou HTTP cache spravuje prohlížeč.
+
 ## Fotografie a video
 
 Vyber soubory nebo složku a v okně výběru označ nejvýše 50 položek. Výpočet postupuje po jedné fotografii. Pauza se uplatní mezi dlaždicemi nebo soubory. Zastavení dávku zruší. Před opakováním jednotlivé chyby ulož předchozí ZIP, nový výsledek jej v rozhraní nahradí. Každý PNG má pořadové číslo. Po dosažení limitu 512 MiB se vytvoří další samostatný ZIP. Stáhni všechny očíslované části. Až do zavření výsledku potřebuje prohlížeč prostor na všechny části. Pro jednotlivé velké exporty zůstává k dispozici [obnova BigTIFF na CPU](WEB.md#obnova-bigtiff).

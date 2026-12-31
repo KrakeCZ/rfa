@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="cs">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Vyčistit data · Vision Studio V1.0</title>
+<link rel="stylesheet" href="theme.css">
+<script type="module" src="cleanup.js"></script>
+<main class="cleanup">
+  <a href="../">← Vision Studio</a>
+  <h1>Vyčistit data studia</h1>
+  <p>Nejdřív dokonči exporty, zálohuj profily a zavři ostatní karty studia. Vyber, co chceš z tohoto prohlížeče nevratně odstranit.</p>
+  <fieldset>
+    <legend>Místní data</legend>
+    <label><input type="checkbox" id="settings"> Nastavení, měření a volby výpočtu</label>
+    <label><input type="checkbox" id="profiles"> Uložené obrazové profily</label>
+    <label><input type="checkbox" id="models"> Knihovna modelů včetně vah</label>
+    <label><input type="checkbox" id="jobs"> Fronta, pracovní videa a obnova exportů včetně BigTIFF</label>
+    <label><input type="checkbox" id="offline"> Offline instalace a nastavení izolace</label>
+    <button id="all">Vybrat vše</button> <button id="erase" disabled>Smazat vybrané</button>
+  </fieldset>
+  <p role="status"></p>
+  <p>Historii prohlížení, běžnou HTTP cache, oprávnění kamery a soubory v telefonu spravuješ mimo studio. Některá nastavení a pracovní soubory sdílejí instalace studia na stejné doméně. Po odstranění offline instalace bude k dalšímu otevření potřeba připojení.</p>
+</main>
+</html>

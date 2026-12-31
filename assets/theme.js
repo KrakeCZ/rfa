@@ -22,3 +22,16 @@
     }
   })
 })()
+
+// A reset tab must not discard an active export in another editor.
+if(navigator.locks){
+  let release,cleaning=false
+  addEventListener('pageshow',e=>{
+    if(e.persisted&&cleaning){location.reload();return}
+    cleaning=false
+    const open=new Promise(resolve=>{release=resolve})
+    navigator.locks.request('vision-studio-active',{mode:'shared'},()=>open).catch(()=>{})
+  })
+  addEventListener('click',e=>{if(e.target.closest?.('.cleanupLink')&&!e.defaultPrevented)cleaning=true})
+  addEventListener('pagehide',()=>release?.())
+}

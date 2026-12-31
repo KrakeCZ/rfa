@@ -62,3 +62,25 @@
 #queuedFiles input{width:20px;height:20px;flex-shrink:0}
 .shutter{display:flex;flex-wrap:wrap;gap:6px}
 .shutter button{min-height:44px;background:var(--field);color:var(--blue);border:1px solid var(--line);border-radius:8px;padding:8px}
+
+.looks{box-sizing:border-box;width:min(410px,94vw);max-height:90dvh;border:1px solid var(--line);border-radius:18px;background:var(--panel,#fff);color:var(--ink);padding:20px;overflow:auto;overflow-wrap:anywhere}
+.looks::backdrop{background:#041120a8}
+.looks h2{margin:0;font-size:1.28rem}
+.looks p,.looks label{display:block;font-size:.94rem;line-height:1.5;margin:12px 0}
+.looks input:not([hidden]),.looks select{box-sizing:border-box;display:block;width:100%;margin-top:5px;border-radius:8px;padding:10px;font:inherit;color:inherit;background:var(--field,#fff);border:1px solid var(--line)}
+.looks button,#looks{display:inline-block;width:auto;min-height:42px;font:inherit;font-weight:600;font-size:.9rem;margin:4px 5px 4px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;color:inherit;background:transparent;cursor:pointer}
+.looks #applyLook,.looks #saveLook{background:#68e0ce;color:#0c2432}
+.looks #deleteLook{background:#fee2da;color:#81251a}
+.looks button:disabled{opacity:.55}
+.tools .cleanupLink{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--line);border-radius:50%;color:var(--ink)}
+.tools .cleanupLink svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:550px){.tools{gap:6px}header .brand small,header .brand span{display:none}}
+.cleanup{max-width:36rem;margin:6vh auto;padding:0 16px;font:1rem/1.55 system-ui;overflow-wrap:anywhere}
+.cleanup a{color:inherit}
+.cleanup fieldset{border:1px solid #718695;border-radius:14px;min-width:0}
+.cleanup label{display:block;padding:10px 0}
+.cleanup input{accent-color:#218675;width:18px;height:18px;vertical-align:middle}
+.cleanup button{padding:10px 14px;border:0;border-radius:10px;margin:8px 0;font:inherit;cursor:pointer}
+.cleanup #erase{background:#ffdfd2;color:#772107}
+.cleanup button:disabled{opacity:.55}
+.cleanup [role=status]{font-weight:700}

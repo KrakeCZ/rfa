@@ -10,7 +10,7 @@ const selectedAdapter=catalog(document.querySelector('#families'),file=>{
 })
 import './lab/offline.js?v=compact'
 import {backendLabel,fallbackReason,matches,labels} from './lab/session.js?v=run115'
-import {setupTuning,tuning,tone} from './live/controls.js?v=auto1'
+import {setupTuning,tuning,tone} from './live/controls.js?v=looks1'
 import {beforeModel,afterModel,applyTone} from './live/effects.js?v=studio2'
 import {readCustom} from './live/custom.js?v=lite109'
 import {modelBackends} from './live/preferences.js?v=1'
@@ -619,3 +619,9 @@ mountHardware(()=>lab.describe(),()=>!!pending||lab.busy)
 
 import {setupImport} from './live/import-models.js?v=bulk117'
 setupImport()
+$('.cleanupLink').addEventListener('click',event=>{
+  if(pending||lab.busy||!$('#cancel').hidden){
+    event.preventDefault()
+    alert('Před úklidem dokonči nebo zastav zpracování.')
+  }else if(!confirm('Odejít ze studia k výběru dat? Neuložené výsledky se ztratí.'))event.preventDefault()
+})

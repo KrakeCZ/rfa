@@ -1,3 +1,4 @@
+import {namedProfiles} from './profile-store.js'
 import {nnStatus} from './nn-support.js?v=auto1'
 // The browser may advertise a control without granting write access to it.
 // Keep requested values separate from the settings exposed by the track.
@@ -54,6 +55,10 @@ function slider(slot,id,title,{min,max,step},initial,onchange,unit='',live=true)
   const reset=button('↺','Obnovit',()=>{input.value=initial})
   row.append(label,output,reset,down,input,up)
   slot.append(row)
+  if(id==='iso'){
+    const target=min+Math.floor((Math.min(max,8200)-min)/step+1e-8)*step
+    if(target>=min)slot.append(button('ISO '+num(target),'Nastavit ISO '+num(target),()=>{input.value=target}))
+  }
   if(id==='exposureTime'){
     const presets=document.createElement('div')
     presets.className='shutter'
@@ -133,6 +138,7 @@ export function attachCamera(track) {
     $('readCam').disabled=busy
     const missing=['iso','exposureTime','exposureCompensation'].filter(k=>!sliders[k]).map(k=>names[k])
     const parts=[]
+    if(ranges.iso)parts.push('Rozsah ISO '+num(ranges.iso.min)+' až '+num(ranges.iso.max)+' podle kamery.')
     if(missing.length)parts.push('Kamera nezpřístupnila tyto volby – '+missing.join(', ')+'.')
     if(sliders.exposureTime)parts.push('Delší čas může prosvětlit scénu, snížit FPS a rozmazat pohyb. Čas je v jednotkách zařízení. Pokud je k dispozici volba režimu, čas upravuj ručně a EV v automatice.')
     const report=Object.entries(sliders).map(([k])=>Number.isFinite(actual[k])?names[k]+' '+num(actual[k]):null).filter(Boolean)
@@ -209,6 +215,28 @@ export function attachCamera(track) {
   return {
     get crop(){return crop},
     snapshot(){return {...cameraValues(read()),crop}},
+    profile(){
+      if(busy)throw Error('Profil ulož po potvrzení změny kamerou.')
+      const current=read(),out={}
+      for(const [k,v] of Object.entries(desired)){
+        if(closeEnough(current[k],v,ranges[k]))out[k]=current[k]
+      }
+      if(out.exposureTime!=null&&current.exposureMode==='manual')out.exposureMode='manual'
+      if(crop!==1)out.crop=crop
+      return out
+    },
+    async applyProfile(values){
+      if(busy||!alive)return 'Kamera pracuje. Zopakuj použití profilu.'
+      const change={},skipped=[]
+      for(const [k,v] of Object.entries(values)){
+        if(k==='crop'&&v>=1&&v<=4){digital.set(v);crop=Number($('digitalZoom').value);continue}
+        const r=ranges[k]
+        if(k==='exposureMode'?modes.includes(v):r&&v>=r.min&&v<=r.max)change[k]=v
+        else skipped.push(names[k]||k)
+      }
+      if(Object.keys(change).length)await apply(change)
+      return [Object.keys(change).length?notice.textContent:'',skipped.length?'Nepodporováno · '+skipped.join(', '):''].filter(Boolean).join(' ')
+    },
     dispose(){
       alive=false
       $('cameraTools').hidden=true
@@ -255,7 +283,7 @@ export function setupSR(){
   }
   return ()=>({color:'rgb',strength:read().strength,tone:tone('sr-')})
 }
-export function setupTuning(){
+export function setupTuning(camera=()=>null){
   const controls={...toneSliders('strengthSlot','',{strength}),...toneSliders('toneSlot','',toneFields)}
   const handles={}
   for(const [key,init] of Object.entries(fields)) {
@@ -289,13 +317,17 @@ export function setupTuning(){
     $('manualNorm').onchange()
     $('color').onchange()
   }
-  function save(){
-    if(!key)return
+  function readValues(){
     const values={...tone(),strength:Number($('strength').value)}
     for(const id of selections)values[id]=$(id).value
     for(const id of checks)values[id]=$(id).checked
     for(const id of Object.keys(fields))values[id]=Number($(id).value)
-    $('profileState').textContent=writeLocal(key,values)?'Nastavení modelu uloženo v prohlížeči.':'Nastavení platí jen do změny modelu.'
+    return values
+  }
+  namedProfiles({key:()=>key,read:readValues,restore,live:scope==='live',camera})
+  function save(){
+    if(!key)return
+    $('profileState').textContent=writeLocal(key,readValues())?'Nastavení modelu uloženo v prohlížeči.':'Nastavení platí jen do změny modelu.'
   }
   $('studio').addEventListener('adjust',save)
   for(const id of [...checks,...selections])$(id).addEventListener('change',save)

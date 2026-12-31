@@ -228,3 +228,65 @@ def storage(browser, url, graph, offline):
     assert not errors, errors
     ctx.close()
     print('Local library, duplicate, isolated profiles, reset and MP controls passed', flush=True)
+
+
+def looks_and_cleanup(browser, url):
+    """Use a fresh context. Never touch the tester's model library."""
+    ctx = browser.new_context(viewport={'width': 360, 'height': 800})
+    try:
+        p = ctx.new_page()
+        p.on('dialog', lambda d: d.accept('Noc 2') if d.type == 'prompt' else d.accept())
+        for path in ['', 'kamera/']:
+            p.goto(url+path)
+            ready = '#brightness' if path else '#before[data-ready]'
+            p.wait_for_selector(ready, state='attached')
+            p.evaluate("""()=>{
+                const e=document.querySelector('#ev')
+                e.value=1.5
+                e.dispatchEvent(new Event('input',{bubbles:true}))
+                document.querySelector('#looks').click()
+            }""")
+            p.fill('.looks input[maxlength]', 'Noc')
+            p.click('#saveLook')
+            expect(p.locator('#savedLooks')).to_have_value('Noc')
+            with p.expect_download() as dl:
+                p.click('#exportLook')
+            data = dl.value.path().read_bytes()
+            p.click('#deleteLook')
+            expect(p.locator('#savedLooks')).to_be_disabled()
+            p.set_input_files('#lookFile', dict(name='ok.json', mimeType='application/json', buffer=data))
+            expect(p.locator('#savedLooks')).to_have_value('Noc 2')
+            p.reload()
+            p.wait_for_selector(ready, state='attached')
+            p.evaluate("""()=>{
+                const e=document.querySelector('#ev')
+                e.value=0
+                e.dispatchEvent(new Event('input',{bubbles:true}))
+                document.querySelector('#looks').click()
+            }""")
+            expect(p.locator('#savedLooks')).to_have_value('Noc 2')
+            p.click('#applyLook')
+            expect(p.locator('#ev')).to_have_value('1.5')
+            p.evaluate("document.querySelector('#looks').click()")
+            expect(p.locator('#savedLooks')).to_have_value('Noc 2')
+            p.set_input_files('#lookFile', dict(name='bad.json', mimeType='application/json',
+                                                buffer=data.replace(b'1.5', b'9999')))
+            expect(p.locator('.looks [role=status]')).to_contain_text('neplatný')
+            p.click('#closeLooks')
+            assert p.evaluate('document.body.scrollWidth <= innerWidth')
+        p.evaluate("localStorage.setItem('other','ok')")
+        q = ctx.new_page()
+        q.goto(url)
+        q.wait_for_selector('#before[data-ready]', state='attached')
+        p.click('.cleanupLink')
+        p.click('#all')
+        p.click('#erase')
+        expect(p.locator('[role=status]')).to_contain_text('ostatní karty')
+        assert p.evaluate("localStorage.length>1")
+        q.close()
+        p.click('#erase')
+        expect(p.locator('[role=status]')).to_contain_text('odstraněna')
+        assert p.evaluate("Object.keys(localStorage)") == ['other']
+        assert not p.evaluate("async()=> (await indexedDB.databases()).some(x=>x.name.startsWith('vision-profiles:'))")
+    finally:
+        ctx.close()
