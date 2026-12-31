@@ -10,7 +10,7 @@ export async function ports(signal,status,diagnostic=false){
   }:null
   const mode=gpu&&el('sequenceMode').value==='brve'?el('portDecoder').value:'base'
   const strict=gpu&&el('sequenceMode').value==='brve'&&el('portVerify').checked
-  const testOnly=['deep','full','local','independent'].includes(mode)
+  const testOnly=['deep','full','local','sparse','independent'].includes(mode)
   const fusion=mode==='fusion'
   const decoder=testOnly||fusion?mode:strict?mode+'-checked':mode==='last'
   const job={video,color,decoder,family:el('sequenceMode').value,sid:el('sidMode').checked,ratio:el('sidRatio').valueAsNumber,
@@ -28,6 +28,15 @@ export async function ports(signal,status,diagnostic=false){
     approved.delete(job.file)
     status(fusion?'BRVE · porovnávám pět vzorků…':mode==='independent'?'BRVE · tři syntetické vstupy bez oprav…':'Diagnostika · porovnávám jednu syntetickou dlaždici s CPU…')
     const [{quality:q}]=await execute(signal,status,{...job,gpu:true,diagnostic:true})
+    if(mode==='sparse'){
+      if(q.checked!==1||q.total!==65536||q.layers!==120||!Number.isFinite(q.maxError)||
+         !Number.isSafeInteger(q.patchBytes)||q.patchBytes<=0||q.patchBytes>33554432)
+        throw Error('Neúplný test 120 aktivací BRVE.')
+      const info='BRVE · 120 aktivací s CPU · data oprav '+(q.patchBytes/1048576).toFixed(2)+
+        ' MiB · maximum RAW '+q.maxError.toPrecision(3)+' · nad 1/255: '+q.over+' / '+q.total+' · pouze test'
+      if(q.over!==0||q.maxError>1/255)throw Error(info)
+      return [{compute:info}]
+    }
     if(mode==='independent'){
       if(q.checked!==3||q.total!==196608||!Number.isFinite(q.maxError)||q.samples?.length!==3)
         throw Error('Neúplný test BRVE.')
@@ -77,11 +86,11 @@ async function attempt(signal,status,job){
 function execute(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=local129',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=sparse132',{type:'module'})
     const stop=()=>finish(signal.reason)
     const fail=message=>finish(Error(message))
     const vsr=job.family==='realbasicvsr'&&!job.diagnostic
-    const direct=job.diagnostic&&['independent','local'].includes(job.decoder)
+    const direct=job.diagnostic&&['independent','local','sparse'].includes(job.decoder)
     const watchdog=()=>setTimeout(()=>fail(direct?'BRVE pět minut neohlásil pokrok.':vsr?'RealBasicVSR pět minut neohlásil pokrok. Zkus menší model.':'Výpočet dvě minuty neohlásil pokrok.'),vsr||direct?300000:120000)
     let timer=watchdog()
     function finish(error,outputs){

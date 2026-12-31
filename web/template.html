@@ -193,11 +193,12 @@
         <option value="last">Rekonstrukce a poslední blok dekodéru</option>
         <option value="fusion">Po spojení snímků · test 5 vzorků</option>
         <option value="deep">Dvě úrovně dekodéru · pouze test</option>
+        <option value="sparse">120 aktivací · vybrané opravy s CPU · pouze test</option>
         <option value="local">Cílené opravy na GPU s referencí CPU · pouze test</option>
         <option value="full">Celý graf s opravami CPU · pouze test</option>
         <option value="independent">Celý graf bez oprav CPU · pouze test</option>
        </select>
-       <small>Podrobný test porovná jednu dlaždici s CPU. Bez oprav se porovnají tři výsledky RAW až na konci výpočtu. Test celého grafu může trvat několik minut. Režim po spojení snímků zpracuje na GPU závěr sítě jen pro prostřední snímek.</small>
+       <small>Test 120 aktivací potřebuje několik GB volné paměti. Podrobný test porovná jednu dlaždici s CPU. Bez oprav se porovnají tři výsledky RAW až na konci výpočtu. Test celého grafu může trvat několik minut. Režim po spojení snímků zpracuje na GPU závěr sítě jen pro prostřední snímek.</small>
       </label>
       <label class="check" hidden id="verifyRow"><input type="checkbox" id="portVerify"> BRVE · podrobný test rekonstrukce proti CPU</label>
       <label class="check" hidden id="colorRow"><input type="checkbox" id="portColor"> BRVE · barvy z profilu DNG pro PNG a video</label>

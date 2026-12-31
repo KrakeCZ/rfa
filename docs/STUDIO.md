@@ -422,3 +422,26 @@ První odlišnost u `tapped`, `scaled` i `guard` nastala ve 12. aktivaci na jedi
 Při širším pásmu se shodla všechna znaménka na 294 027 264 pozicích čtyř vstupů. Jde o výsledek s úplnou referencí WASM, nikoli o důkaz obecné platnosti pásma. Běh měřeného grafu trval 85,4 až 98,5 s na trojici na softwarovém adaptéru. Nejde o měření na Adrenu.
 
 **Stav P1.** Máme kontrolu celého grafu a funkční diagnostickou opravu pro uvedené vzorky. Export zůstává hybridní bez tohoto měření. Před odstraněním CPU reference je nutné ověřit lokální přepočet nejistých hodnot počínaje vstupem 12. aktivace, zkontrolovat přiřazení operací na fyzickém GPU a zopakovat srovnání RAW na nezávislých sekvencích včetně delších klipů. Vyžadujeme také měření času a paměti oproti hybridnímu exportu na stejném zařízení.
+
+### BRVE · oprava vybraných vstupů všech 120 aktivací
+
+V adaptérech zvol BRVE LLRVD, původní PTH bez JSON a WebGPU. V rozsahu WebGPU vyber **120 aktivací · vybrané opravy s CPU · pouze test** a spusť porovnání s CPU. Použije se syntetický vzor `sign` bez fotografií. Na paměťově omezených zařízeních může prohlížeč test ukončit. Test nepovoluje export, neukládá snímky a nemění běžný hybridní výpočet.
+
+Na vzoru `sign` se před 12. aktivací sešly odchylky dvou větví (2,146 a 2,027 miliontiny). CPU a WebGPU tak na jedné pozici skončily na opačných stranách nuly. Samotné vypnutí optimalizací grafu WebGPU tuto změnu neodstranilo. Při lokálním kontrolním zásahu v části grafu stačilo nahradit tento jediný vstup Sign, aby ve 13. aktivaci zmizely všechny tři rozdíly znaménka. Pozice ani její hodnota se do aplikace neukládají.
+
+Nová varianta vyhledá na straně WASM v každé aktivaci hodnoty s absolutní velikostí do 0,0001 včetně. Při prázdném výběru použije nejbližší pozici k nule kvůli kompatibilitě s neprázdnými tenzory. Do grafu WebGPU předá dvojice index int32 a hodnota float32. Operace ScatterElements zasáhne jen před Sign. Spojitá větev DACA zůstává beze změny. Tato podmínka je empirická a může minout odchylku na jiném zařízení. Proto se vždy kontroluje také celý výstup RAW vůči původnímu WASM.
+
+Limit 32 MiB se týká součtu dat oprav, nikoli celkové paměti. Test stále vyžaduje dvě spuštění na CPU, uchování 120 výstupů WASM během výběru a běh s poskytovatelem WebGPU. Umístění každé dílčí operace ani fyzický objem přenosu ovladače se neměří. Výsledný RAW se nenahrazuje referencí. Chybná čísla, neúplná data nebo překročení 1/255 test odmítne.
+
+Po sestavení spusť `python tests/brve_staged.py BRVE_LLRVD.pth --sparse` pro čtyři syntetické vstupy. Předpis pro složení grafů bez vah se reprodukuje přes `python scripts/brve_sparse.py BRVE_LLRVD.pth`. V prohlížeči se kontroluje otisk sestavených grafů.
+
+Chromium 158 se SwiftShaderem, skutečné váhy LLRVD, syntetické vstupy. Celkem 0 z 262 144 hodnot RAW mimo toleranci. Maxima odpovídají výše uvedeným maximům režimu `wide`. Tento test samostatně nečte zpět znaménka všech aktivací.
+
+| Vstup | Největší rozdíl RAW | Data oprav v bajtech |
+|---|---:|---:|
+| sign | 8,94 × 10⁻⁸ | 9 225 024 |
+| dark | 3,07 × 10⁻⁸ | 9 271 344 |
+| flat | 5,31 × 10⁻⁸ | 9 238 504 |
+| bright | 6,26 × 10⁻⁷ | 9 209 808 |
+
+Pro srovnání, plná reference `wide` předá grafu 294 027 264 bajtů opravných dat na vzorek. Menší logický objem dat nedokládá zrychlení inference ani snížení celkové paměti ve stejném poměru.

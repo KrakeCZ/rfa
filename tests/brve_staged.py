@@ -66,6 +66,20 @@ INDEPENDENT = """async () => {
   if(q.over)throw Error('Raw BRVE exceeds 1/255 without CPU corrections')
 }"""
 
+SPARSE = """async () => {
+  const {materializeSequence}=await import('/assets/rt/temporal.js')
+  const {sparseProbe}=await import('/assets/rt/brve-sparse.js')
+  const {bytes}=await materializeSequence('brve',document.querySelector('#probe').files[0])
+  let seed=3
+  for(const [name,value] of [['sign',i=>(i%199)/1000],['dark',()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)*.02],
+    ['flat',()=>.01],['bright',i=>{if(!i)seed=3;return (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296}]]){
+    const q=await sparseProbe(bytes,msg=>console.log(JSON.stringify({name,msg})),Float32Array.from({length:196608},(_,i)=>value(i)))
+    console.log(JSON.stringify({name,...q}))
+    if(q.over!==0||q.layers!==120||q.total!==65536||!(q.maxError<=1/255)||!(q.patchBytes>0&&q.patchBytes<=33554432))
+      throw Error('BRVE sparse check failed')
+  }
+}"""
+
 if __name__ == '__main__':
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=ROOT/'_site')) as server, sync_playwright() as pw:
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -78,5 +92,5 @@ if __name__ == '__main__':
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.evaluate("document.body.appendChild(Object.assign(document.createElement('input'),{type:'file',id:'probe'}))")
         page.set_input_files('#probe', Path(sys.argv[1]))
-        page.evaluate(INDEPENDENT if '--independent' in sys.argv else CHECK, '--local' in sys.argv)
+        page.evaluate(SPARSE if "--sparse" in sys.argv else INDEPENDENT if '--independent' in sys.argv else CHECK, '--local' in sys.argv)
         browser.close()

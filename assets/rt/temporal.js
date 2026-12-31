@@ -189,6 +189,10 @@ export async function probeTemporal(family,file,count,decoder,report){
   const vsr=family==='realbasicvsr',glow=family==='glow-fm',edge=vsr?64:glow?256:128
   if(vsr)count=3
   const c=family==='brve'||family==='two-shots'?4:3
+  if(family==='brve'&&decoder==='sparse'){
+    const {sparseProbe}=await import('./brve-sparse.js?v=sparse132')
+    return sparseProbe(bytes,report)
+  }
   if(family==='brve'&&decoder==='independent'){
     const {independentBrve}=await import('./brve-pipeline.js?v=brve124')
     return independentBrve(bytes,report)

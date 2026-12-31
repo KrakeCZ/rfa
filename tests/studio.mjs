@@ -947,3 +947,15 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
   await assert.rejects(negatives([one,{...two,size:43*1048576}],25).next(),/42 MiB/)
   console.log('BRVE JPEG video input checks passed')
 }
+
+{
+  const {selectSigns}=await import('../assets/rt/brve-sparse.js')
+  const x=Float32Array.of(1,-.00001,0,-0,.00009,-.0002)
+  const {indices,updates}=selectSigns(x)
+  assert.deepEqual([...indices],[1,2,3,4])
+  assert.deepEqual(updates,x.slice(1,5))
+  assert.deepEqual([...selectSigns(Float32Array.of(.4,-.2,.3)).indices],[1])
+  for(const a of [[],[NaN],[Infinity],[-Infinity]])assert.throws(()=>selectSigns(a))
+  assert.throws(()=>selectSigns(new Float32Array(1048577)))
+  console.log('BRVE sparse selection, signed zeros, empty candidates and memory bounds passed')
+}
