@@ -252,6 +252,27 @@ def batch_test(browser,url,graph):
     assert not p.locator('#portFiles').evaluate('(e)=>e.multiple')
     p.select_option('#sequenceMode','brve')
     expect(p.locator('#sequenceOutput')).to_have_value('frame')
+    expect(p.locator('#jpegHelp')).to_be_visible()
+    p.set_input_files('#portFiles',file('one.JPG',b'bad'))
+    expect(p.locator('#portColor')).to_be_hidden()
+    assert p.evaluate("""async()=>{
+      const {packJpeg}=await import('./assets/rt/brve-jpeg.js')
+      const canvas=document.createElement('canvas')
+      canvas.width=17
+      canvas.height=13
+      const ctx=canvas.getContext('2d')
+      async function photo(name,v){
+        ctx.fillStyle='rgb('+v+',0,0)'
+        ctx.fillRect(0,0,17,13)
+        return new File([await new Promise(r=>canvas.toBlob(r,'image/jpeg'))],name)
+      }
+      const one=await photo('1.JPG',0)
+      const single=await packJpeg([one])
+      const triple=await packJpeg([await photo('10.jpeg',255),one,await photo('2.jpg',128)])
+      const [a,b,c]=triple.sensors.map(s=>s.at(0,0))
+      return single.shape.join()==='1,3,7,9,4'&&single.sensors.length===3&&
+        single.sensors.every(s=>s===single.sensors[0])&&a<b&&b<c
+    }""")
     p.select_option('#sequenceOutput','video')
     expect(p.locator('#rawFps')).to_be_visible()
     p.click('#sequenceRaw summary')

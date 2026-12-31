@@ -181,7 +181,7 @@
        <option value="">Obecné tenzory nebo SID</option>
        <option value="fastllve">FastLLVE · RGB série</option>
        <option value="realbasicvsr">RealBasicVSR ×4 · video</option>
-       <option value="brve">BRVE · série RGGB DNG</option>
+       <option value="brve">BRVE · RGGB DNG nebo JPG/JPEG (experiment)</option>
        <option value="two-shots">2-Shots · DNG nebo vlastní ONNX</option>
        <option value="glow-fm">GLOW-FM · 1 RGB, generativní výstup</option>
       </select></label>
@@ -222,7 +222,8 @@
       <small id="fastHelp" hidden>Pro váhy <a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener">FastLLVE od autorů</a> vyber soubor .pth (indoor, outdoor nebo smid), nech JSON prázdný a načti 3, 5 nebo 7 navazujících PNG nebo JPEG do 2 073 600 pixelů na snímek. Výsledkem je prostřední snímek. U velkých fotografií se mohou lišit barvy sousedních dlaždic.</small>
       <small id="shotsHelp" hidden>2-Shots · experiment. Rozbal pretrained_ckpts.zip a vyber sid_eld_net_final.pth (poměr 1–300) nebo lrid_net_final.pth (1–16). Přidej jeden nekomprimovaný DNG RGGB do 16 Mpx, JSON nech prázdný. Výstup RAW, PNG bez kalibrace barev. Vlastní ONNX s JSON používá dvě zarovnané RGB expozice.</small>
       <small id="glowHelp" hidden>GLOW-FM-S · experiment. V jednom výběru označ glow_fm_dll_s.ckpt i diffusion_pytorch_model.safetensors (TAESD3). Přidej jeden PNG nebo JPEG do 2 073 600 pixelů, bez JSON. Výsledek může obsahovat smyšlené detaily a viditelné přechody dlaždic. Nepoužívej pro měření. Vlastní ONNX vyžaduje JSON.</small>
-      <small id="brveHelp" hidden>Experiment · vyber <a href="https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view" target="_blank" rel="noopener">BRVE LLRVD od autorů</a>, nech JSON prázdný a načti tři nekomprimované DNG RGGB se stejnou expozicí. Prostřední snímek se uloží jako čtyřkanálový RAW .f32. PNG má poloviční šířku a výšku a slouží k orientaci.</small>
+      <small id="jpegHelp" hidden>JPG/JPEG · experiment s původními vahami PTH bez JSON. Zvol Jeden výstup ze série. Jednu fotku zopakujeme třikrát, ze tří stejně velkých fotek zpracujeme prostřední podle číslování. Max. 16 Mpx a 42 MiB na fotku. Simulace RGGB nenahradí RAW. Barvy a detaily se mohou změnit. PNG má poloviční rozměry.</small>
+      <small id="brveHelp" hidden>Experiment · vyber <a href="https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view" target="_blank" rel="noopener">BRVE LLRVD od autorů</a>, nech JSON prázdný a pro RAW načti tři nekomprimované DNG RGGB se stejnou expozicí. Prostřední snímek se uloží jako čtyřkanálový RAW .f32. PNG má poloviční šířku a výšku a slouží k orientaci.</small>
       <small>Vlastní ONNX s profilem vytvoří výstup .f32 a náhled PNG z RGB v rozsahu 0–1. U vlastní časové řady FastLLVE nebo BRVE použij 3 až 15 snímků, lichý počet. V profilu lze pro proměnlivé rozměry snímků a počet snímků použít *. Pojmenuj soubory 01, 02, … podle pořadí. Bez grafu a profilu získáš pouze tenzor. GLOW-FM může domýšlet detaily, nepoužívej pro vědecká data.</small>
       <label class="check"><input type="checkbox" id="sidMode"> Learning to See in the Dark · vstup RGGB DNG</label>
       <small>Experimentální příprava dat podle profilu Sony. Pro vlastní ONNX a export tenzoru musí být obě strany dělitelné 32. Vyber jeden nekomprimovaný Bayer DNG. Bez modelu a profilu uložíš pouze vstup sid.f32. Pro dlaždicový výpočet do 16 Mpx vyber nahoře <a href="https://drive.google.com/file/d/1wmx7AM6XWHjHIvpErmIouQgbQoMxAymG/view" target="_blank" rel="noopener">váhy Sony od autorů (84 MiB)</a> a nech JSON prázdný. Podporován je také vlastní ONNX s JSON.</small>

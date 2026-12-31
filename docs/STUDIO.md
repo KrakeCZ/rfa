@@ -307,6 +307,12 @@ Pro vlastní FastLLVE s proměnnou délkou série a rozlišením může profil v
 Po výpočtu zůstane dostupný původní výstup .f32. Pro náhled a stažení PNG se očekává RGB v rozsahu 0–1 v pořadí NHWC bez další gama korekce. PNG zaokrouhluje na 8 bitů a hlásí počet hodnot mimo rozsah. Při chybě tvorby PNG lze stále uložit tenzor. Test Chromium v `tests/batch.py` prochází výpočet v ONNX Runtime, stažení tenzoru a kontrolu pixelů PNG pomocí malých kontrolních grafů bez trénovaných vah.
 
 
+### BRVE LLRVD s JPG a JPEG · experiment
+
+V Adaptérech vyber BRVE a původní PTH, nech profil JSON prázdný a zvol **Jeden výstup ze série**. Vyber jediný JPG/JPEG, nebo tři stejně velké záběry se stejnou expozicí pojmenované podle pořadí. Každý smí mít do 42 MiB a 16 Mpx včetně zarovnání. Jedna fotka se použije třikrát bez výhody časové informace. U trojice je výsledkem prostřední snímek podle čísel v názvech.
+
+Studio přibližně linearizuje dekódované sRGB a vzorkuje mozaiku RGGB. Liché rozměry doplní opakováním posledního řádku nebo sloupce. PNG má poloviční rozměry zaokrouhlené nahoru. Čtyřkanálový výstup brve-jpeg-experiment ve formátu .f32 není původní RAW. Kompresi, přepaly ani zpracování fotoaparátem nelze tímto převodem vrátit. Profil barev DNG se nepoužije. Výstup není vhodný pro měření. Souvislé video a test úseků ze souborů nadále vyžadují DNG.
+
 ### Ověření společného výpočtu BRVE
 
 Po sestavení spusť `python tests/brve_shared.py cesta/brve.pth` s Playwrightem a Chromiem. Pro dvě syntetické série se skutečnými vahami test porovná každou hodnotu referenčního RAW s původním modelem a každý mezivýsledek pro GPU s původním odděleným grafem. Vyžaduje přesnou shodu v rámci stejného běhu WASM. Tolerance 1/255 se používá až pro výstup z WebGPU.

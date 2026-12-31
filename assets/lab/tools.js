@@ -2,7 +2,7 @@ import {srModels} from '../rt/known.js?v=bulk117'
 import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr116'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=clip126'
+import {ports,showPorts} from './ports.js?v=jpeg127'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -677,7 +677,10 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('probePorts').hidden=!kind||!el('portGPU').checked
     el('decoderRow').hidden=kind!=='brve'||!el('portGPU').checked
     el('verifyRow').hidden=el('decoderRow').hidden||['deep','full','independent','fusion'].includes(el('portDecoder').value)
-    el('colorRow').hidden=kind!=='brve'
+    const jpeg=kind==='brve'&&[...el('portFiles').files].some(f=>/\.jpe?g$/i.test(f.name))
+    el('colorRow').hidden=kind!=='brve'||jpeg
+    el('jpegHelp').hidden=kind!=='brve'
+    el('brveHelp').hidden=kind!=='brve'||jpeg||el('sequenceOutput').value==='video'
   }
   adapterOptions()
   const refreshWeights=library(el('portLibrary'),()=>({kind:portKind(),file:model.files[0]}),loadWeight,validateWeight)
@@ -706,30 +709,29 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   }
   refreshWeights()
   const output=el('sequenceOutput'),files=el('portFiles'),defaultAccept=files.accept
-  function videoOptions(){
+  function videoOptions(clear=true){
     const raw=sequence.value==='brve',movie=output.value==='video'
     output.parentElement.hidden=!raw&&sequence.value!=='fastllve'
     el('sequenceDisk').parentElement.hidden=!movie
     el('sequenceRGB').hidden=!movie||raw
     el('sequenceRaw').hidden=!movie||!raw
     el('fastHelp').hidden=movie||sequence.value!=='fastllve'
-    el('brveHelp').hidden=movie||!raw
     const accept=movie?(raw?'.dng':'video/*'):defaultAccept
     if(files.accept!==accept)files.value=''
     files.accept=accept
     files.multiple=!movie||raw
-    el('portLabel').textContent=movie?(raw?'Série DNG RGGB':'Videoklip'):'Tenzory, DNG nebo obrázky PNG a JPEG'
+    adapterOptions()
+    el('portLabel').textContent=movie?(raw?'Série DNG RGGB':'Videoklip'):raw&&!manifest.files.length?'3 DNG nebo 1 či 3 JPG/JPEG · experiment':'Tenzory, DNG nebo obrázky PNG a JPEG'
     el('runPorts').textContent=movie?'Vytvořit video':'Spustit adaptér'
-    showPorts()
+    if(clear)showPorts()
   }
-  output.onchange=videoOptions
-  sequence.addEventListener('change',()=>{
+  output.onchange=()=>videoOptions()
+  function syncFamily(reset){
     const vsr=sequence.value==='realbasicvsr'
-    output.value=vsr?'video':'frame'
+    if(reset||vsr||!['brve','fastllve'].includes(sequence.value))output.value=vsr?'video':'frame'
     el('windowFrames').parentElement.hidden=vsr
     el('vsrHelp').hidden=!vsr
     el('fastVideoHelp').hidden=vsr
-    videoOptions()
     const family=el('sequenceMode').value
     model.multiple=family==='glow-fm'
     el('shotsHelp').hidden=family!=='two-shots'
@@ -738,7 +740,11 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     if(active)el('sidMode').checked=false
     el('sidMode').disabled=active
     el('sidRatio').disabled=active&&family!=='two-shots'
-  })
+    videoOptions(reset)
+  }
+  sequence.addEventListener('change',()=>syncFamily(true))
+  window.addEventListener('pageshow',()=>{if(!controller){syncFamily(false);refreshWeights()}})
+  manifest.addEventListener('change',()=>videoOptions())
   model.addEventListener('change',()=>{
     if(sequence.value==='glow-fm'&&model.files.length>1){
       const combined=glowFile(model.files)

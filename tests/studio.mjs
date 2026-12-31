@@ -923,3 +923,17 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
   }
   console.log('BRVE clip state, frame order, remainder and Bayer alignment passed')
 }
+{
+  const {mosaic,packJpeg}=await import('../assets/rt/brve-jpeg.js')
+  const sensor=mosaic(Uint8Array.of(255,0,0,255,0,128,0,255,0,64,0,255,0,0,255,255),2,2)
+  assert.equal(sensor.at(0,0),1)
+  assert.ok(Math.abs(sensor.at(1,0)-.21586)<.00001)
+  assert.ok(Math.abs(sensor.at(0,1)-.05127)<.00001)
+  assert.equal(sensor.at(1,1),1)
+  const odd=mosaic(Uint8Array.of(255,0,255,255),1,1)
+  assert.deepEqual([odd.at(0,0),odd.at(1,0),odd.at(0,1),odd.at(1,1)],[1,0,0,1])
+  await assert.rejects(packJpeg([{name:'1.jpg'},{name:'2.jpeg'}]),/jeden nebo tři/)
+  await assert.rejects(packJpeg([{name:'1.jpg'},{name:'2.jpeg'},{name:'3.dng'}]),/Nemíchej/)
+  await assert.rejects(packJpeg([{name:'1.jpg',size:43*1048576}]),/42 MiB/)
+  console.log('BRVE JPEG mosaic and input checks passed')
+}

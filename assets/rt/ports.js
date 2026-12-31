@@ -68,6 +68,9 @@ async function rgbPreview(data,[,h,w]){
   return {png:await canvas.convertToBlob({type:'image/png'}),clipped}
 }
 async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,decoder,diagnostic,clipCount}){
+  const jpeg=family==='brve'&&inputs.some(f=>/\.jpe?g$/i.test(f.name))
+  if(jpeg&&(!diagnostic||diagnostic==='clip')&&(video||!file||manifest))
+    throw Error('BRVE JPEG · zvol Jeden výstup ze série a původní váhy PTH bez JSON. Video a měření úseku používají DNG.')
   if(diagnostic==='clip'){
     if(family!=='brve'||!video||!file||manifest||gpu)throw Error('Neplatný test úseku BRVE.')
     const {probeClip}=await import('./brve-clip.js?v=clip126')
@@ -101,14 +104,14 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
     if(sid)throw Error('Vyber pouze jednu rodinu.')
     const {packSequence}=await import('./sequences.js?v=raw107')
     const native=!!file&&!manifest&&['brve','fastllve','two-shots','glow-fm'].includes(family)
-    packed=await packSequence(family,inputs,simd,native)
+    packed=jpeg?await (await import('./brve-jpeg.js')).packJpeg(inputs):await packSequence(family,inputs,simd,native)
     if(native){
       const {runTemporal,previewRaw}=await import('./temporal.js?v=brve124')
-      const calibrated=color&&family==='brve'
+      const calibrated=!jpeg&&color&&family==='brve'
       const colors=calibrated&&await import('./dng-color.js')
       const matrix=calibrated&&colors.displayMatrix(packed.sensors[1].colorProfile())
       const {name,shape,values,raw,quality}=await runTemporal(family,file,packed,progress=>postMessage({progress,family}),ratio,gpu,decoder)
-      const output={name,shape,quality,blob:new Blob([values]),raw,calibrated}
+      const output={name:jpeg?'brve-jpeg-experiment-'+inputs.length:name,shape,quality,blob:new Blob([values]),raw,calibrated}
       try{Object.assign(output,await rgbPreview(matrix?colors.colorPreview(values,matrix):raw?previewRaw(values):values,shape))}
       catch{output.previewFailed=true}
       return [output]
