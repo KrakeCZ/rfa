@@ -744,6 +744,14 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
   assert.deepEqual(log,[['webgpu',1],['webgpu',2],['wasm',2],['wasm',3]])
   assert.deepEqual(closed,['webgpu','wasm'])
   assert.equal(graph.quality.fallback,true)
+  const limits=[]
+  const threaded=await exportGraph('model',true,false,(model,backend,count)=>{
+    limits.push([backend,count])
+    return open(model,backend)
+  },null,false,4)
+  await threaded.run('x','y',Float32Array.of(2),[1],[1])
+  await threaded.close()
+  assert.deepEqual(limits,[['webgpu',1],['wasm',4]])
   await assert.rejects(exportGraph('x',true,false,open,{verifyEvery:true}))
   console.log('Export skips reference inference and retries only the failed tile')
 }

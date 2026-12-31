@@ -149,7 +149,7 @@ export async function splitBrve(bytes,decoder=false){
 
 export async function probeTemporal(family,file,count,decoder,report){
   const {bytes}=await materializeSequence(family,file)
-  const {checkedGraph}=await import('./checked-graph.js?v=run115')
+  const {checkedGraph}=await import('./checked-graph.js?v=sr119')
   const vsr=family==='realbasicvsr',glow=family==='glow-fm',edge=vsr?64:glow?256:128
   if(vsr)count=3
   const c=family==='brve'||family==='two-shots'?4:3
@@ -164,7 +164,7 @@ export async function probeTemporal(family,file,count,decoder,report){
   }finally{await graph.close()}
 }
 
-export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false){
+export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false,threads=1){
   const shots=family==='two-shots',glow=family==='glow-fm'
   const raw=family==='brve'||shots
   const vsr=family==='realbasicvsr',edge=vsr?64:glow?256:128
@@ -173,10 +173,10 @@ export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false){
   const max=lrid?16:300
   if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
   if(typeof decoder!=='boolean')throw Error('Kontrolní graf patří do diagnostiky.')
-  const {exportGraph}=await import('./checked-graph.js?v=run115')
+  const {exportGraph}=await import('./checked-graph.js?v=sr119')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
   const split=gpu&&family==='brve'?await splitBrve(bytes,decoder):null
-  const graph=await exportGraph(bytes,gpu,glow,undefined,split,family==='fastllve')
+  const graph=await exportGraph(bytes,gpu,glow,undefined,split,family==='fastllve',threads)
   const scratch={}
   async function render(packed,report,writeRows){
     const [,,h,w,c]=packed.shape

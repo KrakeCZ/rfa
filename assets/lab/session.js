@@ -36,7 +36,10 @@ export function session(config,signal,report) {
     signal.throwIfAborted()
     return new Promise((resolve,reject)=>{
       const abort=()=>end(null,signal.reason)
-      const timer=setTimeout(()=>end(null,Error('Výpočet trval příliš dlouho.')),config.strict?45000:180000)
+      // A 64 px SwinIR-L tile is a single blocking WASM call. Keep short
+      // deadlines for initialization, accelerated paths and benchmarks.
+      const slowTile=msg.type==='frame'&&config.kind==='sr'&&config.edge===64&&accelerator==='wasm'&&!config.strict
+      const timer=setTimeout(()=>end(null,Error('Výpočet trval příliš dlouho.')),config.strict?45000:slowTile?600000:180000)
       function end(data,error){
         clearTimeout(timer)
         signal.removeEventListener('abort',abort)
@@ -75,7 +78,8 @@ export function session(config,signal,report) {
           config.onFallback?.()
         }
         backend=backendLabel(config.accelerator,backend,reason)
-        report('Počítám · '+backend)
+        report('Počítám · '+backend+(config.kind==='sr'&&config.edge===64&&accelerator==='wasm'&&!config.strict?
+          ' · SwinIR-L · první dlaždice může trvat několik minut.':''))
         ready=true
       }
       const frame=await ask({type:'frame',rgba,w,h,edge:config.edge,number:1,tuning:config.frameTuning})

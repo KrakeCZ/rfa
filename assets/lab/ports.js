@@ -1,11 +1,12 @@
 import {reserveVideo} from './video-store.js?v=seq104'
+import {policy} from './policy.js?v=auto1'
 const el=id=>document.getElementById(id)
 const approved=new WeakMap()
 export async function ports(signal,status,diagnostic=false){
   const gpu=!el('gpuRow').hidden&&el('portGPU').checked&&!!el('portModel').files.length
   const color=!el('colorRow').hidden&&el('portColor').checked
   const video=el('sequenceOutput').value==='video'?{
-    disk:el('sequenceDisk').checked,count:Number(el('windowFrames').value),limit:Number(el('sequenceLimit').value),fps:el('rawFps').valueAsNumber
+    threads:policy().threads,disk:el('sequenceDisk').checked,count:Number(el('windowFrames').value),limit:Number(el('sequenceLimit').value),fps:el('rawFps').valueAsNumber
   }:null
   const mode=gpu&&el('sequenceMode').value==='brve'?el('portDecoder').value:'base'
   const strict=gpu&&el('sequenceMode').value==='brve'&&el('portVerify').checked
@@ -49,10 +50,11 @@ async function attempt(signal,status,job){
 function execute(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=bulk117',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=sr119',{type:'module'})
     const stop=()=>finish(signal.reason)
     const fail=message=>finish(Error(message))
-    const watchdog=()=>setTimeout(()=>fail('Výpočet dvě minuty neohlásil pokrok.'),120000)
+    const vsr=job.family==='realbasicvsr'&&!job.diagnostic
+    const watchdog=()=>setTimeout(()=>fail(vsr?'RealBasicVSR pět minut neohlásil pokrok. Zkus menší model.':'Výpočet dvě minuty neohlásil pokrok.'),vsr?300000:120000)
     let timer=watchdog()
     function finish(error,outputs){
       clearTimeout(timer)

@@ -272,6 +272,12 @@ Při skládání fotografie, dávky nebo videa lze během výpočtu připravit j
 
 ## Hromadný import a zvětšení
 
+U SwinIR-L i RealBasicVSR může na CPU trvat už první dlaždice několik minut. Na zařízeních se sdílenou pamětí lze po zapnutí izolace stránky v nastavení hardwaru vybrat limit 2 nebo 4 vláken pro ONNX. Výchozí je jedno vlákno. RealBasicVSR používá zvolený limit při exportu na CPU, včetně návratu z WebGPU. Více vláken může zvýšit spotřebu a na některých zařízeních nemusí pomoci. Izolaci měň před zahájením práce, protože stránka se znovu načte.
+
+Při běžném exportu má jedna dlaždice SwinIR-L na CPU limit 10 minut. RealBasicVSR zastaví úlohu po 5 minutách bez zprávy o postupu. Tlačítko **Zastavit** zůstává dostupné. Časové limity ostatních sítí a oddělených benchmarků se nemění.
+
+Volitelný test po sestavení spustíš příkazem `python tests/upscale_exports.py /cesta/k/vaham firefox 4`. Potřebuješ FFmpeg, FFprobe, závislosti testu prohlížečů a oba níže uvedené soubory vah. Bez posledního argumentu běží test na jednom vlákně bez izolace. Ověří skutečný PNG a tři snímky videa se zvukem AAC.
+
 V části [Modely](https://krakecz.github.io/rfa/#modely) zvol **Vybrat složku** včetně podsložek nebo **Vybrat soubory**. Prohlížeč musí přístup ke složce podporovat. Náhled ukáže rozpoznané modely podle režimu, duplicity a přeskočené soubory. Zruš zaškrtnutí položek, které nechceš ukládat, a potvrď výběr. Před potvrzením se nic nezapisuje. Každý model má samostatnou transakci. Při zastavení se aktuální zápis může dokončit, hotové kopie zůstanou v knihovně.
 
 - Aplikace čte soubory postupně a porovnává otisk SHA-256. U vlastních obrazových TFLite kontroluje strukturu a rozměry. Cizí PTH a ONNX bez známého otisku se přeskočí. Pro GLOW-FM-S přidej také TAESD3. Oba soubory tvoří jednu položku.

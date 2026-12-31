@@ -1,4 +1,4 @@
-import {openTemporal,previewRaw} from './temporal.js?v=bulk117'
+import {openTemporal,previewRaw} from './temporal.js?v=sr119'
 import {nativeShape} from './sequences.js?v=raw107'
 import {readCFA} from '../lab/cfa.js?v=raw107'
 import {videoSize} from '../lab/video-size.js?v=sr103'
@@ -87,7 +87,7 @@ async function verify(m,blob,frames,audio,track,end,progress){
   }finally{check.dispose()}
 }
 
-export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,color,decoder,disk=false,handle},progress){
+export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,color,decoder,threads=1,disk=false,handle},progress){
   const raw=family==='brve',vsr=family==='realbasicvsr'
   if(!globalThis.VideoEncoder||(!raw&&!globalThis.VideoDecoder))throw Error('Pro video potřebuješ WebCodecs.')
   const m=await import('../media/mediabunny.min.mjs')
@@ -137,7 +137,7 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
     const {format,codec,ext}=await encoder(m,w,h,bitrate,ac)
     if(disk)temp=await temporaryVideo(size.estimate,handle)
     progress('Ověřuji váhy a načítám model…',0)
-    graph=await openTemporal(family,file,1,gpu,decoder)
+    graph=await openTemporal(family,file,1,gpu,decoder,vsr?threads:1)
     if(temp)await temp.start(ext)
     const target=temp?new m.StreamTarget(temp.writable,{chunked:true,chunkSize:2**20}):new m.BufferTarget()
     output=new m.Output({format,target})
@@ -168,6 +168,7 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
         const {timestamp,duration:dt}=group[count>>1]
         if(!(timestamp>last&&dt>0))throw Error('Neplatné časování videa.')
         last=timestamp
+        if(vsr&&!frames)progress('RealBasicVSR · první snímek včetně spuštění ONNX může trvat několik minut.',0)
         const packed=raw?{shape,sensors:group.map(f=>f.raw)}:{shape,images:group.map(f=>f.rgb)}
         nextRow=0
         await graph.render(packed,(tile,fraction)=>progress('Snímek '+(frames+1)+' · dlaždice '+tile,Math.min(.99,(timestamp+dt*fraction)/duration)),writeRows)

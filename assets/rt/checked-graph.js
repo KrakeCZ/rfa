@@ -161,9 +161,12 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
 
 // No reference inference on the export path. A failed GPU is retired for
 // the rest of the job. The caller still owns the original input tile.
-export async function exportGraph(bytes,gpu,disableFusion=false,open=openGraph,split=null,reuse=false){
+export async function exportGraph(bytes,gpu,disableFusion=false,open=openGraph,split=null,reuse=false,threads=1){
   if(split?.verifyEvery||split?.full)throw Error('Kontrolní graf patří do diagnostiky.')
-  let active=await checkedGraph(bytes,gpu,disableFusion,open,split,reuse,false)
+  // The UI passes an explicit CPU limit. openGraph also checks isolation in the worker.
+  const launch=threads===1?open:(model,backend,count,...rest)=>
+    open(model,backend,backend==='wasm'?threads:count,...rest)
+  let active=await checkedGraph(bytes,gpu,disableFusion,launch,split,reuse,false)
   const quality={fallback:false}
   return {quality,close:()=>active.close(),async run(...args){
     try{return await active.run(...args)}
@@ -172,7 +175,7 @@ export async function exportGraph(bytes,gpu,disableFusion=false,open=openGraph,s
       gpu=false
       quality.fallback=true
       try{await active.close()}catch{}
-      active=await checkedGraph(bytes,false,disableFusion,open,null,false,false)
+      active=await checkedGraph(bytes,false,disableFusion,launch,null,false,false)
       return active.run(...args)
     }
   }}
