@@ -215,6 +215,29 @@ Zdrojové revize jsou [FastLLVE 6ac2629](https://github.com/Wenhao-Li-777/FastLL
 
 Použij Python 3.12, torch 2.8.0+cpu, numpy 2.3.5, onnx 1.24.0 a onnxruntime 1.23.2. Spusť z kořene projektu `python scripts/sequence_graphs.py /cesta/k/adresari`. Po sestavení webu vyžaduje `python tests/temporal.py /cesta/k/adresari` také Pillow, g++, Chromium a závislosti testu browser.py. Kontrola používá syntetické vstupy, skutečné váhy, původní C++ interpolaci FastLLVE a referenční výpočet PyTorch. Pokrývá jednu dlaždici na model. Skládání dlaždic se testuje zvlášť v tests/studio.mjs.
 
+### BRVE · shoda výpočtů a kvalita obrazu
+
+[Článek BRVE, CVPR 2024, tabulka 2](https://openaccess.thecvf.com/content/CVPR2024/papers/Zhang_Binarized_Low-light_Raw_Video_Enhancement_CVPR_2024_paper.pdf) uvádí na LLRVD PSNR 37,07 dB, SSIM 0,9581 a ST-RRED 0,0455. Autoři hodnotí obnovu obrazu vůči referenčním záběrům a časové zkreslení videa. Pro reprodukci jsou potřeba párová data a [konfigurace autorů](https://github.com/ying-fu/BRVE/blob/9a79224b7ccdb5105b47ac887ed7ce272d828e66/configs/BRVE_LLRVD.py). Zde měříme pouze rozdíl mezi implementacemi. Z těchto hodnot nelze odvodit skóre Studia na LLRVD ani stabilitu videa.
+
+Po sestavení webu spusť `python tests/brve_reference.py /cesta/k/adresari`. V adresáři mají být `brve.pth` a zdroje `BRVE/` ve výše uvedené revizi. Test kontroluje otisky pomocí stejného načítání jako generátor grafu. Kromě závislostí generátoru potřebuje SciPy >= 1.10, Playwright a Chromium s WebGPU. Volitelně nastav cestu CHROMIUM a pro softwarovou simulaci SWIFTSHADER=1. Test se spouští ručně mimo export. Váhy se neukládají do repozitáře.
+
+Test zachytí pět vstupů skutečné diagnostiky a prostřední výstupní snímky. Vstup má tři snímky po 128 × 128 × 4 hodnotách. Stejné vstupy zpracuje generátor autorů v PyTorchi na CPU přes adaptér Studio Raw, dvakrát s jedním vláknem a jednou se dvěma. Každý řádek JSON porovnává jednu dvojici na jednom vzorku. PSNR používá jednotkový rozsah a RMSE z celého RAW bez ořezu hodnot. SSIM se průměruje přes čtyři kanály a vnitřní plochu s Gaussovým oknem 11 × 11, sigma 1,5, bez vyplnění okrajů. Při nulové chybě je PSNR uvedeno jako řetězec `inf`.
+
+Interní mez 1/255 platí pro maximální absolutní rozdíl mezi hybridním režimem a WASM. Při překročení test skončí chybou. Srovnání s PyTorchem a mezi počty vláken se vykazuje samostatně. Mez není standardem autorů ani zárukou neviditelnosti rozdílu v RAW.
+
+Příklad měření pro sestavení `e08c3b9a2c`, Chromium 158, SwiftShader, PyTorch 2.8.0+cpu. Sloupce shrnují pět syntetických vstupů a 327 680 hodnot RAW. Nejhorší výsledek jednotlivých metrik může pocházet z jiného vzorku.
+
+| Dvojice | Největší rozdíl | Nejnižší PSNR mezi výstupy | Nejnižší SSIM mezi výstupy | Hodnot nad 1/255 |
+|---|---:|---:|---:|---:|
+| WASM a hybrid po spojení snímků | 0,0003965 | 105,81 dB | 0,99999996 | 0 |
+| PyTorch 1 vlákno a WASM | 0,030646 | 46,31 dB | 0,997279 | 33 094 |
+| PyTorch 1 vlákno a hybrid | 0,030646 | 46,31 dB | 0,997279 | 33 095 |
+| PyTorch 1 a 2 vlákna | 0,032156 | 46,50 dB | 0,998599 | 28 261 |
+
+Při opakování s jedním vláknem byly oba výstupy PyTorche ve všech pěti případech shodné. Výsledky platí pro tuto konfiguraci. Rozdíly při změně počtu vláken ukazují citlivost samotného modelu na způsob výpočtu. Neprokazují konkrétní příčinu každé odchylky.
+
+Pro další ověření je důležitý také kontext. Konfigurace autorů pracuje s úseky do 50 snímků a dlaždicemi do 256 × 256 s překryvem 32. [Testovací kód](https://github.com/ying-fu/BRVE/blob/9a79224b7ccdb5105b47ac887ed7ce272d828e66/mmedit/models/restorers/brve.py) průměruje překryvy. Studio vybírá prostřední snímek z trojice a používá vážené překryvy. Pro měření kvality na LLRVD je potřeba tyto rozdíly vykázat samostatně.
+
 ### 2-Shots in the Dark a GLOW-FM-S · experiment
 
 V roletce **Vlastní model → Modely od autorů a převodníků** vyber variantu. Odkazy ke stažení jsou také v [tabulce modelů](https://krakecz.github.io/rfa/#modely). Původní váhy otevři přes **Vybrat model**, profil JSON nech prázdný. V adaptéru přidej snímek a spusť výpočet. Pro opakované použití ulož váhy do místní knihovny. Soubory a sestavený graf se kontrolují přes SHA-256. Výpočet běží lokálně přes ONNX Runtime Web na CPU.
