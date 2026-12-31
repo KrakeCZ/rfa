@@ -693,10 +693,11 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     if(!selectAdapter(link.dataset.adapter))event.preventDefault()
   }
   function openWeight(kind,file){
-    if(!selectAdapter(kind))return
+    if(!selectAdapter(kind))return false
     loadWeight(file)
     el('ports').open=true
     el('ports').scrollIntoView({block:'start'})
+    return true
   }
   refreshWeights()
   const output=el('sequenceOutput'),files=el('portFiles'),defaultAccept=files.accept

@@ -146,7 +146,7 @@ export function library(box,context,load,validate){
   box.append(title,help,pick,row,state)
   let version=0,active,working=false
   async function refresh(selected){
-    const {kind,file}=context()
+    const {kind,file,filter}=context()
     box.hidden=!kind||kind==='fast'
     if(active!==kind)state.textContent=''
     active=kind
@@ -159,7 +159,8 @@ export function library(box,context,load,validate){
     if(!box.open)return
     pick.disabled=true
     try{
-      const items=(await list()).filter(x=>compatible(x,kind))
+      let items=(await list()).filter(x=>compatible(x,kind))
+      if(filter&&items.length)items=await filter(items)
       if(id!==version)return
       const previous=selected||pick.value
       pick.replaceChildren(...items.map(x=>new Option((x.title?x.title+' · ':'')+x.name+' · '+(x.size/1048576).toFixed(2)+' MiB · '+x.hash.slice(0,8),x.hash)))

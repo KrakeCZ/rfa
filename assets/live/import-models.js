@@ -11,7 +11,7 @@ const labels={zero:'Zero-DCE',mir:'MIRNet',custom:'Vlastní model',astro:'Astro 
   sid:'Sony SID',brve:'BRVE',fastllve:'FastLLVE','two-shots':'2-Shots','glow-fm':'GLOW-FM',realbasicvsr:'RealBasicVSR'}
 async function registry(){
   const map=new Map()
-  const add=(hash,kind,title)=>map.set(hash,{kind,title})
+  const add=(hash,kind,title,size)=>map.set(hash,{kind,title,size})
   add(ZERO,'zero','Epoch99')
   add(LOCAL_FP32,'zero','FP32')
   add(MIR,'mir','MIRNet DR')
@@ -19,13 +19,38 @@ async function registry(){
   for(const p of profiles)add(p.hash,'custom',p.name)
   for(const p of srModels)add(p.hash,'sr',p.title)
   for(const [hash,name] of names)add(hash,'astro',name)
-  add((await import('../rt/sony-recipe.js')).default.source,'sid','Sony RAW')
+  add((await import('../rt/sony-recipe.js')).default.source,'sid','Sony RAW',87552664)
   const {recipe}=await import('../rt/temporal.js?v=bulk117')
   for(const kind of ['brve','fastllve','two-shots','glow-fm','realbasicvsr']){
     const {weights}=await recipe(kind)
-    for(const [hash,p] of Object.entries(weights))add(hash,kind,p.name)
+    for(const [hash,p] of Object.entries(weights))add(hash,kind,p.name,p.size)
   }
   return map
+}
+
+// A length can rule a checkpoint out, but only a pinned digest can select it.
+export async function adapterFile(files){
+  if(files.length>2)throw Error('Pro více modelů použij hromadný import v databázi modelů.')
+  let file=files[0]
+  if(files.length===2){
+    if(file.size+files[1].size!==36425145)throw Error('Společně vyber pouze GLOW-FM-S a TAESD3. Pro více modelů použij databázi modelů.')
+    file=new File([...files].sort((a,b)=>b.size-a.size),'GLOW-FM-S + TAESD3')
+  }
+  // The smallest supported adapter component is the TAESD3 decoder.
+  // Avoid loading the sequence recipes for small single-image models.
+  if(file.size<9848636&&!/\.(ckpt|safetensors|data-00000-of-00001)$/i.test(file.name))return null
+  const map=await registry()
+  const part=file.size===26576509||file.size===9848636
+  const candidate=part||[...map.values()].some(meta=>meta.size===file.size)
+  if(candidate){
+    const hash=await fingerprint(await file.arrayBuffer())
+    if(pair.includes(hash))throw Error('GLOW-FM-S potřebuje oba soubory. Vyber současně glow_fm_dll_s.ckpt a diffusion_pytorch_model.safetensors (TAESD3).')
+    const meta=map.get(hash)
+    if(meta?.size===file.size)return {...meta,file}
+  }
+  if(files.length===2||/\.(ckpt|safetensors|data-00000-of-00001)$/i.test(file.name))
+    throw Error('Soubor neodpovídá ověřeným vahám SID Sony ani dvojici GLOW-FM-S a TAESD3. Zkontroluj stažení.')
+  return null
 }
 
 // No model inference, network weight downloads or database writes during scan.
@@ -61,7 +86,7 @@ export async function scan(files,existing,signal,notify){
   }
   let skipped=0
   for(const [i,file] of files.entries()){
-    if(!/\.(onnx|pt|pth|tflite|ckpt|safetensors|zip|bin)$/i.test(file.name)){skipped++;continue}
+    if(!/\.(onnx|pt|pth|tflite|ckpt|safetensors|zip|bin|data-00000-of-00001)$/i.test(file.name)){skipped++;continue}
     signal.throwIfAborted()
     notify(i+1,files.length)
     await check(file)

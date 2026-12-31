@@ -3,7 +3,7 @@ import {computeWorker} from './live/nn-window.js?v=auto1'
 import {nnReasons} from './live/nn-support.js?v=auto1'
 import {policy,nextBackend,transition} from './lab/policy.js?v=auto1'
 import {mountHardware,cancelHardware} from './lab/hardware.js?v=start97'
-import {catalog} from './live/catalog.js?v=lite109'
+import {catalog,selectWeight} from './live/catalog.js?v=pick123'
 const selectedAdapter=catalog(document.querySelector('#families'),file=>{
   if(mode!=='custom')throw Error('Nejdřív zvol Vlastní model.')
   return openModel(file)
@@ -32,7 +32,7 @@ const buttons={zero:'zero',mir:'mirnet',fast:'fast',custom:'custom',astro:'astro
 const files={},astroHashes=new WeakMap()
 let demo=true,mirReady=false,pending=null,mode='zero',seq=0,notice,timer,spec,output,token=0
 let fullSize=false
-import {library} from './live/library.js?v=chunks121'
+import {library} from './live/library.js?v=pick123'
 const profiles=setupTuning()
 resolution($('#quality'),'photo',128)
 $('#useMir').onclick=()=>{
@@ -48,21 +48,28 @@ function weightKind(){
 }
 function updatePicker(){
   const local=$('#localModel')
-  local.multiple=weightKind()==='glow-fm'
-  const formats={zero:'.pth,.tflite',mir:'.zip,.tflite',custom:'.tflite,.pt,.pth,.onnx',astro:'.onnx'}
-  if(local.multiple)formats.custom='.ckpt,.safetensors'
-  local.accept=weightKind()==='sid'?'':formats[mode]+',application/octet-stream'
+  local.multiple=mode==='custom'
+  // Android may report Sony's .data-00000-of-00001 as an unknown type.
+  const formats={zero:'.pth,.tflite',mir:'.zip,.tflite',astro:'.onnx'}
+  local.accept=mode==='custom'?'':formats[mode]+',application/octet-stream'
 }
 $('#families select').addEventListener('change',updatePicker)
 const refresh=library($('#library'),()=>{
   const kind=weightKind()
-  return kind?{kind,file:lab.weightFile(kind)}:{kind:mode,file:files[mode]}
+  if(!kind)return {kind:mode,file:files[mode]}
+  const variant=$('#families select').selectedOptions[0]?.dataset.variant
+  const filter=variant?async items=>{
+    const {recipe}=await import('./rt/temporal.js?v=bulk117')
+    const {weights}=await recipe(kind)
+    return items.filter(item=>weights[item.hash]?.name===variant)
+  }:null
+  return {kind,file:lab.weightFile(kind),filter}
 },file=>weightKind()?lab.openWeight(weightKind(),file):openModel(file),
   (kind,hash)=>weightKinds.includes(kind)?lab.validateWeight(kind,hash):undefined)
 for(const selector of ['#families select','#portModel','#portManifest','#sequenceMode','#sidMode']){
   $(selector).addEventListener('change',()=>queueMicrotask(refresh))
 }
-import {tools} from './lab/tools.js?v=sr119'
+import {tools} from './lab/tools.js?v=pick123'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -450,10 +457,33 @@ function run(chain) {
 }
 $('#run').onclick=()=>mode==='fast'&&lab.settings().accelerator==='wasm'?fast():run()
 $('#localModel').onchange=async e=>{
-  const file=weightKind()==='glow-fm'?lab.glowFile(e.target.files):e.target.files[0]
+  const selected=Array.from(e.target.files)
   e.target.value=''
-  if(file&&weightKind())return lab.openWeight(weightKind(),file)
-  return openModel(file)
+  if(!selected.length||lab.busy)return
+  if(mode!=='custom')return openModel(selected[0])
+  stop()
+  const ticket=token
+  working(true)
+  statusLine.textContent='Rozpoznávám model…'
+  try{
+    const match=await adapterFile(selected)
+    if(ticket!==token)return
+    if(!match)return openModel(selected[0])
+    working(false)
+    if(!lab.openWeight(match.kind,match.file)){
+      statusLine.textContent='Výběr adaptéru zrušen.'
+      return
+    }
+    delete files.custom
+    spec=null
+    selectWeight($('#families'),match.kind,match.title)
+    show(mode)
+    statusLine.textContent='Ověřeno · '+match.file.name+' · pokračuj v otevřeném adaptéru.'
+  }catch(error){
+    if(ticket!==token)return
+    working(false)
+    statusLine.textContent=error.message
+  }
 }
 async function openModel(file){
   if(!file||lab.busy)return
@@ -477,6 +507,7 @@ async function openModel(file){
     }
     if(ticket!==token)return
     if(details) {
+      if(weightKind())selectWeight($('#families'),null)
       spec=restoreInput('photo',details)
       $('#inRange').value=spec.input.range
       $('#outRange').value=spec.output.range
@@ -617,7 +648,7 @@ window.addEventListener('pagehide',()=>{if(!$('#cancel').hidden){clear();statusL
 
 mountHardware(()=>lab.describe(),()=>!!pending||lab.busy)
 
-import {setupImport} from './live/import-models.js?v=bulk117'
+import {setupImport,adapterFile} from './live/import-models.js?v=pick123'
 setupImport()
 $('.cleanupLink').addEventListener('click',event=>{
   if(pending||lab.busy||!$('#cancel').hidden){

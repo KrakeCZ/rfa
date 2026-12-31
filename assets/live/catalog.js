@@ -8,7 +8,15 @@ export function catalog(container,open){
     new Option(name+' · '+url.split('?')[0].split('.').pop().toUpperCase(),i)))
   // Only the photo studio has a sequence/RAW adapter. Reuse its download table.
   const rows=[...document.querySelectorAll('#modely tr[data-format]')]
-  for(const row of rows)select.add(new Option(row.cells[0].textContent+' · '+row.dataset.format,select.length))
+  for(const row of rows){
+    const option=new Option(row.cells[0].textContent+' · '+row.dataset.format,select.length)
+    const link=row.querySelector('[data-adapter]')
+    if(link){
+      option.dataset.weightKind=link.dataset.adapter
+      if(link.dataset.variant)option.dataset.variant=link.dataset.variant
+    }
+    select.add(option)
+  }
   const help=container.querySelector('p')
   const extra=document.createElement('p')
   download.after(extra)
@@ -59,4 +67,13 @@ export function catalog(container,open){
     finally{button.disabled=false}
   }
   return ()=>rows[select.selectedIndex-profiles.length]?.querySelector('[data-adapter]')?.dataset.adapter
+}
+
+export function selectWeight(container,kind,title){
+  const select=container.querySelector('select')
+  const option=kind?[...select.options].find(({dataset})=>
+    dataset.weightKind===kind&&(!dataset.variant||dataset.variant===title)):select.options[0]
+  if(!option)throw Error('V katalogu chybí adaptér pro tyto váhy.')
+  select.selectedIndex=option.index
+  select.dispatchEvent(new Event('change'))
 }

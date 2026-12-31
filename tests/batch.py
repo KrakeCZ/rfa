@@ -30,7 +30,45 @@ def dng(exposure=None,level=None,iso=100):
     return bytes((buf+bytes(4)+extra).ljust(1024,b'\0'))+pack('128H',*[100+24*i if level is None else level for i in range(128)])*96
 
 
+def adapter_picker(browser,url):
+    """Use a synthetic digest in an isolated tab. Never load a model runtime."""
+    import hashlib, json
+    p=browser.new_page(viewport={'width':360,'height':800})
+    size=10*1024*1024
+    digest=hashlib.sha256(bytes(size)).hexdigest()
+    weights={digest:dict(name='outdoor',family='fastllve',size=size)}
+    p.route('**/fastllve-recipe.js',lambda route:route.fulfill(
+        content_type='text/javascript',body='export const weights='+json.dumps(weights)))
+    p.goto(url)
+    p.wait_for_selector('#before[data-ready]')
+    p.click('#custom')
+    assert p.locator('#localModel').evaluate('e=>e.multiple && !e.accept')
+    def choose(last):
+        p.evaluate("""async ([size,last])=>{
+          const input=document.querySelector('#localModel')
+          const bytes=new Uint8Array(size)
+          bytes[size-1]=last
+          const transfer=new DataTransfer()
+          transfer.items.add(new File([bytes],'renamed (2).pth'))
+          input.files=transfer.files
+          await input.onchange({target:input})
+        }""",[size,last])
+    choose(1)
+    expect(p.locator('#status')).to_contain_text('Neznámý otisk')
+    assert not p.locator('#ports').evaluate('e=>e.open')
+    choose(0)
+    expect(p.locator('#sequenceMode')).to_have_value('fastllve')
+    expect(p.locator('#families option:checked')).to_contain_text('Outdoor')
+    assert p.locator('#portModel').evaluate('e=>e.files[0].name')=='renamed (2).pth'
+    p.set_input_files('#localModel',dict(name='broken.ckpt',mimeType='application/octet-stream',buffer=b'bad'))
+    expect(p.locator('#status')).to_contain_text('TAESD3')
+    assert p.locator('#portModel').evaluate('e=>e.files[0].name')=='renamed (2).pth'
+    p.close()
+    print('Automatic adapter, variant, damaged weights and retained selection passed',flush=True)
+
+
 def batch_test(browser,url,graph):
+    adapter_picker(browser,url)
     p=browser.new_page(viewport={'width':360,'height':800})
     p.goto(url)
     p.wait_for_selector('#before[data-ready]')
@@ -38,6 +76,9 @@ def batch_test(browser,url,graph):
         return dict(name=name,mimeType='application/octet-stream',buffer=buf)
     p.click('#modely summary')
     sample=[file('one.tflite',graph),file('copy.tflite',graph),file('bad.onnx',b'bad')]
+    p.set_input_files('#modelFiles',[file('model.ckpt (1).data-00000-of-00001',b'bad')])
+    expect(p.locator('#modelReview')).to_contain_text('model.ckpt (1).data-00000-of-00001')
+    expect(p.locator('#modelReview input')).to_have_count(0)
     p.set_input_files('#modelFiles',sample)
     expect(p.locator('#modelReview input')).to_have_count(1)
     expect(p.locator('#modelReview')).to_contain_text('Duplicita')
