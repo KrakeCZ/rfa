@@ -705,3 +705,23 @@ Každý řádek porovnává 73 506 816 znamének ve 120 vrstvách a 65 536 výst
 Vstup sign prošel i bez přepisu interpolace. Na dark se po přepisu objevila první změna znaménka na indexu 75 124 ve vrstvě 32. Maximální odchylka RAW mírně vzrostla. Test na dark proto správně končí neúspěchem kvůli změnám znamének, i když RAW splnil limit. Další kontrola má porovnat mezivýsledky před tímto bodem.
 
 Tyto výsledky platí pro Chromium 158 se SwiftShaderem na uvedených vstupech. Kandidát nepřebírá opravy z reference, ale mezivýsledky procházejí pamětí hostitele. Test nedokládá provedení všech operací na fyzickém GPU ani výkon na Adrenu. Přepínače jsou jen pro diagnostiku. Běžný export, váhy a tolerance zůstávají stejné.
+
+### Vision Studio V1.0 · provozní změny P1
+
+- Automatický kontrast dlaždicové fotografie používá jeden histogram pro celý obraz. Nad 2 097 152 pixelů probíhá sběr histogramu a úprava ve dvou průchodech s nejvýše 8 MiB na jedno načtení RGBA. Limit se týká načítaného pásu, plátno s výsledkem zůstává v plném rozlišení. Test porovnává výstup po jednotlivých bajtech.
+- BRVE používá stávající CPU nebo hybridní cestu. Opakované odkazy na stejný snímek v časovém okně se normalizují jednou. Pro trojici totožných vstupů 128 × 128 × 4 klesl počet odečtů vzorků ze 196 608 na 65 536. Odlišné snímky se zpracují každý zvlášť. Experimentální celý graf WebGPU zůstává mimo export. Limit RAW zůstává 1/255.
+- Pro BRVE a FastLLVE používá video pomocný obraz do 128 řádků, pro RealBasicVSR do 256. Při šířce 3840 px zabírá pomocné RGBA pro BRVE 1,875 MiB oproti 31,64 MiB pro 2160 řádků. Jde o velikost jedné alokace. FastLLVE v sériovém exportu recykluje také výstupní a čtecí buffer WebGPU. Při chybě zápisu se i nadále uvolní model.
+- Kamera znovu ověří stav stopy po načtení seznamu objektivů. Ukončenou stopu uvolní a použije zbývající pokusy o připojení.
+
+Lokální integrace s původními vahami po sestavení webu vyžaduje Chromium, Playwright, FFmpeg a adresář s brve.pth a indoor.pth. Proměnná CHECK_BANDS ověří i spodní část videa FastLLVE přes hranici 128 řádků.
+
+```sh
+VIDEO_FAMILY=brve python tests/sequence_video.py /cesta/k/vaham
+VIDEO_FAMILY=brve CHECK_GPU=1 python tests/sequence_video.py /cesta/k/vaham
+VIDEO_FAMILY=fastllve CHECK_BANDS=1 python tests/sequence_video.py /cesta/k/vaham
+VIDEO_FAMILY=fastllve CHECK_GPU=1 python tests/sequence_video.py /cesta/k/vaham
+```
+
+Test videa v prohlížeči zvlášť ověřil 300 snímků 3840 × 2160 a 1 860 snímků 128 × 72 se zvukem. Používá průchozí zpracování dlaždic. Tato zkouška měří funkčnost kodeku a exportu. Rychlost sítí na fyzickém Adrenu a dlouhodobá teplota telefonu vyžadují měření na zařízení.
+
+Na SwiftShaderu v Chromiu 158 překročil FastLLVE s oknem sedmi snímků při souběhu s dalšími testy 240 sekund. V samostatném běhu s čekáním do 600 sekund dokončil všech šest snímků 96 × 64 na WebGPU se zvukem AAC. BRVE dokončilo čtyři snímky 64 × 48 na CPU i v hybridu. Kontrola CPU před změnami a po nich dala stejný otisk dekódovaných jasových hodnot. Modely nejsou součástí webu ani automatických testů v GitHub Actions.

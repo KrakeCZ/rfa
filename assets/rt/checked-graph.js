@@ -17,7 +17,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
     readback=null
     try{old?.tensor.dispose()}finally{old?.buffer.destroy();old?.staging.destroy()}
   }
-  // BRVE has a fixed output. Bind both ends of the GPU graph once
+  // BRVE and serial FastLLVE tiles have fixed outputs. Bind both ends of the GPU graph once
   // and copy directly from mapped staging memory to the caller's array.
   function bindOutput(dims){
     const {ort}=engine,device=ort.env?.webgpu?.device
@@ -75,7 +75,7 @@ export async function checkedGraph(bytes,gpu,disableFusion=false,open=openGraph,
     const tensor=shared??new runtime.ort.Tensor('float32',data,shape)
     let result
     try{
-      const target=shared&&split?bindOutput(expected):null
+      const target=shared&&(split||reuseInput&&destination)?bindOutput(expected):null
       result=(await runtime.session.run({[input]:tensor},target?{[output]:target.tensor}:undefined))[output]
       if(target&&result!==target.tensor)throw Error('WebGPU nepoužilo připravený výstup.')
       if(result.type!=='float32'||result.dims.join()!==expected.join())throw Error('Chybný tvar výstupu.')
@@ -191,6 +191,7 @@ export async function exportGraph(bytes,gpu,disableFusion=false,open=openGraph,s
       if(!gpu||!error.retryCPU)throw error
       gpu=false
       quality.fallback=true
+      split=null
       try{await active.close()}catch{}
       active=await checkedGraph(bytes,false,disableFusion,launch,null,false,false)
       return active.run(...args)

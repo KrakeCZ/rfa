@@ -1,4 +1,4 @@
-import {afterModel} from '../live/effects.js?v=studio2'
+import {canvasContrast} from '../live/effects.js?v=p142'
 export const canvas=(width,height)=>Object.assign(document.createElement('canvas'),{width,height})
 export const ctx=c=>c.getContext('2d',{willReadFrequently:true})
 function count(length,tile) {
@@ -88,11 +88,7 @@ export async function tiled(img,config,process,progress) {
     out.drawImage(row.canvas,0,y*scale)
   }
   // Global contrast avoids a different histogram per tile.
-  if(tuning.contrast){
-    const data=out.getImageData(0,0,W,H)
-    afterModel(data.data,null,{color:'rgb',contrast:true,tone:tuning.tone})
-    out.putImageData(data,0,0)
-  }
+  if(tuning.contrast)canvasContrast(out,W,H,tuning.tone)
   out.globalAlpha=1-tuning.strength/100
   out.drawImage(img,0,0,W,H)
   out.globalAlpha=1

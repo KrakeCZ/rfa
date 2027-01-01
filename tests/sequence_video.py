@@ -14,6 +14,8 @@ from browser import ROOT, Handler, TestServer, sync_playwright
 
 def verify(browser, url, weights, folder, family):
     raw = family == 'brve'
+    # Cross the 128-row boundary with an uneven last band on demand.
+    height = 162 if os.getenv('CHECK_BANDS') == '1' else 64
     page = browser.new_page(viewport={'width': 390, 'height': 820})
     page.goto(url)
     page.wait_for_selector('#before[data-ready]')
@@ -40,7 +42,7 @@ def verify(browser, url, weights, folder, family):
     else:
         page.select_option('#windowFrames', '7')
         clip = folder / 'clip.mp4'
-        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=96x64:r=10:d=0.6',
+        subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', f'testsrc2=s=96x{height}:r=10:d=0.6',
                         '-f', 'lavfi', '-i', 'sine=d=0.6', '-c:v', 'libx264', '-c:a', 'aac', clip], check=True)
         page.set_input_files('#portFiles', clip)
     if os.getenv('CHECK_GPU') == '1':
@@ -65,13 +67,21 @@ def verify(browser, url, weights, folder, family):
         'ffprobe', '-v', 'error', '-count_frames', '-show_streams', '-of', 'json', result]))['streams']
     video, = [s for s in streams if s['codec_type'] == 'video']
     assert int(video['nb_read_frames']) == (4 if raw else 6)
-    assert (video['width'], video['height']) == ((64, 48) if raw else (96, 64))
+    assert (video['width'], video['height']) == ((64, 48) if raw else (96, height))
     assert [s['codec_name'] for s in streams if s['codec_type'] == 'audio'] == ([] if raw else ['aac'])
     if raw:
         pixels = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', result, '-pix_fmt', 'gray',
                                           '-f', 'rawvideo', '-'])
         means = [sum(pixels[i:i+3072])/3072 for i in range(0, len(pixels), 3072)]
         assert all(a < b for a, b in zip(means, means[1:])), means
+    elif height > 128:
+        pixels = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', result, '-pix_fmt', 'gray',
+                                          '-f', 'rawvideo', '-'])
+        frame = height * 96
+        assert len(pixels) == frame * 6
+        for start in range(0, len(pixels), frame):
+            bottom = pixels[start + 128*96:start + frame]
+            assert max(bottom) > min(bottom), 'Missing bottom band'
     status = page.inner_text('#labStatus')
     print(status, flush=True)
     if os.getenv('CHECK_GPU') == '1':

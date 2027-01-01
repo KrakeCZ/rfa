@@ -52,7 +52,7 @@ export async function blendFrames({data,shape,sensors,images},predict,report,{ed
   const rows=writeRows?Math.min(side,H):H
   function buffer(key,length){
     if(scratch[key]?.length!==length)scratch[key]=new Float32Array(length)
-    else scratch[key].fill(0)
+    else if(key!=='tile')scratch[key].fill(0)
     return scratch[key]
   }
   const sums=buffer('sums',rows*W*c),weights=buffer('weights',rows*W)
@@ -61,25 +61,34 @@ export async function blendFrames({data,shape,sensors,images},predict,report,{ed
   let done=0
   async function addTile(x,y){
     let dst=0
-    for(let t=0;t<count;t++)for(let row=0;row<edge;row++){
-      const start=((t*h+Math.min(y+row,h-1))*w+x)*c
-      const n=Math.min(edge,w-x)*c
-      if(sensors?.length){
-        const raw=sensors[t],v=2*Math.min(y+row,h-1)
-        for(let j=0;j<n;j++){
-          const k=j%4,u=2*(x+(j>>2))
-          const black=raw.blackAt?raw.blackAt(u+(k&1),v+(k>>1)):Array.isArray(raw.black)?raw.black[k]:raw.black
-          const sample=raw.at(u+(k&1),v+(k>>1))
-          const value=(sample-black)/(raw.white-(raw.maxBlack??black))*ratio
-          tile[dst+j]=lrid?value:Math.min(1,Math.max(0,value))
-        }
-      }else{
-        const pixels=images?images[t]:data
-        const base=images?start-t*h*w*c:start
-        for(let j=0;j<n;j++)tile[dst+j]=pixels[base+j]/255
+    for(let t=0;t<count;t++){
+      // BRVE pads a single photo and clip boundaries with identical sensor objects.
+      if(t&&sensors?.[t]&&sensors[t]===sensors[t-1]){
+        const plane=edge*edge*c
+        tile.copyWithin(dst,dst-plane,dst)
+        dst+=plane
+        continue
       }
-      for(let j=n;j<edge*c;j++)tile[dst+j]=tile[dst+j-c]
-      dst+=edge*c
+      for(let row=0;row<edge;row++){
+        const start=((t*h+Math.min(y+row,h-1))*w+x)*c
+        const n=Math.min(edge,w-x)*c
+        if(sensors?.length){
+          const raw=sensors[t],v=2*Math.min(y+row,h-1)
+          for(let j=0;j<n;j++){
+            const k=j%4,u=2*(x+(j>>2))
+            const black=raw.blackAt?raw.blackAt(u+(k&1),v+(k>>1)):Array.isArray(raw.black)?raw.black[k]:raw.black
+            const sample=raw.at(u+(k&1),v+(k>>1))
+            const value=(sample-black)/(raw.white-(raw.maxBlack??black))*ratio
+            tile[dst+j]=lrid?value:Math.min(1,Math.max(0,value))
+          }
+        }else{
+          const pixels=images?images[t]:data
+          const base=images?start-t*h*w*c:start
+          for(let j=0;j<n;j++)tile[dst+j]=pixels[base+j]/255
+        }
+        for(let j=n;j<edge*c;j++)tile[dst+j]=tile[dst+j-c]
+        dst+=edge*c
+      }
     }
     const result=await predict(tile,[1,count,edge,edge,c])
     if(!(result instanceof Float32Array)||result.length!==side*side*c||!result.every(Number.isFinite))
@@ -150,7 +159,7 @@ export async function splitBrve(bytes,decoder=false){
 // Compare the actual export split against the unmodified model. The two
 // executions share no intermediate outputs. Only the diagnostic uses both.
 export async function probeFusion(bytes,split,report=()=>{},create){
-  create??=(await import('./checked-graph.js?v=tiles122')).checkedGraph
+  create??=(await import('./checked-graph.js?v=p142')).checkedGraph
   const dims=[1,3,128,128,4],out=[1,128,128,4]
   let seed=3
   const noise=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)
@@ -185,7 +194,7 @@ export async function probeFusion(bytes,split,report=()=>{},create){
 
 export async function probeTemporal(family,file,count,decoder,report){
   const {bytes}=await materializeSequence(family,file)
-  const {checkedGraph}=await import('./checked-graph.js?v=tiles122')
+  const {checkedGraph}=await import('./checked-graph.js?v=p142')
   const vsr=family==='realbasicvsr',glow=family==='glow-fm',edge=vsr?64:glow?256:128
   if(vsr)count=3
   const c=family==='brve'||family==='two-shots'?4:3
@@ -218,7 +227,7 @@ export async function openTemporal(family,file,ratio=1,gpu=false,decoder=false,t
   const max=lrid?16:300
   if(shots&&(!Number.isFinite(ratio)||ratio<1||ratio>max))throw Error('Pro tento model nastav poměr expozic od 1 do '+max+'.')
   if(typeof decoder!=='boolean'&&!(gpu&&family==='brve'&&decoder==='fusion'))throw Error('Kontrolní graf patří do diagnostiky.')
-  const {exportGraph}=await import('./checked-graph.js?v=tiles122')
+  const {exportGraph}=await import('./checked-graph.js?v=p142')
   // ORT fusion can remove a required Cast in the GLOW mapping block.
   const split=gpu&&family==='brve'?await splitBrve(bytes,decoder):null
   const graph=await exportGraph(bytes,gpu,glow,undefined,split,family==='fastllve',threads)

@@ -1,4 +1,4 @@
-import {openTemporal,previewRaw} from './temporal.js?v=brve124'
+import {openTemporal,previewRaw} from './temporal.js?v=p142'
 import {nativeShape} from './sequences.js?v=raw107'
 import {readCFA} from '../lab/cfa.js?v=raw107'
 import {videoSize} from '../lab/video-size.js?v=sr103'
@@ -152,7 +152,7 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
     const target=temp?new m.StreamTarget(temp.writable,{chunked:true,chunkSize:2**20}):new m.BufferTarget()
     output=new m.Output({format,target})
     const canvas=new OffscreenCanvas(w,h),ctx=canvas.getContext('2d')
-    const image=ctx.createImageData(w,h)
+    const image=ctx.createImageData(w,Math.min(h,vsr?256:128))
     const video=new m.CanvasSource(canvas,{codec,bitrate})
     output.addVideoTrack(video)
     const sound=audio&&new m.EncodedAudioPacketSource(ac)
@@ -168,10 +168,11 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
       nextRow+=rows
       const band=rgb?.subarray(0,values.length/4*3)
       const pixels=matrix?colors.colorPreview(values,matrix,band):raw?previewRaw(values,band):values
-      for(let i=0,j=y*w*4;i<pixels.length;){
+      for(let i=0,j=0;i<pixels.length;){
         image.data[j++]=255*pixels[i++];image.data[j++]=255*pixels[i++]
         image.data[j++]=255*pixels[i++];image.data[j++]=255
       }
+      ctx.putImageData(image,0,y,0,0,w,rows)
     }
     async function pictures(){
       for await(const group of windows(source,count)){
@@ -183,7 +184,6 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
         nextRow=0
         await graph.render(packed,(tile,fraction)=>progress('Snímek '+(frames+1)+' · dlaždice '+tile,Math.min(.99,(timestamp+dt*fraction)/duration)),writeRows)
         if(nextRow!==h)throw Error('Model nedodal celý snímek. Aktualizuj uloženou aplikaci.')
-        ctx.putImageData(image,0,0)
         await video.add(timestamp,dt)
         end=timestamp+dt
         frames++
@@ -211,8 +211,9 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
     return {blob,ext,quality:graph.quality,info:info+(disk?' · zápis na disk':'')}
   }finally{
     if(output?.state==='started')await output.cancel().catch(()=>{})
-    await temp?.dispose()
-    input?.dispose()
-    await graph?.close()
+    try{await temp?.dispose()}
+    finally{
+      try{input?.dispose()}finally{await graph?.close()}
+    }
   }
 }

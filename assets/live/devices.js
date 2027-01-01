@@ -42,6 +42,8 @@ export async function connect(devices,wanted,id,current,show,rate=24,signal,pref
       if(!track||track.readyState==='ended')throw new DOMException('No video','NotReadableError')
       const list=await cameras(devices,signal)
       if(signal?.aborted||!current()){close(stream);return}
+      // A lens can disappear while the browser is enumerating cameras.
+      if(track.readyState==='ended')throw new DOMException('Camera disconnected','NotReadableError')
       const info=track.getSettings?.()||{}
       const selected=info.deviceId||list.find(d=>d.label&&d.label===track.label)?.deviceId||video.deviceId?.exact
       show(list,selected)

@@ -960,3 +960,111 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
   assert.throws(()=>checkPatch(new Int32Array(1048577),new Float32Array(1048577),1048577))
   console.log('BRVE compact patch bounds, lengths, signed zeros and invalid values passed')
 }
+
+{
+  const {canvasContrast,afterModel}=await import('../assets/live/effects.js')
+  const tone={gamma:1.05,ev:1.5,gain:89,brightness:-4}
+  for(const [w,h] of [[11,7],[2048,1027]]){
+    const rgba=Uint8ClampedArray.from({length:w*h*4},(_,i)=>
+      i%4===3?255:(i%113)+(i>=w*1024*4?120:0))
+    const expected=rgba.slice()
+    afterModel(expected,null,{contrast:true,color:'rgb',tone})
+    let peak=0
+    canvasContrast({
+      getImageData(x,y,width,height){
+        const data=rgba.slice(y*w*4,(y+height)*w*4)
+        peak=Math.max(peak,data.length)
+        return {data}
+      },
+      putImageData({data},x,y){rgba.set(data,y*w*4)}
+    },w,h,tone)
+    assert.ok(peak<=8*1024*1024)
+    assert.deepEqual(rgba,expected)
+  }
+  console.log('Global photo contrast matches full-frame bytes with bounded readback')
+}
+
+{
+  const {connect}=await import('../assets/live/devices.js')
+  let opens=0,stops=0,track
+  const devices={
+    async getUserMedia(){
+      opens++
+      track={readyState:'live',label:'rear',stop(){stops++}}
+      const tracks=[track]
+      return {getTracks:()=>tracks,getVideoTracks:()=>tracks}
+    },
+    async enumerateDevices(){if(opens===1)track.readyState='ended';return []}
+  }
+  const picked=await connect(devices,'environment',null,()=>true,()=>{})
+  assert.equal(picked.track.readyState,'live')
+  assert.deepEqual([opens,stops],[2,1])
+  picked.track.stop()
+  console.log('Disconnected camera retired before publishing the lens')
+}
+
+{
+  let reads=0
+  const raw={black:0,white:1023,at(x,y){reads++;return (x+y)%1024}}
+  const shape=[1,3,128,128,4],plane=128*128*4
+  const scratch={}
+  for(const repeat of [true,false]){
+    const sensors=repeat?[raw,raw,raw]:[raw,{...raw},{...raw}]
+    reads=0
+    await blendFrames({shape,sensors},async tile=>{
+      assert.deepEqual(tile.subarray(0,plane),tile.subarray(plane,2*plane))
+      assert.deepEqual(tile.subarray(0,plane),tile.subarray(2*plane))
+      return tile.subarray(plane,2*plane)
+    },()=>{},{scratch})
+    assert.equal(reads,repeat?plane:3*plane)
+    scratch.tile.fill(NaN)
+  }
+  console.log('Repeated BRVE input normalized once without mixing separate frames')
+}
+
+{
+  const {exportGraph}=await import('../assets/rt/checked-graph.js')
+  const previous={GPUBufferUsage:globalThis.GPUBufferUsage,GPUMapMode:globalThis.GPUMapMode}
+  globalThis.GPUBufferUsage={STORAGE:1,COPY_SRC:2,COPY_DST:4,MAP_READ:8}
+  globalThis.GPUMapMode={READ:1}
+  let allocated=0,destroyed=0,mapped=0,unmapped=0,disposed=0
+  const device={
+    createBuffer({size}){
+      allocated++
+      return {data:new Float32Array(size/4),destroy(){destroyed++},
+        async mapAsync(){mapped++},getMappedRange(){return this.data.buffer},unmap(){unmapped++}}
+    },
+    createCommandEncoder(){return {
+      copyBufferToBuffer(src,a,dst,b,size){assert.equal(size,src.data.byteLength);dst.data.set(src.data)},
+      finish(){return {}}
+    }},
+    queue:{writeBuffer(buffer,offset,data){buffer.data.set(data)},submit(){}}
+  }
+  class Tensor{
+    static fromGpuBuffer(buffer,{dims,dataType}){
+      return {buffer,dims,type:dataType,dispose(){disposed++}}
+    }
+  }
+  const graph=await exportGraph('fast',true,false,async(_,backend)=>{
+    assert.equal(backend,'webgpu')
+    return {ort:{Tensor,env:{webgpu:{device}}},verify(){},session:{release(){},
+      async run({frames},{result}){
+        result.buffer.data[0]=frames.buffer.data[0]*2
+        return {result}
+      }}}
+  },null,true)
+  try{
+    for(let i=1;i<=128;i++){
+      const result=await graph.runTile('frames','result',Float32Array.of(i),[1],[1])
+      assert.equal(result[0],2*i)
+    }
+  }finally{
+    await graph.close()
+    for(const [key,value] of Object.entries(previous)){
+      if(value===undefined)delete globalThis[key]
+      else globalThis[key]=value
+    }
+  }
+  assert.deepEqual([allocated,destroyed,disposed,mapped,unmapped],[3,3,2,128,128])
+  console.log('FastLLVE reuses and frees both GPU tensors and the staging buffer')
+}

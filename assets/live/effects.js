@@ -10,7 +10,10 @@ export function beforeModel(pixels,{color}) {
 function levels(pixels) {
   const bins=new Uint32Array(256)
   for(let i=0;i<pixels.length;i+=4)bins[luma(pixels,i)]++
-  const trim=Math.floor(pixels.length/400)
+  return histogramLevels(bins,pixels.length/4)
+}
+function histogramLevels(bins,count){
+  const trim=Math.floor(count/100)
   let lo=0,hi=255,left=0,right=0
   while(lo<255&&left+bins[lo]<=trim)left+=bins[lo++]
   while(hi>0&&right+bins[hi]<=trim)right+=bins[hi--]
@@ -35,9 +38,9 @@ export function applyTone(pixels,tone){
     pixels[i+2]=lut[pixels[i+2]]
   }
 }
-export function afterModel(pixels,source,{color,contrast,tone}){
+export function afterModel(pixels,source,{color,contrast,tone},globalLevels){
   if(color==='rgb'&&!contrast)return applyTone(pixels,tone)
-  const [gain,lo]=contrast?levels(pixels):[1,0]
+  const [gain,lo]=contrast?(globalLevels??levels(pixels)):[1,0]
   for(let i=0;i<pixels.length;i+=4) {
     const y=luma(pixels,i)
     const target=Math.max(0,Math.min(255,(y-lo)*gain))
@@ -49,4 +52,27 @@ export function afterModel(pixels,source,{color,contrast,tone}){
     }
   }
   applyTone(pixels,tone)
+}
+
+// Bound the RGBA readback to 8 MiB while keeping one histogram for all tiles.
+export function canvasContrast(ctx,w,h,tone){
+  const rows=Math.max(1,Math.floor(2097152/w))
+  const tuning={color:'rgb',contrast:true,tone}
+  if(h<=rows){
+    const patch=ctx.getImageData(0,0,w,h)
+    afterModel(patch.data,null,tuning)
+    ctx.putImageData(patch,0,0)
+    return
+  }
+  const bins=new Uint32Array(256)
+  for(let y=0;y<h;y+=rows){
+    const {data}=ctx.getImageData(0,y,w,Math.min(rows,h-y))
+    for(let i=0;i<data.length;i+=4)bins[luma(data,i)]++
+  }
+  const limits=histogramLevels(bins,w*h)
+  for(let y=0;y<h;y+=rows){
+    const patch=ctx.getImageData(0,y,w,Math.min(rows,h-y))
+    afterModel(patch.data,null,tuning,limits)
+    ctx.putImageData(patch,0,y)
+  }
 }
