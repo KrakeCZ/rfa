@@ -606,3 +606,50 @@ Chromium 158, SwiftShader, váhy LLRVD. Každý běh porovnává 73 506 816 znam
 Všechny kombinace byly zamítnuty. Ponechání optimalizací v pátém segmentu u dark neodstranilo změnu na indexu 661 213. Číslo první změny samo neurčuje místo vzniku odchylky. U sign režim down sice mírně snížil počet překročení limitu, ale zvětšil maximální i průměrnou chybu. Režimy se nevybírají podle vstupu při exportu. Test neměří rychlost telefonu.
 
 [Optimalizace ONNX Runtime](https://onnxruntime.ai/docs/performance/model-optimizations/graph-optimizations.html) a [pravidla vyhodnocování WGSL](https://www.w3.org/TR/2025/CRD-WGSL-20251015/#reassociation-fusion) popisují různé úrovně změn výpočtu. Tyto pokusy neurčují konkrétní sloučenou operaci ani nezaručují shodu na jiném zařízení.
+
+### BRVE · dělení při výpočtu výběrového rozptylu v DACA
+
+Výsledky v předchozí tabulce platí pro původní shader v commitu `801eb99`. Nový diagnostický shader určuje počet pixelů z poměru délek vstupu a výstupu. Vstup obsahuje jednu mapu pro každou kombinaci snímku a kanálu, výstup jeden koeficient pro každou takovou mapu. Obě varianty dělí součet čtverců odchylek stejnou matematickou hodnotou N − 1. Změnil se způsob získání dělitele. V kontrolním běhu s prvními 13 větvemi DACA se při stejných vstupech shodovaly součty čtverců s WASM. Při konstantním děliteli se lišily už podíly. Přesnou instrukci překladače jsme neověřovali.
+
+```sh
+python tests/brve_daca.py BRVE_LLRVD.pth --sample sign
+python tests/brve_daca.py BRVE_LLRVD.pth --sample dark --seed 7231
+python tests/brve_chain.py BRVE_LLRVD.pth --sample sign --optimization disabled --seed 7231 --dynamic-variance
+python tests/brve_chain.py BRVE_LLRVD.pth --sample dark --optimization disabled --seed 7231 --dynamic-variance
+```
+
+První dva příkazy záměrně izolují výpočet pozornosti. Referenční graf WASM vrátí hodnoty před Sign a očekávané koeficienty. Obě varianty WGSL dostanou totožné vstupy. Kontrola vyžaduje všech 76 větví a přesnou shodu všech 11 664 koeficientů dynamické varianty. Pro tento test je nutné držet v paměti velké mezivýsledky. Poslední dva příkazy kontrolují samostatný průchod celým grafem bez dosazování referenčních hodnot do výpočtu.
+
+Chromium 158, SwiftShader, váhy LLRVD. Počty odlišných koeficientů vůči WASM na vzorek.
+
+| Vstup | Konstantní dělitel | Dynamický dělitel |
+|---|---:|---:|
+| sign | 458 | 0 |
+| dark 7231 | 184 | 0 |
+| dark 3 | 182 | 0 |
+| dark 42 | 169 | 0 |
+| dark 65535 | 196 | 0 |
+
+Celkem se při konstantním děliteli lišilo 1 189 z 58 320 koeficientů, při dynamickém žádný. Bez `--dynamic-variance` používá celý graf původní konstantní dělitel. V běžném exportu se nic nemění.
+
+#### Prvních pět vrstev před Sign
+
+```sh
+python tests/brve_prefix.py BRVE_LLRVD.pth --seed 7231
+python tests/brve_prefix.py BRVE_LLRVD.pth --seed 7231 --optimization disabled
+```
+
+Oba příkazy používají dynamický dělitel. Kandidát počítá samostatně, až poté test vyhodnotí zkrácenou referenci WASM. Pátý segment dostává dodatečný výstup pro kontrolu. Samotné přidání výstupu může ovlivnit optimalizace. Na dark 7231 se s výchozími optimalizacemi shodovalo všech 5 898 240 sledovaných hodnot. Při vypnutých optimalizacích se ve druhé vrstvě lišilo 136 062 hodnot, ale teprve v páté došlo ke změně znaménka na indexu 661 213 (od nuly). Reference měla −7,45058 × 10⁻⁹ a kandidát +2,23517 × 10⁻⁸. Druhý příkaz proto skončil chybou. Test vyžaduje přesnou shodu před Sign a nehodnotí konečný RAW.
+
+#### Celý graf s dynamickým dělitelem
+
+Pro výchozí optimalizace nahraď v příkazech pro brve_chain.py volbu `--optimization disabled` volbou `--optimization default`. Všech 120 binárních vrstev se kontroluje proti WASM. Každý vzorek má 65 536 výstupních hodnot RAW.
+
+| Vstup | Optimalizace | První změna | Změny znamének | RAW nad 1/255 | Největší rozdíl RAW | Průměrná absolutní chyba |
+|---|---|---:|---:|---:|---:|---:|
+| sign | disabled | 83 | 605 208 | 824 | 0,011318 | 0,001067 |
+| dark 7231 | disabled | 5 | 2 039 869 | 0 | 0,002917 | 0,000339 |
+| sign | default | 14 | 1 714 327 | 4 823 | 0,013553 | 0,001639 |
+| dark 7231 | default | 15 | 1 722 836 | 0 | 0,002715 | 0,000326 |
+
+Všechny čtyři běhy skončily zamítnutím kvůli změnám znamének. Na sign při vypnutých optimalizacích vzrostl počet překročení limitu z 278 na 824 a s výchozími optimalizacemi ze 4 744 na 4 823. Přesná shoda izolované DACA nestačí ke shodě celého grafu. Při souběhu několika náročných diagnostik spadly testovací karty Chromia. Tyto neúplné pokusy jsou vyloučeny, tabulka zahrnuje jen dokončené průchody. Rychlost ani numerická shoda na fyzickém Adrenu zde nebyly měřeny.

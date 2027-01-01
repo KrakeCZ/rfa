@@ -86,7 +86,7 @@ SOFTWARE.
   // One workgroup per frame. Reproduce the observed WASM reductions, then
   // convolve the three statistics across neighbouring channels.
   async function attentionPipeline(edge,shape){
-    const key='attention'+edge+':'+shape?.c
+    const key=['attention',edge,shape?.c,!!shape?.dynamic].join()
     if(!pipelines.has(key)){
       const module=device.createShaderModule({code:`
         @group(0) @binding(0) var<storage,read> x:array<f32>;
@@ -114,7 +114,9 @@ SOFTWARE.
               squares+=delta*delta;
             }
             let pair=magnitude.xy+magnitude.zw;
-            stats[c]=vec3f((pair.x+pair.y)/f32(count),mean,sqrt(squares/f32(count-1u)+1e-6));
+            // Compare runtime division with the original constant divisor.
+            let pixels=${shape?.dynamic?'arrayLength(&x)/arrayLength(&dst)':'count'};
+            stats[c]=vec3f((pair.x+pair.y)/f32(count),mean,sqrt(squares/f32(pixels-1u)+1e-6));
           }
           workgroupBarrier();
           if(c>=channels){return;}
@@ -181,6 +183,35 @@ SOFTWARE.
       return {different,max}
     }finally{for(const b of allocated)b.destroy()}
   }
+  // Isolate attention with identical pre-Sign tensors, outside the chain test.
+  async function auditDaca(){
+    let seed=independent.seed
+    const data=Float32Array.from({length:196608},(_,i)=>independent.sample==='sign'?(i%199)/1000:
+      ((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)*.02)
+    const frames=new cpu.ort.Tensor('float32',data,[1,3,128,128,4])
+    let ref
+    try{
+      ref=await cpu.session.run({frames})
+      const rows=[]
+      for(const a of independent.daca){
+        const x=ref[a.input],target=ref[a.name]
+        const [batch,c,h,w]=x.dims
+        if(x.dims.length!==4||h!==w||h<2||c>96||target.data.length!==batch*c||
+            !x.data.every(Number.isFinite))throw Error('Invalid DACA input')
+        const inputs=[x.data,new Float32Array(a.weights)]
+        const row={layer:a.layer,total:batch*c}
+        for(const mode of ['constant','dynamic']){
+          row[mode]=await compare(inputs,target.data,1,0,h,false,true,{batch,c,dynamic:mode==='dynamic'})
+        }
+        rows.push(row)
+      }
+      if(errors.length)throw Error(errors.join())
+      return rows
+    }finally{
+      frames.dispose()
+      for(const t of Object.values(ref??{}))t.dispose()
+    }
+  }
   // Diagnostic host transfers only. The WASM result is used solely at the end.
   async function complete(){
     const {configs,stem,sample,sizes}=independent
@@ -189,7 +220,7 @@ SOFTWARE.
       sample==='flat'?.01:((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)*(sample==='dark'?.02:1))
     const input=Float32Array.from(data,(_,i)=>data[(Math.floor(i/65536)*16384+i%16384)*4+Math.floor(i/16384)%4]*stem.scale)
     const first=await compare([input,new Float32Array(stem.weights),new Float32Array(stem.bias)],new Float32Array(1179648),1,36,128,true)
-    const signs=[],state=new Map()
+    const signs=[],trace=[],state=new Map()
     const save=(name,data,dims,type='float32')=>state.set(name,{data,dims,type})
     save('frames',data,[1,3,128,128,4])
     save(stem.name,first.data,[3,24,128,128])
@@ -223,6 +254,38 @@ SOFTWARE.
           throw Error('Invalid convolution inputs')
         positions+=x.data.length
         signs.push({dims:x.dims,data:new Int8Array(x.data)})
+        if(independent.trace){
+          const name=independent.trace[i],pre=state.get(name)
+          if(pre.dims.join()!==x.dims.join()||pre.data.length!==1179648)
+            throw Error('Unexpected pre-Sign shape')
+          trace.push(pre)
+          if(i===independent.trace.length-1){
+            const frames=new cpu.ort.Tensor('float32',data,[1,3,128,128,4])
+            let expected
+            try{
+              expected=await cpu.session.run({frames})
+              return trace.map(({dims,data:actual},k)=>{
+                const t=expected[independent.trace[k]]
+                if(t.dims.join()!==dims.join())throw Error('Reference shape')
+                let different=0,flips=0,max=0,first
+                for(let j=0;j<actual.length;j++){
+                  const a=actual[j],b=t.data[j],d=Math.abs(a-b)
+                  if(!Number.isFinite(d)||Math.sign(a)!==signs[k].data[j])throw Error('Invalid pre-Sign')
+                  if(d)different++
+                  max=Math.max(max,d)
+                  if(Math.sign(a)!==Math.sign(b)){
+                    flips++
+                    first??={index:j,reference:b,candidate:a}
+                  }
+                }
+                return {layer:k+1,different,max,flips,first}
+              })
+            }finally{
+              frames.dispose()
+              for(const t of Object.values(expected??{}))t.dispose()
+            }
+          }
+        }
         const shape={co,c,k:ky,batch}
         const conv=await compare([x.data,w.data,b?.data??new Float32Array(co)],new Float32Array(batch*co*edge*edge),spec.stride,128,edge,true,false,shape)
         save(spec.dst,conv.data,[batch,co,edge,edge])
@@ -230,7 +293,7 @@ SOFTWARE.
         if(spec.attention){
           const a=spec.attention,t=state.get(a.input)
           if(c>96||t.data.length!==batch*c*h*h)throw Error('Unexpected attention shape')
-          const gain=await compare([t.data,new Float32Array(a.weights)],new Float32Array(batch*c),1,0,h,true,true,shape)
+          const gain=await compare([t.data,new Float32Array(a.weights)],new Float32Array(batch*c),1,0,h,true,true,{...shape,dynamic:independent.dynamicVariance})
           save(a.name,gain.data,[batch,c,1,1])
           state.delete(a.input)
         }
@@ -276,7 +339,7 @@ SOFTWARE.
           if(count)differences.push({layer:k+1,count,first})
           flips+=count
         }
-        return {layers,positions,sample,optimization:independent.optimization,seed:independent.seed,raw,flips,differences}
+        return {layers,positions,sample,dynamicVariance:!!independent.dynamicVariance,optimization:independent.optimization,seed:independent.seed,raw,flips,differences}
       }finally{
         for(const t of Object.values(tapped??{}))t.dispose()
         await audit.session.release()
@@ -285,6 +348,7 @@ SOFTWARE.
   }
   const results=[]
   try{
+    if(independent.daca)return await auditDaca()
     if(independent.complete)return await complete()
     if(chain){
       let pos=sizes[0]

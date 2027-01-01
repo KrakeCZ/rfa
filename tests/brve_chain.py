@@ -166,11 +166,21 @@ if __name__ == "__main__":
         default="default",
         help="Disable ORT graph optimizations in down12/down23, all segments or all except segment 5",
     )
+    parser.add_argument(
+        "--dynamic-variance",
+        action="store_true",
+        help="Derive the DACA sample variance divisor from storage sizes",
+    )
     args = parser.parse_args()
     if not 0 <= args.seed < 2**32:
         parser.error("Use a uint32 seed")
     parts, options = build(args.weights)
-    options.update(sample=args.sample, seed=args.seed, optimization=args.optimization)
+    options.update(
+        dynamicVariance=args.dynamic_variance,
+        sample=args.sample,
+        seed=args.seed,
+        optimization=args.optimization,
+    )
     down = [i for i, c in enumerate(options["configs"], 1) if c["downsample"]]
     if down != [6, 10, 31, 34, 103, 107]:
         raise ValueError(f"Unexpected downsampling segments {down}")
@@ -190,7 +200,8 @@ if __name__ == "__main__":
     )
     print(json.dumps(row), flush=True)
     if (
-        row["optimization"] != args.optimization
+        row["dynamicVariance"] != args.dynamic_variance
+        or row["optimization"] != args.optimization
         or row["layers"] != 120
         or row["positions"] != 73506816
         or row["flips"]
