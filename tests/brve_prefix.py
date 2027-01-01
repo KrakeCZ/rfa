@@ -10,8 +10,8 @@ from brve_sign import evaluate
 from onnx import helper
 
 
-def prefix(path):
-    parts, options = build(path)
+def prefix(path, ordered_weights=False):
+    parts, options = build(path, ordered_weights)
     parts = parts[:6]
     options["configs"] = options["configs"][:5]
     model = onnx.load_from_string(parts[0])
@@ -59,10 +59,11 @@ if __name__ == "__main__":
         "--optimization", choices=["default", "disabled"], default="default"
     )
     parser.add_argument("--seed", type=int, default=7231)
+    parser.add_argument("--ordered-weights", action="store_true")
     args = parser.parse_args()
     if not 0 <= args.seed < 2**32:
         parser.error("Use a uint32 seed")
-    data, options = prefix(args.weights)
+    data, options = prefix(args.weights, args.ordered_weights)
     options.update(optimization=args.optimization, sample="dark", seed=args.seed)
     rows = evaluate(
         args.weights,
@@ -71,7 +72,14 @@ if __name__ == "__main__":
         options,
     )
     print(
-        json.dumps({"seed": args.seed, "optimization": args.optimization, "rows": rows})
+        json.dumps(
+            {
+                "orderedWeights": args.ordered_weights,
+                "seed": args.seed,
+                "optimization": args.optimization,
+                "rows": rows,
+            }
+        )
     )
     if len(rows) != 5 or any(row["different"] or row["flips"] for row in rows):
         raise SystemExit("Pre-Sign mismatch or incomplete prefix")

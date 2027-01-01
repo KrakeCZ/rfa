@@ -144,6 +144,55 @@ SOFTWARE.
     }
     return pipelines.get(key)
   }
+  async function weightPipeline(shape){
+    const {c,k}=shape
+    const key=['weight',c,k,shape.co].join()
+    if(!pipelines.has(key)){
+      const module=device.createShaderModule({code:`
+        @group(0) @binding(0) var<storage,read> x:array<f32>;
+        @group(0) @binding(1) var<storage,read_write> dst:array<f32>;
+        @compute @workgroup_size(64)
+        fn weights(@builtin(global_invocation_id) id:vec3u){
+          let terms=${c*k*k}u;
+          let base=id.x*terms;
+          if(base>=arrayLength(&x)){return;}
+          let side=arrayLength(&x)/(${shape.co*c*k}u);
+          var sum=0.0;
+          // Width is contiguous. For five rows, add the last four before the first.
+          // Channel groups also start after the first element, with three left over.
+          var groupSum=0.0;
+          for(var channel=0u;channel<${c}u;channel++){
+            var rows=0.0;
+            var tail=0.0;
+            for(var y=0u;y<side;y++){
+              var row=0.0;
+              for(var j=0u;j<side;j++){
+                let a=abs(x[base+(channel*side+y)*side+j]);
+                row+=a;
+              }
+              let r=row/f32(side);
+              if(side==5u && y>0u){tail+=r;}else{rows+=r;}
+            }
+            let v=(rows+tail)/f32(side);
+            if(channel==0u || channel>=${c-3}u){sum+=v;}
+            else{
+              groupSum+=v;
+              if(channel%4u==0u){sum+=groupSum;groupSum=0.0;}
+            }
+          }
+          let mean=sum/f32(arrayLength(&x)/${shape.co*k*k}u);
+          for(var j=0u;j<terms;j++){
+            let v=x[base+j];
+            let clipped=clamp(v,-1.0,1.0);
+            // Preserve the graph's Sub and Add, including the intermediate rounding.
+            let diff=sign(v)*mean-clipped;
+            dst[base+j]=select(diff,0.0,diff==0.0)+clipped;
+          }
+        }`})
+      pipelines.set(key,await device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'weights'}}))
+    }
+    return pipelines.get(key)
+  }
   async function compare(inputs,ref,stride,block,edge,retain=false,attention=false,shape){
     const allocated=[]
     function buffer(size,usage){
@@ -152,7 +201,7 @@ SOFTWARE.
       return b
     }
     try{
-      const pipe=attention?await attentionPipeline(edge,shape):await pipeline(stride,block,edge,shape)
+      const pipe=shape?.weights?await weightPipeline(shape):attention?await attentionPipeline(edge,shape):await pipeline(stride,block,edge,shape)
       const bindings=inputs.map(a=>{
         const b=buffer(a.byteLength,STORAGE|COPY_DST)
         device.queue.writeBuffer(b,0,a)
@@ -165,7 +214,7 @@ SOFTWARE.
       pass.setPipeline(pipe)
       pass.setBindGroup(0,device.createBindGroup({layout:pipe.getBindGroupLayout(0),
         entries:[...bindings,dst].map((buffer,binding)=>({binding,resource:{buffer}}))}))
-      pass.dispatchWorkgroups(attention?(shape?.batch??3):Math.ceil(ref.length/64))
+      pass.dispatchWorkgroups(attention?(shape?.batch??3):Math.ceil((shape?.weights?shape.co:ref.length)/64))
       pass.end()
       cmd.copyBufferToBuffer(dst,0,read,0,ref.byteLength)
       device.queue.submit([cmd.finish()])
@@ -182,6 +231,25 @@ SOFTWARE.
       read.unmap()
       return {different,max}
     }finally{for(const b of allocated)b.destroy()}
+  }
+  async function auditWeights(){
+    const out=await cpu.session.run({})
+    const rows=[]
+    try{
+      for(const [name,source] of independent.kernels){
+        const w=out[source],ref=out[name]
+        const [co,c,k,width]=w.dims
+        if(w.dims.join()!==ref.dims.join()||w.dims.length!==4||k!==width||
+            ![3,5].includes(k)||c%4!==0||!w.data.every(Number.isFinite))
+          throw Error('Invalid binary kernel')
+        const stats=await compare([w.data],ref.data,1,0,1,false,false,{weights:true,co,c,k})
+        rows.push({layer:rows.length+1,total:w.data.length,...stats})
+      }
+      if(errors.length)throw Error(errors.join())
+      return rows
+    }finally{
+      for(const t of Object.values(out))t.dispose()
+    }
   }
   // Isolate attention with identical pre-Sign tensors, outside the chain test.
   async function auditDaca(){
@@ -287,6 +355,10 @@ SOFTWARE.
           }
         }
         const shape={co,c,k:ky,batch}
+        if(independent.orderedWeights){
+          const result=await compare([w.data],new Float32Array(w.data.length),1,0,1,true,false,{...shape,weights:true})
+          w.data=result.data
+        }
         const conv=await compare([x.data,w.data,b?.data??new Float32Array(co)],new Float32Array(batch*co*edge*edge),spec.stride,128,edge,true,false,shape)
         save(spec.dst,conv.data,[batch,co,edge,edge])
         for(const name of spec.inputs)state.delete(name)
@@ -339,7 +411,7 @@ SOFTWARE.
           if(count)differences.push({layer:k+1,count,first})
           flips+=count
         }
-        return {layers,positions,sample,dynamicVariance:!!independent.dynamicVariance,optimization:independent.optimization,seed:independent.seed,raw,flips,differences}
+        return {layers,positions,sample,orderedWeights:!!independent.orderedWeights,dynamicVariance:!!independent.dynamicVariance,optimization:independent.optimization,seed:independent.seed,raw,flips,differences}
       }finally{
         for(const t of Object.values(tapped??{}))t.dispose()
         await audit.session.release()
@@ -348,6 +420,7 @@ SOFTWARE.
   }
   const results=[]
   try{
+    if(independent.kernels)return await auditWeights()
     if(independent.daca)return await auditDaca()
     if(independent.complete)return await complete()
     if(chain){

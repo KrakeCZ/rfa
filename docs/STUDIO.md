@@ -653,3 +653,55 @@ Pro výchozí optimalizace nahraď v příkazech pro brve_chain.py volbu `--opti
 | dark 7231 | default | 15 | 1 722 836 | 0 | 0,002715 | 0,000326 |
 
 Všechny čtyři běhy skončily zamítnutím kvůli změnám znamének. Na sign při vypnutých optimalizacích vzrostl počet překročení limitu z 278 na 824 a s výchozími optimalizacemi ze 4 744 na 4 823. Přesná shoda izolované DACA nestačí ke shodě celého grafu. Při souběhu několika náročných diagnostik spadly testovací karty Chromia. Tyto neúplné pokusy jsou vyloučeny, tabulka zahrnuje jen dokončené průchody. Rychlost ani numerická shoda na fyzickém Adrenu zde nebyly měřeny.
+
+### BRVE · pořadí výpočtu binárních vah
+
+Při lokálním sledování druhé vrstvy na vstupu dark 7231 s dynamickým dělitelem DACA a vypnutými optimalizacemi se s WASM shodoval první vstup před Sign, jeho znaménka i pozornost. Odlišných bylo už 1 407 z 5 184 binarizovaných vah první konvoluce a 221 192 hodnot na jejím výstupu, ještě před násobením koeficienty DACA a PReLU. Zdrojem této konkrétní odchylky byla příprava vah. Při výchozích optimalizacích se v tomto pokusu váhy shodovaly.
+
+Volba `--ordered-weights` předává v testovacích segmentech původní hodnoty jader z lokálního modelu. Shader WGSL počítá průměry absolutních hodnot nejprve po šířce, poté po výšce a nakonec přes vstupní kanály. Pořadí odpovídá měřenému chování WASM pro tvary jader LLRVD. Pro 5 × 5 se při redukci výšky přičte k prvnímu prvku součet dalších čtyř. U kanálů se po prvním prvku přičítají skupiny čtyř a poslední tři jednotlivě. Shader zachovává zaokrouhlení mezivýsledku Sub před Add. Zdrojové váhy se nemění. Jiný překladač může výpočet zaokrouhlit odlišně.
+
+```sh
+python tests/brve_weights.py BRVE_LLRVD.pth
+python tests/brve_prefix.py BRVE_LLRVD.pth --optimization disabled --seed 7231 --ordered-weights
+python tests/brve_chain.py BRVE_LLRVD.pth --sample dark --seed 7231 --optimization disabled --dynamic-variance --ordered-weights
+python tests/brve_chain.py BRVE_LLRVD.pth --sample sign --seed 7231 --optimization disabled --dynamic-variance --ordered-weights
+```
+
+První příkaz porovnává připravené váhy všech 120 vrstev. Druhý porovnává hodnoty před Sign v prvních pěti vrstvách. Referenční výsledky neslouží k opravě kandidáta. U celého grafu se stále kontrolují všechna znaménka a mez 1/255 pro RAW. Bez přepínače zůstává původní příprava vah. Diagnostika nadále přenáší mezivýsledky přes hostitele.
+
+Chromium 158, SwiftShader, váhy LLRVD. Samostatný test porovnal 4 344 768 vah ve 120 vrstvách bez rozdílu. Na dark 7231 se s vypnutými optimalizacemi a dynamickým dělitelem shodovalo všech 5 898 240 hodnot před Sign v prvních pěti vrstvách. Původní změna na indexu 661 213 v páté vrstvě zmizela. Přesná příprava vah sama nestačila pro celý graf.
+
+### BRVE · pořadí posunu v projekcích
+
+V lokálním kontrolním pokusu na vstupu sign se v bloku down12 porovnalo šest pořadí součtu. Vypočítala se konvoluce 1 × 1 bez posunu. Při přičtení posunu a potom reziduální větve se od WASM lišilo 124 002 hodnot. Po přičtení reziduální větve a potom posunu se shodovalo všech 589 824 hodnot. Přidání výstupu samotné projekce do referenčního grafu měnilo jeho výsledek, proto je pro rozhodnutí o přesnosti důležitá kontrola celého původního grafu.
+
+Volba `--residual-first` přesune posun až za reziduální součet ve 44 projekcích segmentovaného kandidáta. Originální graf zůstává stejný. Pro přímé srovnání spusť předchozí dva příkazy pro celý graf znovu s tímto přepínačem.
+
+### BRVE · interpolace a kontrola celé sekvence vrstev
+
+Na kontrolním vstupu 1 × 3 × 32 × 32 (LCG 7231, hodnoty v rozsahu −0,5 až 0,5) se při dvojnásobném lineárním zvětšení s režimem half_pixel lišilo 4 177 z 12 288 výstupů WebGPU od WASM. Při samostatném vyhodnocení přepsaného uzlu v ONNX ReferenceEvaluator se shodovalo všech 12 288 hodnot. Jde o přesnou číselnou shodu, ne o počet viditelných změn.
+
+Volba `--ordered-resize` nahradí sedm zvětšení v pevném testovacím grafu čtyřmi váženými členy s daným pořadím součtu. Na posledním pixelu rozdělí váhu mezi dva shodné sousedy. Tato forma používá více dočasných tenzorů. Zrychlení z ní nelze vyvozovat.
+
+```sh
+for sample in sign dark; do
+  python tests/brve_chain.py BRVE_LLRVD.pth --sample "$sample" --seed 7231 \
+    --optimization disabled --dynamic-variance --ordered-weights \
+    --residual-first --ordered-resize
+done
+```
+
+Každý řádek porovnává 73 506 816 znamének ve 120 vrstvách a 65 536 výstupních hodnot RAW s referencí WASM. Nastavení se přidávají postupně. Všechny běhy mají vypnuté optimalizace grafu a dynamický dělitel DACA.
+
+| Úprava | Vstup | První změna ve vrstvě | Změny znamének | RAW nad 1/255 | Největší rozdíl RAW |
+|---|---|---:|---:|---:|---:|
+| Pořadí vah | sign | 14 | 1 714 327 | 4 823 | 0,013553 |
+| Pořadí vah | dark | 15 | 1 722 836 | 0 | 0,002715 |
+| Navíc reziduum před posunem | sign | – | 0 | 0 | 8,20 × 10⁻⁸ |
+| Navíc reziduum před posunem | dark | 26 | 1 667 145 | 0 | 0,002336 |
+| Navíc uspořádaná interpolace | sign | – | 0 | 0 | 8,20 × 10⁻⁸ |
+| Navíc uspořádaná interpolace | dark | 32 | 1 665 884 | 0 | 0,002499 |
+
+Vstup sign prošel i bez přepisu interpolace. Na dark se po přepisu objevila první změna znaménka na indexu 75 124 ve vrstvě 32. Maximální odchylka RAW mírně vzrostla. Test na dark proto správně končí neúspěchem kvůli změnám znamének, i když RAW splnil limit. Další kontrola má porovnat mezivýsledky před tímto bodem.
+
+Tyto výsledky platí pro Chromium 158 se SwiftShaderem na uvedených vstupech. Kandidát nepřebírá opravy z reference, ale mezivýsledky procházejí pamětí hostitele. Test nedokládá provedení všech operací na fyzickém GPU ani výkon na Adrenu. Přepínače jsou jen pro diagnostiku. Běžný export, váhy a tolerance zůstávají stejné.
