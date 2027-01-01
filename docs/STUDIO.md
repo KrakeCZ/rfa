@@ -485,3 +485,25 @@ Při shodných vstupech prošlo všech 44 kombinací vrstvy a vzorku. Druhý př
 ### Firefox v GitHub Actions
 
 Po vypršení společného limitu při přípravě prostředí v bězích #132 a #133 má úloha Firefoxu rozpočet 35 minut, z toho nejvýše 20 minut na instalaci prohlížeče včetně závislostí a nejvýše 12 minut na test aplikace. Publikace Pages stále vyžaduje úspěch všech prohlížečů.
+
+### BRVE · propojení prvních jedenácti binárních konvolucí
+
+```sh
+python tests/brve_conv.py BRVE_LLRVD.pth --chain native
+python tests/brve_conv.py BRVE_LLRVD.pth --chain blocked
+```
+
+Obě varianty používají stejných jedenáct částí grafu. Přenášejí se i data z vedlejších větví a pozornosti DACA. V režimu `native` dostane další část výstup původní konvoluce z relace ONNX WebGPU. V režimu `blocked` dostane výstup vlastního WGSL shaderu s bloky po 128 členech. Původní konvoluce se i zde počítá pro srovnání. Žádná větev nepřebírá opravná data z referenčního běhu WASM.
+
+Každý řádek porovnává výstupy s nerozděleným referenčním grafem z předchozího testu. Pro `native` rozhoduje pole `nativeDifferent`, pro `blocked` pole `blocked.different`. Počet odlišných vstupních znamének udává `changes[0]`. I jediná číselná odchylka výstupu zvoleného režimu způsobí neúspěšné ukončení. Měření používá přenosy přes hostitele mezi částmi grafu, proto neslouží k odhadu rychlosti ani jako důkaz běhu celého modelu na GPU.
+
+Měření na stejné čtveřici vzorků v Chromium 158 přes SwiftShader s původními vahami LLRVD. Každý režim zahrnoval 44 kombinací vrstvy a vzorku a 31 850 496 výstupních hodnot konvolucí.
+
+| Režim | Změny vstupních znamének | Odlišné výsledky zvolených konvolucí | Největší absolutní odchylka |
+|---|---:|---:|---:|
+| native | 95 | 25 895 224 | 0,850554 |
+| blocked | 1 | 216 | 0,203813 |
+
+V režimu native se všech 44 řádků měření shodovalo s uloženými výsledky nerozdělené relace `--gpu-inputs` z #134. Když se blokové součty počítaly jen izolovaně nad těmito vstupy, zůstalo 14 757 různých hodnot. Při předávání blokových výsledků dál klesl jejich počet na 216. U dark zmizelo všech 94 změn znaménka i všech 14 541 odlišných hodnot. Vzorky sign a flat se také shodovaly. U bright zůstala jedna změna znaménka před třetí konvolucí a všech 216 rozdílů v jejím výstupu.
+
+Oba příkazy proto v tomto prostředí správně skončily s chybou přesnosti. Dalším místem ke kontrole je spojitá větev před třetím Sign u bright. Jde o mezivýsledky, nikoli odchylky pixelů výsledného RAW. Test je volitelný a nemění běžný export ani toleranci 1/255.

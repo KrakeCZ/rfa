@@ -1,8 +1,10 @@
 async independent => {
   const {openGraph}=await import('/assets/rt/onnx.js')
   const bytes=new Uint8Array(await document.querySelector('#signProbe').files[0].arrayBuffer())
-  const cpu=await openGraph(bytes,'wasm',1)
-  const gpu=independent?await openGraph(bytes,'webgpu',1):null
+  const {chain,sizes}=independent
+  const cpu=await openGraph(chain?bytes.slice(0,sizes[0]):bytes,'wasm',1)
+  const parts=[]
+  const gpu=independent&&!chain?await openGraph(bytes,'webgpu',1):null
   const adapter=await navigator.gpu?.requestAdapter()
   if(!adapter)throw Error('Missing WebGPU adapter')
   const device=await adapter.requestDevice()
@@ -55,7 +57,7 @@ async independent => {
     }
     return pipelines.get(key)
   }
-  async function compare(inputs,ref,stride,block,edge){
+  async function compare(inputs,ref,stride,block,edge,retain=false){
     const allocated=[]
     function buffer(size,usage){
       const b=device.createBuffer({size,usage})
@@ -89,17 +91,26 @@ async independent => {
         if(d!==0)different++
         max=Math.max(max,d)
       }
+      if(retain)return {different,max,data:result.slice()}
       read.unmap()
       return {different,max}
     }finally{for(const b of allocated)b.destroy()}
   }
   const results=[]
   try{
+    if(chain){
+      let pos=sizes[0]
+      for(const size of sizes.slice(1)){
+        parts.push(await openGraph(bytes.slice(pos,pos+size),'webgpu',1))
+        pos+=size
+      }
+    }
     let seed=3
     for(const [sample,value] of [['sign',i=>(i%199)/1000],['dark',()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)*.02],
       ['flat',()=>.01],['bright',i=>{if(!i)seed=3;return (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296}]]){
       const data=Float32Array.from({length:196608},(_,i)=>value(i))
       const frames=new cpu.ort.Tensor('float32',data,[1,3,128,128,4])
+      const carry=new Map()
       let out,upstream,source
       try{
         out=await cpu.session.run({frames})
@@ -123,7 +134,24 @@ async independent => {
           if(x.dims.join()!==[3,c,h,h].join()||w.dims.join()!==[channels,c,3,3].join()||
             b.length!==channels||ref.dims.join()!==[3,channels,edge,edge].join()||!x.data.every(v=>v===0||Math.abs(v)===1))
             throw Error('Unexpected operands')
-          const ax=actual[offset],aw=actual[offset+1],ab=stride===2?actual[offset+2].data:b
+          const part=parts[layer-1]
+          const names=cpu.session.outputNames.slice(offset,offset+stride+2)
+          const local=actual.slice(offset,offset+names.length)
+          if(part){
+            if(layer===1)carry.set('frames',new part.ort.Tensor('float32',data,frames.dims))
+            const feeds=Object.fromEntries(part.session.inputNames.map(name=>[name,carry.get(name)]))
+            const values=await part.session.run(feeds)
+            for(const t of carry.values())t.dispose()
+            carry.clear()
+            for(const [name,t] of Object.entries(values))carry.set(name,t)
+            for(const [i,name] of names.entries()){
+              const t=carry.get(name)
+              if(i===0||i===names.length-1)part.verify(t)
+              if(t.dims.join()!==local[i].dims.join())throw Error('Segment shape mismatch')
+              local[i]={data:await t.getData()}
+            }
+          }
+          const ax=local[0],aw=local[1],ab=stride===2?local[2].data:b
 
           const operands=[ax.data,aw.data,ab]
           const changes=operands.map((a,i)=>{
@@ -137,9 +165,15 @@ async independent => {
             return count
           })
           const serial=await compare(operands,ref.data,stride,c*9,edge)
-          const blocked=await compare(operands,ref.data,stride,128,edge)
+          const {data:next,...blocked}=await compare(operands,ref.data,stride,128,edge,chain==='blocked')
+          if(part&&layer<11){
+            const name=names.at(-1)
+            if(!parts[layer].session.inputNames.includes(name))throw Error('Disconnected segment')
+            carry.get(name).dispose()
+            carry.set(name,new part.ort.Tensor('float32',next??local.at(-1).data.slice(),ref.dims))
+          }
           if(errors.length)throw Error(errors.join())
-          const native=actual[offset+stride+1].data
+          const native=local.at(-1).data
           let nativeDifferent=0,nativeMax=0
           if(native.length!==ref.data.length)throw Error('Output size mismatch')
           for(let i=0;i<native.length;i++){
@@ -150,9 +184,10 @@ async independent => {
           }
           offset+=stride+2
           results.push({sample,layer,total:ref.data.length,changes,serial,blocked,
-            ...(gpu?{nativeDifferent,nativeMax}:{})})
+            ...(gpu||part?{nativeDifferent,nativeMax}:{})})
         }
       }finally{
+        for(const t of carry.values())t.dispose()
         source?.dispose()
         for(const t of Object.values(upstream??{}))t.dispose()
         frames.dispose()
@@ -160,5 +195,5 @@ async independent => {
       }
     }
     return results
-  }finally{device.destroy();await gpu?.session.release();await cpu.session.release()}
+  }finally{device.destroy();for(const part of parts)await part.session.release();await gpu?.session.release();await cpu.session.release()}
 }

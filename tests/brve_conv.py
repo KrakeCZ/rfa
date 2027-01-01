@@ -67,18 +67,99 @@ def probe(path):
     return model.SerializeToString()
 
 
+def segments(data):
+    """Split after each binary convolution, carrying skips and attention forward."""
+    model = onnx.load_from_string(data)
+    g = model.graph
+    convs = [n for n in g.node if n.op_type == "Conv" and "/binary_conv/" in n.name]
+    start = 0
+    for end, conv in enumerate(g.node):
+        if conv not in convs:
+            continue
+        nodes = list(g.node[start : end + 1])
+        used = {x for n in nodes for x in n.input}
+        future = {x for n in g.node[end + 1 :] for x in n.input}
+        # Scalar shape constants may be shared across cuts.
+        constants = [
+            n for n in g.node[:start] if n.op_type == "Constant" and n.output[0] in used
+        ]
+        params = [p for p in g.initializer if p.name in used]
+        inputs = (
+            used
+            - {x for n in constants + nodes for x in n.output}
+            - {p.name for p in params}
+        )
+        outputs = [*conv.input, conv.output[0]]
+        outputs.extend(
+            x
+            for n in nodes
+            if n.op_type != "Constant"
+            for x in n.output
+            if x in future and x not in outputs
+        )
+
+        def info(x, bias=conv.input[2:]):
+            if x == "frames":
+                return g.input[0]
+            return helper.make_tensor_value_info(
+                x, TensorProto.FLOAT, [None] * (1 if x in bias else 4)
+            )
+
+        part = onnx.ModelProto()
+        part.CopyFrom(model)
+        part.graph.CopyFrom(
+            helper.make_graph(
+                constants + nodes,
+                conv.name,
+                [info(x) for x in sorted(inputs)],
+                [info(x) for x in outputs],
+                params,
+            )
+        )
+        onnx.checker.check_model(part)
+        yield part.SerializeToString()
+        start = end + 1
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("weights", type=Path)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--chain",
+        choices=["native", "blocked"],
+        help="Feed each WebGPU result to the next segment.",
+    )
+    mode.add_argument(
         "--gpu-inputs",
         action="store_true",
         help="Use operands produced by the ONNX WebGPU session.",
     )
     args = parser.parse_args()
     script = Path(__file__).with_suffix(".js").read_text()
-    rows = evaluate(args.weights, script, probe, args.gpu_inputs)
-    print(json.dumps({"gpuInputs": args.gpu_inputs, "results": rows}, indent=2))
+    if args.chain:
+        data = probe(args.weights)
+        parts = [data, *segments(data)]
+        if len(parts) != 12:
+            raise ValueError("Unexpected segment count")
+        rows = evaluate(
+            args.weights,
+            script,
+            lambda _: b"".join(parts),
+            {"chain": args.chain, "sizes": list(map(len, parts))},
+        )
+    else:
+        rows = evaluate(args.weights, script, probe, args.gpu_inputs)
+    print(
+        json.dumps(
+            {
+                "chain": args.chain,
+                "gpuInputs": bool(args.gpu_inputs or args.chain),
+                "results": rows,
+            },
+            indent=2,
+        )
+    )
     expected = [
         (s, k) for s in ("sign", "dark", "flat", "bright") for k in range(1, 12)
     ]
@@ -88,5 +169,8 @@ if __name__ == "__main__":
         for r in rows
     ):
         raise SystemExit("Incomplete BRVE convolution probe")
-    if any(r["blocked"]["different"] or r["blocked"]["max"] for r in rows):
+    if args.chain == "native":
+        if any(r["nativeDifferent"] or r["nativeMax"] for r in rows):
+            raise SystemExit("Native convolution differs from WASM")
+    elif any(r["blocked"]["different"] or r["blocked"]["max"] for r in rows):
         raise SystemExit("Blocked convolution differs from WASM")
