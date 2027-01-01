@@ -198,7 +198,10 @@ SOFTWARE.
       const feeds={}
       let part,values
       try{
-        part=await openGraph(bytes.slice(pos,pos+sizes[i+1]),'webgpu',1)
+        const disable=independent.optimization==='disabled'||
+          (independent.optimization==='keep5'&&i!==4)||
+          (independent.optimization==='down'&&spec.downsample)
+        part=await openGraph(bytes.slice(pos,pos+sizes[i+1]),'webgpu',1,undefined,disable)
         pos+=sizes[i+1]
         for(const name of part.session.inputNames){
           const v=state.get(name)
@@ -273,7 +276,7 @@ SOFTWARE.
           if(count)differences.push({layer:k+1,count,first})
           flips+=count
         }
-        return {layers,positions,sample,seed:independent.seed,raw,flips,differences}
+        return {layers,positions,sample,optimization:independent.optimization,seed:independent.seed,raw,flips,differences}
       }finally{
         for(const t of Object.values(tapped??{}))t.dispose()
         await audit.session.release()

@@ -43,7 +43,13 @@ def build(path):
             for x in n.output
             if last.get(x, -1) > end
         ]
-        config = {}
+        config = {
+            "downsample": any(
+                n.op_type == "AveragePool"
+                and ("/down12/" in n.name or "/down23/" in n.name)
+                for n in group
+            )
+        }
         if end < len(nodes):
             conv = nodes[end]
             attr = {a.name: helper.get_attribute_value(a) for a in conv.attribute}
@@ -154,11 +160,20 @@ if __name__ == "__main__":
         "--sample", choices=["sign", "dark", "bright", "flat"], default="sign"
     )
     parser.add_argument("--seed", type=int, default=3)
+    parser.add_argument(
+        "--optimization",
+        choices=["default", "down", "disabled", "keep5"],
+        default="default",
+        help="Disable ORT graph optimizations in down12/down23, all segments or all except segment 5",
+    )
     args = parser.parse_args()
     if not 0 <= args.seed < 2**32:
         parser.error("Use a uint32 seed")
     parts, options = build(args.weights)
-    options.update(sample=args.sample, seed=args.seed)
+    options.update(sample=args.sample, seed=args.seed, optimization=args.optimization)
+    down = [i for i, c in enumerate(options["configs"], 1) if c["downsample"]]
+    if down != [6, 10, 31, 34, 103, 107]:
+        raise ValueError(f"Unexpected downsampling segments {down}")
     script = Path(__file__).with_name("brve_conv.js").read_text()
     tapped = onnx.load_from_string(parts[0])
     for spec in options["configs"][:-1]:
@@ -175,7 +190,8 @@ if __name__ == "__main__":
     )
     print(json.dumps(row), flush=True)
     if (
-        row["layers"] != 120
+        row["optimization"] != args.optimization
+        or row["layers"] != 120
         or row["positions"] != 73506816
         or row["flips"]
         or row["raw"]["over"]

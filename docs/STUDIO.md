@@ -576,3 +576,33 @@ Výsledky na stejném softwarovém adaptéru. Oba příkazy záměrně vracejí 
 Samostatná výměna 44 projekcí 1 × 1 v lokálním pokusu na sign nezměnila počet změn znamének ani chybu RAW. Do testu nebyla zařazena. Tyto výsledky popisují pouze experimentální graf. Nelze z nich vyvozovat odchylku běžného hybridního exportu ani rychlost mobilní GPU.
 
 V kontrolním pokusu s prvními patnácti vrstvami se pouze pro určení příčiny dosadily referenční koeficienty DACA. V dark 7231 tím změna v 15. vrstvě zmizela. Ve vzorku sign zůstaly dvě změny ve 14. a šest v 15. vrstvě. Samotná úprava pozornosti proto k uzavření přesnosti nestačí. Diagnostika brve_chain.py toto dosazení nepoužívá.
+
+### BRVE · vliv optimalizace grafu na přesnost
+
+Následující příkazy porovnávají samostatné běhy. Každý vypíše JSON a při změně znaménka nebo překročení limitu skončí chybou. Pro druhý vstup nahraď `--sample sign` volbou `--sample dark`. Vstup sign je pevný, seed řídí generátor pro dark.
+
+```sh
+python tests/brve_chain.py BRVE_LLRVD.pth --sample sign --seed 7231 --optimization default
+python tests/brve_chain.py BRVE_LLRVD.pth --sample sign --seed 7231 --optimization down
+python tests/brve_chain.py BRVE_LLRVD.pth --sample sign --seed 7231 --optimization disabled
+python tests/brve_chain.py BRVE_LLRVD.pth --sample sign --seed 7231 --optimization keep5
+```
+
+Volba mění pouze nastavení `graphOptimizationLevel` v relacích ONNX Runtime Web pro kandidáta. Výchozí režim default odpovídá předchozímu testu. Režim down vypíná optimalizace v celých segmentech 6, 10, 31, 34, 103 a 107 obsahujících AveragePool ve větvích down12 a down23. Režim disabled je vypíná ve všech 121 segmentech včetně výstupního. Režim keep5 ponechá výchozí nastavení pouze v pátém segmentu, kde se u dark při plošném vypnutí poprvé změnilo znaménko. Referenční WASM i vlastní shadery zůstávají stejné.
+
+Chromium 158, SwiftShader, váhy LLRVD. Každý běh porovnává 73 506 816 znamének a 65 536 hodnot RAW. Tabulka uvádí první postiženou binární vrstvu od 1. Výsledky default a disabled pocházejí z předchozích měření stejných vstupů.
+
+| Vstup | Režim | První změna | Změny znamének | RAW nad 1/255 | Největší rozdíl RAW | Průměrná absolutní chyba |
+|---|---|---:|---:|---:|---:|---:|
+| sign | default | 14 | 1 714 773 | 4 744 | 0,013624 | 0,001639 |
+| sign | disabled | 88 | 418 602 | 278 | 0,007656 | 0,000870 |
+| sign | down | 14 | 1 723 321 | 4 702 | 0,014191 | 0,001642 |
+| sign | keep5 | 14 | 1 717 324 | 4 606 | 0,014285 | 0,001630 |
+| dark 7231 | default | 15 | 1 732 243 | 0 | 0,002540 | 0,000326 |
+| dark 7231 | disabled | 5 | 2 039 618 | 0 | 0,003323 | 0,000341 |
+| dark 7231 | down | 26 | 1 667 034 | 0 | 0,002336 | 0,000324 |
+| dark 7231 | keep5 | 5 | 2 042 385 | 0 | 0,003363 | 0,000337 |
+
+Všechny kombinace byly zamítnuty. Ponechání optimalizací v pátém segmentu u dark neodstranilo změnu na indexu 661 213. Číslo první změny samo neurčuje místo vzniku odchylky. U sign režim down sice mírně snížil počet překročení limitu, ale zvětšil maximální i průměrnou chybu. Režimy se nevybírají podle vstupu při exportu. Test neměří rychlost telefonu.
+
+[Optimalizace ONNX Runtime](https://onnxruntime.ai/docs/performance/model-optimizations/graph-optimizations.html) a [pravidla vyhodnocování WGSL](https://www.w3.org/TR/2025/CRD-WGSL-20251015/#reassociation-fusion) popisují různé úrovně změn výpočtu. Tyto pokusy neurčují konkrétní sloučenou operaci ani nezaručují shodu na jiném zařízení.
