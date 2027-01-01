@@ -355,7 +355,11 @@
        <label class="check"><input type="checkbox" id="photoFits"> Import fotografií do FITS</label>
        <small>Jedna série stejného formátu a rozměrů. RAW/DNG po vyvolání, lineární TIFF RGB16 z tohoto studia, Radiance HDR nebo PNG. Do 52 Mpx, větší obrazy se průměrují po blocích do 8 Mpx. Výchozí výstup je černobílý. Expoziční HDR vyžaduje původní FITS.</small>
        <label class="check"><input type="checkbox" id="cfaFits" disabled> Kalibrovat Bayer DNG před vyvoláním · experiment</label>
-       <small>Nekomprimovaný Bayer DNG 10/12/14/16 bitů v proužcích nebo dlaždicích do 16 Mpx, hlavní IFD nebo jeden Bayer SubIFD. Vyžaduje model snímače, ISO a čas expozice. Vyber Bias, Dark a Flat také v DNG. Výstup má poloviční šířku i výšku, bez vyvážení bílé. Změna režimu vymaže výběr souborů.</small>
+       <small>Bayer 10/12/14/16 bitů do 52 Mpx a 128 MiB na soubor. Proužky a dlaždice bez komprese nebo s bezeztrátovým JPEG SOF3. Vyžaduje model snímače, ISO a čas expozice. Bias, Dark a Flat také v DNG. Bez vyvážení bílé.</small>
+       <label hidden id="cfaBlock">Velikost bloku Bayer
+        <select id="cfaBin"><option value="2">2 × 2 · více detailů</option><option value="4">4 × 4 · průměr čtyř buněk</option></select>
+        <small>Výstup do 8 Mpx pro jas nebo 4 Mpx pro RGB. Blok 4 × 4 vyžaduje strany dělitelné čtyřmi. Velká série s kalibračními soubory může vyčerpat paměť telefonu.</small>
+       </label>
        <label class="check"><input type="checkbox" id="rgbFits" disabled> Zachovat barvy · RGB FITS do 4 Mpx</label>
        <small>Tři lineární roviny R, G, B. Zarovnání je společné podle jasu. Vypni ořezaný průměr. Sigma-clipping vyřazuje celou trojici RGB při odchylce v kterémkoli kanálu. K otevření použij prohlížeč pro trojrozměrný FITS.</small>
        <label class="check"><input type="checkbox" id="jpegFits" disabled> Povolit i JPEG/JPG · experiment</label>

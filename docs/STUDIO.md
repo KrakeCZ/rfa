@@ -95,15 +95,26 @@ Uvidíš údaje prvního snímku, kontrolu shody série a samostatné posouzení
 
 ### Kalibrace Bayer DNG před převodem
 
-Po zapnutí importu fotografií zvol Kalibrovat Bayer DNG. Změna režimu vymaže výběr vstupů a kalibračních souborů. Experiment vyžaduje klasický DNG obou pořadí bajtů s nekomprimovanými 10/12/14/16bitovými řádky v proužcích nebo v plných dlaždicích s výplní okrajů v hlavním IFD nebo v jednom Bayer SubIFD, Bayer 2 × 2, orientaci 1, černou úroveň společnou nebo po pozicích masky 2 × 2, jednu bílou úroveň, sudé rozměry do 16 Mpx a 72 MiB. Dlaždice mají rozměry v násobcích 16 px. Kalibrační data mohou používat jiné rozložení bloků při zachování shodných parametrů snímače. Komprimované, vícesložkové a složitěji vnořené RAW použij v běžném importu bez kalibrace.
+V Astro studiu zapni **Import fotografií do FITS** a **Kalibrovat Bayer DNG**. Změna režimu vymaže výběr snímků a kalibračních souborů. Jeden soubor může mít až 128 MiB a uložený rastr nejvýše 52 Mpx, 16 384 px na stranu. Stačí začít jedním snímkem. Vybrané Bias, Dark a Flat zůstávají během skládání v paměti. Při 52 Mpx zabere samotná rozbalená 16bitová mozaika asi 99 MiB. Paměť pro soubor, pracovní pole a výstup je potřeba navíc.
+
+| Volba | Výsledek | Příklad |
+|---|---|---|
+| 2 × 2, výchozí | Jedna Bayerova buňka na výstupní pixel, poloviční šířka i výška | 5632 × 3752 → 2816 × 1876 pro jas |
+| 4 × 4 | Průměr čtyř kalibrovaných buněk po barvách, čtvrtinová šířka i výška | 8320 × 6000 → 2080 × 1500 pro RGB |
+
+Obě strany aktivní oblasti musí být dělitelné zvoleným rozměrem bloku. Horní mez pro jas je 8 Mpx a pro RGB 4 Mpx na výstupu. Změnu rozlišení provedeš ručně. FITS ukládá velikost bloku do BINNING. Neplatné vzorky se do platných hodnot nepromítají jako nuly. Pro kalibraci použij stejný snímač a stejné expoziční časy celé série.
+
+Podporovaný experimentální vstup je klasický TIFF/DNG v obou pořadích bajtů, Bayer 2 × 2, 10/12/14/16 bitů, orientace 1, hlavní IFD nebo jeden Bayer SubIFD, proužky nebo plné dlaždice s výplní okrajů. Dlaždice mají rozměry v násobcích 16 px. Černá úroveň je společná nebo podle pozic Bayerovy masky, bílá je jedna. Kalibrační data mohou mít jiné rozložení bloků při zachování shodných parametrů snímače.
+
+Astro zpracuje nekomprimované vzorky a vybrané bezeztrátové JPEG (Compression 7, SOF3). Každý blok musí obsahovat vlastní tabulky, jediný průchod bez podvzorkování a posunu přesnosti, prediktor 1–7, bez restartů. Počet sloupců JPEG krát počet složek se musí rovnat šířce bloku a počet řádků musí souhlasit. Pro 16 bitů používej DNG 1.1 nebo novější. Diagnostika kontroluje hlavičky, výpočet navíc přečte celý proud. Pro lineární DNG, JPEG XL nebo jiný nepodporovaný vstup zkus běžné vyvolání RAW, pokud ho vestavěný dekodér podporuje. SID a BRVE dál vyžadují nekomprimované Bayer DNG do 16 Mpx.
 
 DNG s LinearizationTable (50712) převede Studio před odečtením černé podle tabulky SHORT. Kódy mimo tabulku použijí její poslední hodnotu. Pro kalibraci i série musí být tabulka shodná. U BlackLevelDeltaH a BlackLevelDeltaV se ke každé pozici masky přičte podepsaná korekce sloupce a řádku v rámci ActiveArea. Studio kontroluje počet hodnot, jmenovatele a shodu korekcí v sérii. Astro zachová jednotky snímače. SID, BRVE a 2-Shots u těchto souborů normalizují podle rozdílu WhiteLevel a nejvyšší vypočtené černé v aktivní oblasti. SID použije pro tyto korekce JS. Běžné soubory bez korekcí používají dosavadní výpočet.
 
-Pokud DNG obsahuje ActiveArea, Studio vynechá okraje snímače a pracuje s aktivní oblastí se sudou šířkou a výškou. Bayerova maska a černé úrovně začínají v jejím levém horním rohu. Kalibrační soubory musí mít stejnou polohu výřezu. Maskované okraje jsou povolené jen mimo aktivní oblast a s uvedenou černou úrovní. Limit 16 Mpx platí pro celý uložený rastr.
+Pokud DNG obsahuje ActiveArea, Studio vynechá okraje snímače a pracuje s aktivní oblastí se sudou šířkou a výškou. Bayerova maska a černé úrovně začínají v jejím levém horním rohu. Kalibrační soubory musí mít stejnou polohu výřezu. Maskované okraje jsou povolené jen mimo aktivní oblast a s uvedenou černou úrovní. V Astro platí limit 52 Mpx pro celý uložený rastr.
 
 Vyber hlavní snímky a podle potřeby samostatný Bias, Dark včetně biasu a Flat. Kontroluje se označení fotoaparátu, ISO, rozměry, vzor masky, úrovně a čas. Ověř také shodný fyzický snímač, nastavení optiky a teplotu. Z hlavního snímku se odečte Dark, při jeho absenci Bias nebo černá úroveň. Flat po odečtu biasu nebo černé úrovně se normalizuje pro každou ze čtyř poloh zvlášť. Neplatné a nasycené bloky se nezapočítají.
 
-Každý blok 2 × 2 dává jeden pixel, zelené hodnoty se průměrují. Výstup je v hodnotách snímače bez barevné matice a vyvážení bílé. Expoziční HDR je dostupné pouze pro původní 2D FITS.
+V každé buňce 2 × 2 se průměrují obě zelené hodnoty. Výstup je v hodnotách snímače bez barevné matice a vyvážení bílé. Expoziční HDR je dostupné pouze pro původní 2D FITS.
 
 ### Velké fotografie v dávce
 

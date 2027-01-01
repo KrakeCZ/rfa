@@ -23,7 +23,7 @@ function clearDraft(){
 }
 function fits(files,signal,status) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=raw107',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=astro144',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -50,7 +50,7 @@ function fits(files,signal,status) {
       else end(data)
     }
     worker.postMessage({files,preview:el('quickFits').checked,trim:el('trimFits').checked,opt:{
-      cfa:el('cfaFits').checked,rgb:el('rgbFits').checked,photos:el('photoFits').checked,jpeg:el('jpegFits').checked,align:el('alignFits').checked,simd:el('simdFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
+      cfa:el('cfaFits').checked,bin:Number(el('cfaBin').value),rgb:el('rgbFits').checked,photos:el('photoFits').checked,jpeg:el('jpegFits').checked,align:el('alignFits').checked,simd:el('simdFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
       hdr:el('hdrFits').checked,white:el('whiteFits').valueAsNumber,
       dark:el('darkFits').files[0],bias:el('biasFits').files[0],flat:el('flatFits').files[0]}})
   })
@@ -81,8 +81,9 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       const masters=name==='astro'?['bias','dark','flat'].map(k=>[k,el(k+'Fits').files[0]]):[]
       try{
         report.textContent='Načítám metadata…'
-        const {inspectDng}=await import('./dng-check.js?v=dng143')
-        const lines=await inspectDng(files,masters,task.signal,msg=>report.textContent=msg)
+        const {inspectDng}=await import('./dng-check.js?v=astro144')
+        const opt=name==='astro'?{bin:Number(el('cfaBin').value),color:el('rgbFits').checked}:undefined
+        const lines=await inspectDng(files,masters,task.signal,msg=>report.textContent=msg,opt)
         task.signal.throwIfAborted()
         report.replaceChildren(...lines.map(text=>Object.assign(document.createElement('small'),{textContent:text})))
       }catch(e){if(!task.signal.aborted)report.textContent=e.message}
@@ -96,7 +97,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     return reset
   }
   const resetDng=dngPanel('ports','portFiles',[])
-  dngPanel('astro','fits',['cfaFits','photoFits','biasFits','darkFits','flatFits'])
+  dngPanel('astro','fits',['cfaFits','photoFits','cfaBin','rgbFits','biasFits','darkFits','flatFits'])
   function report(text,progress,error=false){
     el('labStatus').textContent=text
     el('labStatus').toggleAttribute('data-error',error)
@@ -656,6 +657,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('discard').onclick=clear
   el('cfaFits').onchange=()=>{
     const sensor=el('cfaFits').checked
+    el('cfaBlock').hidden=!sensor
     for(const id of ['biasFits','darkFits','flatFits']){
       el(id).accept=sensor?'.dng':'.fits,.fit,.fts'
       el(id).value=''

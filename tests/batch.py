@@ -221,6 +221,26 @@ def batch_test(browser,url,graph):
     assert set(struct.unpack_from('>9216d',body))=={900.0}
     p.click('#astroCheck')
     expect(p.locator('#astroReport')).to_contain_text('Astro Bayer · vstup vyhovuje')
+    # Independent imagecodecs.ljpeg_encode fixture, constant 1000, 128 x 96.
+    jpeg=bytes.fromhex('ffd8ffc400150001010000000000000000000000000000000fffc3000b100060008001001100ffda000801000006000081f380')+bytes(1535)+b'\xff\xd9'
+    header=bytearray(dng(10,1000)[:1024])
+    for pos in range(10,10+12*struct.unpack_from('<H',header,8)[0],12):
+        tag=struct.unpack_from('<H',header,pos)[0]
+        if tag==259:struct.pack_into('<H',header,pos+8,7)
+        if tag==279:struct.pack_into('<I',header,pos+8,len(jpeg))
+    p.set_input_files('#fits',file('sample.dng',bytes(header)+jpeg))
+    p.select_option('#cfaBin','4')
+    p.click('#astroCheck')
+    expect(p.locator('#astroReport')).to_contain_text('JPEG SOF3')
+    expect(p.locator('#astroReport')).to_contain_text('32 × 24 px RGB')
+    p.click('#stack')
+    expect(p.locator('#labStatus')).to_contain_text('počet expozic 1 / 1')
+    with p.expect_download() as save:
+        p.click('#labDownload')
+    exported=save.value.path().read_bytes()
+    assert b'BINNING =                    4' in exported[:2880]
+    assert set(struct.unpack_from('>2304d',exported,2880))=={900.0}
+    p.select_option('#cfaBin','2')
     p.set_input_files('#darkFits',file('dark.dng',dng(20,100)))
     expect(p.locator('#astroReport')).to_be_empty()
     p.click('#astroCheck')

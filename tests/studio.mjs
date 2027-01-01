@@ -1080,9 +1080,32 @@ import {inspectDng} from '../assets/lab/dng-check.js'
   const single=(await inspectDng([sample(1)])).join('\n')
   assert.match(single,/SID Sony s původními vahami · vstup vyhovuje/)
   assert.match(single,/SID pro vlastní ONNX · strany/)
-  await assert.rejects(inspectDng([sample(1,[[259,3,7]])]),/Komprese DNG 7/)
+  await assert.rejects(inspectDng([sample(1,[[259,3,7]])]),/SOF3/)
   await assert.rejects(inspectDng([sample(1)],[],AbortSignal.abort()),{name:'AbortError'})
   const cut=sample(4,[[50829,3,0,0,16,16]])
   assert.match((await inspectDng([sample(1),cut])).join('\n'),/Snímek 2 má jiný/)
   assert.match((await inspectDng([sample(1)],[['bias',cut]])).join('\n'),/bias má odlišnou/)
+}
+
+// Independently encoded 8 × 4 ramp, imagecodecs.ljpeg_encode predictor 6.
+{
+  const {decodeLossless}=await import('../assets/lab/lossless.js')
+  const bytes=Buffer.from('ffd8ffc4001700010101010000000000000000000000000301040cffc3000b0c0004000801001100ffda0008010000060000e7ff00b6db6e84444444d08888889a11111110ffd9','hex')
+  const out=new Uint16Array(32)
+  decodeLossless(bytes,8,4,12,out,8,0,0)
+  assert.deepEqual([...out],Array.from({length:32},(_,i)=>i))
+  assert.throws(()=>decodeLossless(bytes.subarray(0,-2),8,4,12,out,8,0,0))
+  assert.throws(()=>decodeLossless(bytes,4,8,12,out,8,0,0))
+  const raw=readCFA(sensorFixture(12,true,true,true,[[50829,3,0,0,16,16]]),'Light')
+  const full=calibrateCFA(raw,{},true),small=calibrateCFA(raw,{},true,4)
+  assert.equal(small.bin,4)
+  assert.equal(small.w,4)
+  for(const [k,plane] of small.channels.entries()){
+    const src=full.channels[k]
+    for(let i=0;i<16;i++){
+      const n=(i>>2)*16+2*(i%4)
+      assert.equal(plane[i],(src[n]+src[n+1]+src[n+8]+src[n+9])/4)
+    }
+  }
+  assert.throws(()=>calibrateCFA(readCFA(sensorFixture(12,true,true,true),'X'),{},false,4),/čtyřmi/)
 }

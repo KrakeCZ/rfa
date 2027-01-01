@@ -88,16 +88,18 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   let rgb,loadSensor
   if(opt.cfa){
     if(!opt.photos||opt.hdr)throw Error('Kalibrace DNG vyžaduje import fotografií bez expozičního HDR.')
-    const {readCFA,calibrateCFA}=await import('./cfa.js?v=raw107')
+    const {readCFA,calibrateCFA}=await import('./cfa.js?v=astro144')
+    const {decodeLossless:decode}=await import('./lossless.js?v=astro144')
+    const bin=opt.bin??2
     async function read(file,role){
-      if(!file?.name?.toLowerCase().endsWith('.dng')||file.size>72*1048576)
-        throw Error(role+' · Vyber DNG do 72 MiB.')
-      return readCFA(await file.arrayBuffer(),role)
+      if(!file?.name?.toLowerCase().endsWith('.dng')||file.size>128*1048576)
+        throw Error(role+' · Vyber DNG do 128 MiB.')
+      return readCFA(await file.arrayBuffer(),role,{decode,bin,color:opt.rgb})
     }
     const masters={}
     for(const key of ['bias','dark','flat'])if(opt[key])masters[key]=await read(opt[key],key)
-    loadSensor=async(file,role)=>calibrateCFA(await read(file,role),masters,opt.rgb)
-    logs.push('Bayer DNG · blok 2 × 2 · původní hodnoty snímače bez vyvážení bílé · '+(Object.keys(masters).join(', ')||'černá úroveň'))
+    loadSensor=async(file,role)=>calibrateCFA(await read(file,role),masters,opt.rgb,bin)
+    logs.push('Bayer DNG · blok '+bin+' × '+bin+' · původní hodnoty snímače bez vyvážení bílé · '+(Object.keys(masters).join(', ')||'černá úroveň'))
   }
   let ref,reference,flat,dark,bias,flatMean=1,used=0
   if(opt.sigma&&(trim||files.length<5))throw Error('Pro sigma-clipping vypni ořez a vyber alespoň 5 snímků.')
