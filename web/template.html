@@ -232,6 +232,10 @@
       <label>Poměr expozic · SID a 2-Shots<input type="number" id="sidRatio" min="1" max="300" step="any" value="1"></label>
       <label class="check"><input type="checkbox" id="sidSIMD" checked> Připravit SID přes WASM SIMD · záloha JS</label>
       <label><span id="portLabel">Tenzory, DNG nebo obrázky PNG a JPEG</span><input id="portFiles" type="file" multiple accept=".f32,.dng,.jpg,.jpeg,.png"></label>
+       <div id="portsDng" hidden>
+        <div class="labbuttons"><button type="button" id="portsCheck">Ověřit kompatibilitu DNG</button></div>
+        <div id="portsReport" role="status" aria-live="polite"></div>
+       </div>
       <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/STUDIO.md">Formát profilu a příklad ↗</a>
       <button id="probePorts" hidden>Otestovat WebGPU proti CPU</button>
       <button id="runPorts">Spustit adaptér</button><div id="portResults"></div>
@@ -371,6 +375,10 @@
        <small>Od tří expozic. Potlačí jednotlivé výkyvy, může odstranit i krátký skutečný jev. Rychlý náhled ukazuje průběžný průměr před vyřazením.</small>
        <label class="check"><input type="checkbox" id="quickFits" checked> Rychlý náhled při skládání · do 384 px</label>
        <div class="labbuttons"><label class="pick"><span id="fitsPick">Vybrat FITS</span><input type="file" multiple id="fits" accept=".fits,.fit,.fts,application/fits"></label><button id="stack" disabled>Načíst a zprůměrovat</button></div><small id="fitsName"></small>
+       <div id="astroDng" hidden>
+        <div class="labbuttons"><button type="button" id="astroCheck">Ověřit kompatibilitu DNG</button></div>
+        <div id="astroReport" role="status" aria-live="polite"></div>
+       </div>
        <div id="astroLog"></div><canvas id="coverage" hidden aria-label="Mapa pokrytí"></canvas>
        <small>Mapa pokrytí · světlejší místa mají více platných expozic. Zkontroluj shodu hvězd a případné stopy pohybu.</small>
      </details>

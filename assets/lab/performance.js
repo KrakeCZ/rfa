@@ -74,7 +74,7 @@ export function difference(a,b){
     for(let k=0;k<3;k++)sum+=Math.abs(a[i+k]-b[i+k])
   return sum/(a.length*.75)
 }
-export async function benchmark(config,signal,notify,create=session,now=()=>performance.now(),limits=null){
+export async function benchmark(config,signal,notify,create=session,now=()=>performance.now(),limits=null,retryTiming=false){
   const {w,h}=config,input=pattern(w,h),rows=[]
   let reference
   for(const candidate of limits||Object.keys(labels)){
@@ -109,21 +109,32 @@ export async function benchmark(config,signal,notify,create=session,now=()=>perf
         reference=warm
         config.file=c.file
       }else if(!reference)throw Error('Chybí srovnání CPU')
-      const times=[]
-      let error=0
-      for(let n=1;n<=5;n++){
-        notify(label+' · měření '+n+' / 5')
-        const start=now(),pixels=await run()
-        times.push(Math.max(.01,now()-start))
-        error=Math.max(error,difference(reference,pixels))
+      // Only retry timing noise. Never retry a failed accuracy or backend check.
+      for(let attempt=0;attempt<2;attempt++){
+        const times=[]
+        let error=0
+        for(let n=1;n<=5;n++){
+          signal.throwIfAborted()
+          notify(label+(attempt?' · opakuji kvůli kolísání ':' · měření ')+n+' / 5')
+          const start=now(),pixels=await run()
+          times.push(Math.max(.01,now()-start))
+          error=Math.max(error,difference(reference,pixels))
+        }
+        times.sort((a,b)=>a-b)
+        row.mae=error
+        row.ms=times[2]
+        row.samples=times
+        if(uncertain)row.error='Nelze ověřit akceleraci'
+        else if(error>2)row.error='Odchylka od CPU'
+        else if(times[4]>Math.max(3*row.ms,row.ms+20)){
+          if(retryTiming&&!attempt){
+            row.retried=true
+            continue
+          }
+          row.error='Kolísání času'
+        }
+        break
       }
-      times.sort((a,b)=>a-b)
-      row.mae=error
-      row.ms=times[2]
-      row.samples=times
-      if(uncertain)row.error='Nelze ověřit akceleraci'
-      else if(error>2)row.error='Odchylka od CPU'
-      else if(times[4]>Math.max(3*row.ms,row.ms+20))row.error='Kolísání času'
     }catch(e){
       signal.throwIfAborted()
       row.error=e.message||'Nedostupné'

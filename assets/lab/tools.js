@@ -59,6 +59,44 @@ function fits(files,signal,status) {
 import {recordRun} from './manager.js?v=1'
 export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend}) {
   let original,sample,input,result,url,controller,step=0
+  let inspection
+  function dngPanel(name,id,controls){
+    const button=el(name+'Check'),report=el(name+'Report')
+    function reset(){
+      if(inspection?.name===name)inspection.abort()
+      report.replaceChildren()
+      const files=el(id).files
+      el(name+'Dng').hidden=!files.length||!Array.prototype.some.call(files,f=>/\.dng$/i.test(f.name))
+        ||(name==='astro'&&!el('cfaFits').checked)
+    }
+    for(const key of [id,...controls])el(key).addEventListener('change',reset)
+    button.onclick=async()=>{
+      if(inspection?.name===name){inspection.abort();return}
+      if(controller||inspection){report.textContent='Počkej na dokončení probíhající úlohy.';return}
+      const task=new AbortController()
+      task.name=name
+      inspection=task
+      button.textContent='Zastavit kontrolu'
+      const files=Array.from(el(id).files)
+      const masters=name==='astro'?['bias','dark','flat'].map(k=>[k,el(k+'Fits').files[0]]):[]
+      try{
+        report.textContent='Načítám metadata…'
+        const {inspectDng}=await import('./dng-check.js?v=dng143')
+        const lines=await inspectDng(files,masters,task.signal,msg=>report.textContent=msg)
+        task.signal.throwIfAborted()
+        report.replaceChildren(...lines.map(text=>Object.assign(document.createElement('small'),{textContent:text})))
+      }catch(e){if(!task.signal.aborted)report.textContent=e.message}
+      finally{
+        if(task.signal.aborted)report.replaceChildren()
+        button.textContent='Ověřit kompatibilitu DNG'
+        inspection=null
+      }
+    }
+    reset()
+    return reset
+  }
+  const resetDng=dngPanel('ports','portFiles',[])
+  dngPanel('astro','fits',['cfaFits','photoFits','biasFits','darkFits','flatFits'])
   function report(text,progress,error=false){
     el('labStatus').textContent=text
     el('labStatus').toggleAttribute('data-error',error)
@@ -320,6 +358,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     busy(false)
   }
   async function run(task,retryFile,restore=false){
+    inspection?.abort()
     if(controller||!input)return
     if(!el('cancel').hidden)el('cancel').click()
     const compare=task==='threads'||task==='srThreads'
@@ -717,7 +756,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('sequenceRaw').hidden=!movie||!raw
     el('fastHelp').hidden=movie||sequence.value!=='fastllve'
     const accept=movie?(raw?'.dng,.jpg,.jpeg':'video/*'):defaultAccept
-    if(files.accept!==accept)files.value=''
+    if(files.accept!==accept){files.value='';resetDng()}
     files.accept=accept
     files.multiple=!movie||raw
     adapterOptions()

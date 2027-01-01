@@ -87,6 +87,12 @@ Po kontrole stop ulož soubor a počkej na dokončení stažení. Zavření výs
 
 Volba Uložit nebo obnovit výpočet videa umožňuje zachovat vypočítané snímky v IndexedDB i po zavření stránky. Použij ji jen na soukromém zařízení. Znovu vyber stejný soubor a model, stejné nastavení a stejnou sestavu webu. Opět zaškrtni obnovu a spusť zpracování. Studio ověří obsah vstupů a kontrolní součty PNG. Časové filtry se přehrají od začátku a zvuk i video se nově zakódují. Uložené snímky přeskočí výpočet modelu. Po zaplnění 2 GiB nebo nedostatku místa pokračuje export bez dalších uložených snímků. Úspěšný export záznam odstraní. Přerušený výpočet lze smazat tlačítkem Smazat snímky pro obnovu videa. Prohlížeč může data uvolnit.
 
+### Kontrola kompatibility DNG
+
+V Adaptérech ONNX vyber DNG v poli pro vstupní snímky. V Astro studiu nejprve zapni import fotografií a kalibraci Bayer DNG. Po výběru snímků stiskni **Ověřit kompatibilitu DNG**. Soubory se čtou místně po jednom. Tlačítkem můžeš kontrolu zastavit. Při změně souborů výsledky zmizí. Bez spuštění kontroly se soubory kvůli diagnostice znovu nečtou.
+
+Uvidíš údaje prvního snímku, kontrolu shody série a samostatné posouzení pro Astro, původní SID Sony, vlastní ONNX pro SID, trojici BRVE LLRVD a BRVE video. Rozhodují rozměry aktivní oblasti. Například u BRVE videa musejí být obě strany dělitelné čtyřmi, u trojice stačí sudé strany. V Astro se zkontrolují i vybrané Bias, Dark a Flat včetně shody expozičního času Dark. Kontrola ověřuje formát a metadata. Chybný obsah Flat, nevhodné váhy, limit délky klipu nebo nedostatek paměti může odhalit až zpracování.
+
 ### Kalibrace Bayer DNG před převodem
 
 Po zapnutí importu fotografií zvol Kalibrovat Bayer DNG. Změna režimu vymaže výběr vstupů a kalibračních souborů. Experiment vyžaduje klasický DNG obou pořadí bajtů s nekomprimovanými 10/12/14/16bitovými řádky v proužcích nebo v plných dlaždicích s výplní okrajů v hlavním IFD nebo v jednom Bayer SubIFD, Bayer 2 × 2, orientaci 1, černou úroveň společnou nebo po pozicích masky 2 × 2, jednu bílou úroveň, sudé rozměry do 16 Mpx a 72 MiB. Dlaždice mají rozměry v násobcích 16 px. Kalibrační data mohou používat jiné rozložení bloků při zachování shodných parametrů snímače. Komprimované, vícesložkové a složitěji vnořené RAW použij v běžném importu bez kalibrace.

@@ -1068,3 +1068,21 @@ console.log('Signed DNG column/row deltas, phase maxima, crop, SID and temporal 
   assert.deepEqual([allocated,destroyed,disposed,mapped,unmapped],[3,3,2,128,128])
   console.log('FastLLVE reuses and frees both GPU tensors and the staging buffer')
 }
+
+import {inspectDng} from '../assets/lab/dng-check.js'
+{
+  const sample=(n,extra=[])=>({name:n+'.dng',size:3072,arrayBuffer:async()=>sensorFixture(12,true,true,true,extra)})
+  const triple=[sample(1),sample(2),sample(3)]
+  const info=(await inspectDng(triple)).join('\n')
+  assert.match(info,/12 bitů · RGGB/)
+  assert.match(info,/BRVE LLRVD · vstup vyhovuje/)
+  assert.match(info,/BRVE video · strany/)
+  const single=(await inspectDng([sample(1)])).join('\n')
+  assert.match(single,/SID Sony s původními vahami · vstup vyhovuje/)
+  assert.match(single,/SID pro vlastní ONNX · strany/)
+  await assert.rejects(inspectDng([sample(1,[[259,3,7]])]),/Komprese DNG 7/)
+  await assert.rejects(inspectDng([sample(1)],[],AbortSignal.abort()),{name:'AbortError'})
+  const cut=sample(4,[[50829,3,0,0,16,16]])
+  assert.match((await inspectDng([sample(1),cut])).join('\n'),/Snímek 2 má jiný/)
+  assert.match((await inspectDng([sample(1)],[['bias',cut]])).join('\n'),/bias má odlišnou/)
+}

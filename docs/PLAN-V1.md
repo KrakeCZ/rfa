@@ -4,9 +4,9 @@ V1.0 je společný cíl. Jednotlivé etapy neurčují číslo vydání. Stav fun
 
 ## Výchozí stav a první měření
 
-- [Vstupy modelů](ADAPTERY.md#rozlišení-vstupu) mají 15 profilů, z toho 11 s výběrem velikosti. Změna vstupu ovlivňuje práci sítě a velikost dlaždice. Delší strana náhledu ovlivňuje zobrazení a množství dat ze zdroje. Zvětšením malého vstupu se ztracené detaily nevrátí.
+- [Vstupy modelů](ADAPTERY.md#rozlišení-vstupu) mají 15 profilů s výběrem podporovaných velikostí. Změna vstupu ovlivňuje práci sítě a velikost dlaždice. Delší strana náhledu ovlivňuje zobrazení a množství dat ze zdroje. Zvětšením malého vstupu se ztracené detaily nevrátí.
 - Laboratoř už umí volit backend podle měření. Kamera má vlastní měřenou automatiku, ruční volbu, zálohy, zkoušku na kresbě a report. Společná diagnostika Fast Retinex bez vah nenahrazuje měření konkrétního modelu.
-- První série na S24 Ultra a A52s 5G použije MobileIE-6Ch při 192, 256 a 384 px, stejný náhled 640 px, zadní kameru a stejný limit FPS. Zaznamenat prohlížeč, verzi aplikace, napájení, rozměry zdroje a aktivní filtry. Nejprve kresba, pak statická scéna v šeru, pohyb a návrat z pozadí. Pro kontrolu pevného vstupu zopakovat s MobileIE LOL-v1. Při chybě otestovat výchozí velikost a oddělit nedostupnost backendu od selhání konkrétního grafu.
+- První série na S24 Ultra a A52s 5G použije MobileIE-6Ch při 192, 256 a 384 px, stejný náhled 640 px, zadní kameru a stejný limit FPS. Zaznamenat prohlížeč, verzi aplikace, napájení, rozměry zdroje a aktivní filtry. Nejprve kresba, pak statická scéna v šeru, pohyb a návrat z pozadí. Pro kontrolu zopakovat s MobileIE LOL-v1 při výchozích 600 × 400 px. Při chybě otestovat výchozí velikost a oddělit nedostupnost backendu od selhání konkrétního grafu.
 
 ## správce výkonu
 

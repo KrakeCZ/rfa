@@ -46,7 +46,7 @@ export function readCFA(buffer,role){
   check(read(50706,root)[0]===1)
   if(num(262)!==32803){
     const offsets=read(330)
-    check(offsets.length>0&&offsets.length<=16)
+    check(offsets.length>0&&offsets.length<=16,'Chybí Bayerova data. Lineární RGB DNG nelze kalibrovat jako Bayer.')
     const images=offsets.map(directory).filter(tags=>num(262,0,tags)===32803&&num(254,0,tags)===0)
     check(images.length===1,'Chybí jednoznačný hlavní Bayer SubIFD.')
     main=images[0]
@@ -58,7 +58,9 @@ export function readCFA(buffer,role){
   const tiled=[322,323,324,325].some(id=>main.has(id))
   if(tiled)check(![273,278,279].some(id=>main.has(id)),'DNG kombinuje proužky a dlaždice.')
   const w=num(256),h=num(257)
-  check(num(259,1)===1&&num(262)===32803&&
+  const compression=num(259,1)
+  check(compression===1,'Komprese DNG '+compression+' není podporována pro Bayer. Vyber nekomprimovaný DNG.')
+  check(num(262)===32803&&
     num(277,1)===1&&num(339,1)===1&&num(274,1)===1&&num(266,1)===1&&num(50711,1)===1)
   check(w>0&&h>0&&w%2===0&&h%2===0&&w<=16384&&h<=16384&&w*h<=16000000,
     'Pro kalibraci použij sudé rozměry do 16 Mpx a 16 384 px na straně.')
@@ -154,7 +156,7 @@ export function readCFA(buffer,role){
       balance:root.has(50727)?read(50727,root):[1,1,1],
       calibration:match&&root.has(50723+index)?read(50723+index,root):[1,0,0,0,1,0,0,0,1]}
   }
-  return {identity,w:right-left,h:bottom-top,order,black,blackAt,maxBlack,white,exposure,colorProfile,at(x,y){
+  return {bits,tiled,iso,left,top,sourceWidth:w,sourceHeight:h,identity,w:right-left,h:bottom-top,order,black,blackAt,maxBlack,white,exposure,colorProfile,at(x,y){
     x+=left
     y+=top
     const tileX=tiled?Math.floor(x/columns):0

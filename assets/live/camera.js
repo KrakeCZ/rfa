@@ -240,7 +240,7 @@ $('#imagePanel').addEventListener('adjust',useSaved)
 $('#nightTools').addEventListener('input',useSaved)
 $('#nightTools').addEventListener('change',useSaved)
 $('#resetNight').addEventListener('click',useSaved)
-import {controller} from './automatic.js?v=run115'
+import {controller} from './automatic.js?v=stable143'
 function liveConfig(){
   if(mode==='custom'&&!customSpec||(mode==='mir'||mode==='custom')&&!files[mode])return null
   const tuning=imageSettings(),preview=Number($('#previewSize').value)||

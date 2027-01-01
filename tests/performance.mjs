@@ -355,3 +355,23 @@ console.log('WebNN RGB packing matched both reference tensors across 12 frames')
   }
   console.log('Pinned SR models, Astro isolation and native benchmark dimensions passed')
 }
+
+import {cameraResult} from '../assets/live/automatic.js'
+{
+  async function measure(retry,repeat=false,drift=false){
+    let clock=0,calls=0
+    const factory=({accelerator})=>({backend:accelerator,close(){},async process(input,w,h){
+      if(accelerator!=='wasm')throw Error('private-file.tflite')
+      calls++
+      clock+=calls===3||(repeat&&calls===8)?100:5
+      return {pixels:drift&&calls===2?new Uint8Array(input.length).fill(200):input,w,h}
+    }})
+    const r=await benchmark({w:4,h:4,kind:'fast'},new AbortController().signal,()=>{},factory,()=>clock,null,retry)
+    assert.doesNotMatch(cameraResult(r.rows[1]),/private-file/)
+    return [calls,r.winner,r.rows[0].error]
+  }
+  assert.deepEqual(await measure(false),[6,undefined,'Kolísání času'])
+  assert.deepEqual(await measure(true),[11,'wasm',undefined])
+  assert.deepEqual(await measure(true,true),[11,undefined,'Kolísání času'])
+  assert.deepEqual(await measure(true,false,true),[6,undefined,'Odchylka od CPU'])
+}

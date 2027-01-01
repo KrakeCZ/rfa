@@ -1,6 +1,6 @@
 import {LOCAL_FP32} from './models.js?v=prep1'
-import {benchmark,profile,remember,saved} from '../lab/performance.js?v=prep1'
-import {labels} from '../lab/session.js?v=lite109'
+import {benchmark,profile,remember,saved} from '../lab/performance.js?v=stable143'
+import {labels,fallbackReason} from '../lab/session.js?v=lite109'
 import {recordRun} from '../lab/manager.js?v=1'
 
 export const automatic=id=>['auto','maximum','balanced','eco'].includes(id)
@@ -14,6 +14,13 @@ export function recommend(rows,strategy){
   const cpu=valid.find(r=>r.accelerator==='wasm')
   if(strategy!=='maximum'&&cpu&&cpu.ms<=best.ms*1.05)return 'wasm'
   return best?.accelerator
+}
+export function cameraResult(row){
+  const suffix=row.retried?' (opakováno)':''
+  if(!row.error)return row.backend+' '+row.ms.toFixed(2)+' ms'+suffix
+  const reason=['Kolísání času','Odchylka od CPU','Nelze ověřit akceleraci','Neplatné rozměry','Chybí srovnání CPU'].includes(row.error)
+    ?row.error:fallbackReason(String(row.error))
+  return labels[row.accelerator]+' · '+reason+suffix
 }
 export function controller(config,blocked,apply){
   const el=id=>document.getElementById(id)
@@ -57,7 +64,7 @@ export function controller(config,blocked,apply){
     button.textContent='Zastavit porovnání'
     el('forgetLive').disabled=true
     try{
-      const result=await benchmark(c,signal,msg=>status.textContent=msg)
+      const result=await benchmark(c,signal,msg=>status.textContent=msg,undefined,undefined,null,true)
       signal.throwIfAborted()
       const now=config()
       if(!now||blocked()||keyFor(now)!==key||pick.value!==strategy)throw Error()
@@ -67,11 +74,12 @@ export function controller(config,blocked,apply){
       }
       recordRun('Kamera',c,result)
       const best=recommend(result.rows,strategy)
-      if(!best){status.textContent='Bez spolehlivého výsledku. Volba zůstává stejná.';return}
+      const details=result.rows.map(cameraResult).join(' / ')
+      if(!best){status.textContent='Bez spolehlivého výsledku. Volba zůstává stejná. '+details;return}
       const stored=remember(key,recommend(result.rows,'auto'))&&remember(key+':max',result.winner)&&remember(key+':stable',recommend(result.rows,'balanced'))
       pick.value=stored?(automatic(strategy)?strategy:'auto'):best
       apply(c)
-      status.textContent='Vybráno · '+labels[best]+' · '+result.rows.map(r=>r.error?labels[r.accelerator]+' vyřazeno':r.backend+' '+r.ms.toFixed(2)+' ms').join(' / ')
+      status.textContent='Vybráno · '+labels[best]+' · '+details
     }catch{status.textContent='Porovnání přerušeno. Nastavení se nezměnilo.'}
     finally{
       pending=null

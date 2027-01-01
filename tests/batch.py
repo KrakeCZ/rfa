@@ -219,7 +219,12 @@ def batch_test(browser,url,graph):
         p.click('#labDownload')
     body=save.value.path().read_bytes()[2880:]
     assert set(struct.unpack_from('>9216d',body))=={900.0}
+    p.click('#astroCheck')
+    expect(p.locator('#astroReport')).to_contain_text('Astro Bayer · vstup vyhovuje')
     p.set_input_files('#darkFits',file('dark.dng',dng(20,100)))
+    expect(p.locator('#astroReport')).to_be_empty()
+    p.click('#astroCheck')
+    expect(p.locator('#astroReport')).to_contain_text('Dark vyžaduje')
     p.click('#stack')
     expect(p.locator('#labStatus')).to_contain_text('EXPTIME')
     p.set_input_files('#darkFits',file('dark.dng',dng(10,100,200)))
@@ -344,6 +349,8 @@ def batch_test(browser,url,graph):
     p.click('#portLibrary summary')
     p.fill('#sidRatio','2')
     p.set_input_files('#portFiles',file('sid.dng',dng(10,1000)))
+    p.click('#portsCheck')
+    expect(p.locator('#portsReport')).to_contain_text('SID pro vlastní ONNX · vstup vyhovuje')
     p.click('#runPorts')
     expect(p.locator('#labStatus')).to_contain_text('vstup SID')
     with p.expect_download() as save:
