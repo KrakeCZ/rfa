@@ -169,13 +169,60 @@ def split_stem(parts):
     }
 
 
+def attention_inputs(parts):
+    # The last cut ends at Conv, so it has no outgoing attention branch.
+    reference = onnx.load_from_string(parts[0])
+    specs = {}
+    for layer in (1, 2, 3, 4, 6, 7, 8, 10):
+        part = onnx.load_from_string(parts[layer])
+        g = part.graph
+        (conv,) = [n for n in g.node if n.op_type == "Conv" and "/daca/" in n.name]
+        (sigmoid,) = [n for n in g.node if n.op_type == "Sigmoid"]
+        (sign,) = [
+            n for n in g.node if n.op_type == "Sign" and "/binary_conv/" not in n.name
+        ]
+        weights = onnx.numpy_helper.to_array(
+            next(t for t in g.initializer if t.name == conv.input[1])
+        )
+        producer = {x: n for n in g.node for x in n.output}
+        transpose = producer[conv.input[0]]
+        concat = producer[transpose.input[0]]
+        if (
+            transpose.op_type != "Transpose"
+            or concat.op_type != "Concat"
+            or [producer[x].op_type for x in concat.input]
+            != ["Squeeze", "ReduceMean", "Sqrt"]
+            or producer[producer[concat.input[1]].input[0]].input[0] != sign.input[0]
+        ):
+            raise ValueError("Unexpected DACA statistics order or source")
+        name = sigmoid.output[0]
+        if weights.shape != (1, 3, 3) or name not in [v.name for v in g.output]:
+            raise ValueError("Unexpected attention layout")
+        g.output.append(
+            helper.make_tensor_value_info(sign.input[0], TensorProto.FLOAT, [None] * 4)
+        )
+        reference.graph.output.append(
+            helper.make_tensor_value_info(name, TensorProto.FLOAT, [None] * 4)
+        )
+        onnx.checker.check_model(part)
+        parts[layer] = part.SerializeToString()
+        specs[str(layer)] = {
+            "input": sign.input[0],
+            "name": name,
+            "weights": weights.flatten().tolist(),
+        }
+    onnx.checker.check_model(reference)
+    parts[0] = reference.SerializeToString()
+    return specs
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("weights", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--chain",
-        choices=["native", "blocked", "stem"],
+        choices=["native", "blocked", "stem", "daca"],
         help="Feed each WebGPU result to the next segment.",
     )
     mode.add_argument(
@@ -183,19 +230,34 @@ if __name__ == "__main__":
         action="store_true",
         help="Use operands produced by the ONNX WebGPU session.",
     )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=3,
+        help="Unsigned 32-bit seed for dark and bright in chain mode",
+    )
     args = parser.parse_args()
+    if not 0 <= args.seed < 2**32 or (not args.chain and args.seed != 3):
+        parser.error("Use --chain and a uint32 seed")
     script = Path(__file__).with_suffix(".js").read_text()
     if args.chain:
         data = probe(args.weights)
         parts = [data, *segments(data)]
         if len(parts) != 12:
             raise ValueError("Unexpected segment count")
-        stem = split_stem(parts) if args.chain == "stem" else None
+        stem = split_stem(parts) if args.chain in ("stem", "daca") else None
+        attention = attention_inputs(parts) if args.chain == "daca" else {}
         rows = evaluate(
             args.weights,
             script,
             lambda _: b"".join(parts),
-            {"stem": stem, "chain": args.chain, "sizes": list(map(len, parts))},
+            {
+                "attention": attention,
+                "seed": args.seed,
+                "stem": stem,
+                "chain": args.chain,
+                "sizes": list(map(len, parts)),
+            },
         )
     else:
         rows = evaluate(args.weights, script, probe, args.gpu_inputs)
@@ -203,6 +265,7 @@ if __name__ == "__main__":
         json.dumps(
             {
                 "chain": args.chain,
+                "seed": args.seed,
                 "gpuInputs": bool(args.gpu_inputs or args.chain),
                 "results": rows,
             },
@@ -218,7 +281,12 @@ if __name__ == "__main__":
         for r in rows
     ):
         raise SystemExit("Incomplete BRVE convolution probe")
-    if args.chain == "stem" and (
+    if args.chain == "daca" and any(
+        bool(r.get("attention")) != (r["layer"] in (1, 2, 3, 4, 6, 7, 8, 10))
+        for r in rows
+    ):
+        raise SystemExit("Incomplete DACA measurements")
+    if args.chain in ("stem", "daca") and (
         any(
             r["stem"] != {"total": 1179648, "different": 0, "max": 0}
             for r in rows

@@ -57,7 +57,89 @@ async independent => {
     }
     return pipelines.get(key)
   }
-  async function compare(inputs,ref,stride,block,edge,retain=false){
+  /* MLAS sigmoid coefficients below
+MIT License
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+  */
+  // One workgroup per frame. Reproduce the observed WASM reductions, then
+  // convolve the three statistics across neighbouring channels.
+  async function attentionPipeline(edge){
+    const key='attention'+edge
+    if(!pipelines.has(key)){
+      const module=device.createShaderModule({code:`
+        @group(0) @binding(0) var<storage,read> x:array<f32>;
+        @group(0) @binding(1) var<storage,read> w:array<f32>;
+        @group(0) @binding(2) var<storage,read_write> dst:array<f32>;
+        const count=${edge*edge}u;
+        const channels=${3072/edge}u;
+        var<workgroup> stats:array<vec3f,96>;
+        @compute @workgroup_size(96)
+        fn attention(@builtin(workgroup_id) frame:vec3u,@builtin(local_invocation_index) c:u32){
+          let index=frame.x*channels+c;
+          if(c<channels){
+            let base=index*count;
+            var sum=0.0;
+            var magnitude=vec4f(0.0);
+            for(var i=0u;i<count;i++){
+              let v=x[base+i];
+              sum+=v;
+              magnitude[i%4u]+=abs(v);
+            }
+            let mean=sum/f32(count);
+            var squares=0.0;
+            for(var i=0u;i<count;i++){
+              let delta=x[base+i]-mean;
+              squares+=delta*delta;
+            }
+            let pair=magnitude.xy+magnitude.zw;
+            stats[c]=vec3f((pair.x+pair.y)/f32(count),mean,sqrt(squares/f32(count-1u)+1e-6));
+          }
+          workgroupBarrier();
+          if(c>=channels){return;}
+          var z=0.0;
+          for(var k=0u;k<9u;k++){
+            let j=c+k%3u;
+            if(j>0u && j<=channels){z+=stats[j-1u][k/3u]*w[k];}
+          }
+          // Rational sigmoid coefficients from ONNX Runtime MLAS v1.31.1,
+          // onnxruntime/core/mlas/lib/logistic.cpp (Microsoft, MIT).
+          let v=clamp(z,-18.0,18.0);
+          let t=v*v;
+          var num=4.37031012579801e-11f*t+1.15627324459942e-07f;
+          num=num*t+6.08574864600143e-05f;
+          num=num*t+8.51377133304701e-03f;
+          num=num*t+2.48287947061529e-01f;
+          var den=6.10247389755681e-13f*t+5.76102136993427e-09f;
+          den=den*t+6.29106785017040e-06f;
+          den=den*t+1.70198817374094e-03f;
+          den=den*t+1.16817656904453e-01f;
+          den=den*t+9.93151921023180e-01f;
+          dst[index]=clamp((v*num)/den+0.5,0.0,1.0);
+        }`})
+      pipelines.set(key,await device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'attention'}}))
+    }
+    return pipelines.get(key)
+  }
+  async function compare(inputs,ref,stride,block,edge,retain=false,attention=false){
     const allocated=[]
     function buffer(size,usage){
       const b=device.createBuffer({size,usage})
@@ -65,7 +147,7 @@ async independent => {
       return b
     }
     try{
-      const pipe=await pipeline(stride,block,edge)
+      const pipe=attention?await attentionPipeline(edge):await pipeline(stride,block,edge)
       const bindings=inputs.map(a=>{
         const b=buffer(a.byteLength,STORAGE|COPY_DST)
         device.queue.writeBuffer(b,0,a)
@@ -78,7 +160,7 @@ async independent => {
       pass.setPipeline(pipe)
       pass.setBindGroup(0,device.createBindGroup({layout:pipe.getBindGroupLayout(0),
         entries:[...bindings,dst].map((buffer,binding)=>({binding,resource:{buffer}}))}))
-      pass.dispatchWorkgroups(Math.ceil(ref.length/64))
+      pass.dispatchWorkgroups(attention?3:Math.ceil(ref.length/64))
       pass.end()
       cmd.copyBufferToBuffer(dst,0,read,0,ref.byteLength)
       device.queue.submit([cmd.finish()])
@@ -105,9 +187,10 @@ async independent => {
         pos+=size
       }
     }
-    let seed=3
+    const initial=independent.seed??3
+    let seed=initial
     for(const [sample,value] of [['sign',i=>(i%199)/1000],['dark',()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)*.02],
-      ['flat',()=>.01],['bright',i=>{if(!i)seed=3;return (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296}]]){
+      ['flat',()=>.01],['bright',i=>{if(!i)seed=initial;return (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296}]]){
       const data=Float32Array.from({length:196608},(_,i)=>value(i))
       const frames=new cpu.ort.Tensor('float32',data,[1,3,128,128,4])
       const carry=new Map()
@@ -134,12 +217,12 @@ async independent => {
           if(x.dims.join()!==[3,c,h,h].join()||w.dims.join()!==[channels,c,3,3].join()||
             b.length!==channels||ref.dims.join()!==[3,channels,edge,edge].join()||!x.data.every(v=>v===0||Math.abs(v)===1))
             throw Error('Unexpected operands')
-          let stemMetrics
+          let stemMetrics,attentionMetrics
           const part=parts[layer-1]
           const names=cpu.session.outputNames.slice(offset,offset+stride+2)
           const local=actual.slice(offset,offset+names.length)
           if(part){
-            if(layer===1&&chain==='stem'){
+            if(layer===1&&independent.stem){
               const {name,weights,bias,scale}=independent.stem
               // NHWC to NCHW, three frames with four packed Bayer channels.
               const input=Float32Array.from(data,(_,i)=>{
@@ -165,6 +248,19 @@ async independent => {
               local[i]={data:await t.getData()}
             }
           }
+          const spec=independent.attention?.[layer]
+          if(spec){
+            const t=carry.get(spec.input),original=carry.get(spec.name)
+            part.verify(t)
+            const x=await t.getData(),target=out[spec.name]
+            if(t.dims.join()!==[3,channels,edge,edge].join()||target.data.length!==3*channels)
+              throw Error('Unexpected DACA shape')
+            const {data:gain,...metrics}=await compare([x,new Float32Array(spec.weights)],target.data,1,0,edge,true,true)
+            attentionMetrics=metrics
+            const dims=original.dims
+            original.dispose()
+            carry.set(spec.name,new part.ort.Tensor('float32',gain,dims))
+          }
           const ax=local[0],aw=local[1],ab=stride===2?local[2].data:b
 
           const operands=[ax.data,aw.data,ab]
@@ -179,7 +275,7 @@ async independent => {
             return count
           })
           const serial=await compare(operands,ref.data,stride,c*9,edge)
-          const {data:next,...blocked}=await compare(operands,ref.data,stride,128,edge,chain==='blocked'||chain==='stem')
+          const {data:next,...blocked}=await compare(operands,ref.data,stride,128,edge,chain==='blocked'||independent.stem)
           if(part&&layer<11){
             const name=names.at(-1)
             if(!parts[layer].session.inputNames.includes(name))throw Error('Disconnected segment')
@@ -197,7 +293,7 @@ async independent => {
             if(d)nativeDifferent++
           }
           offset+=stride+2
-          results.push({sample,layer,stem:stemMetrics,total:ref.data.length,changes,serial,blocked,
+          results.push({sample,layer,attention:attentionMetrics,stem:stemMetrics,total:ref.data.length,changes,serial,blocked,
             ...(gpu||part?{nativeDifferent,nativeMax}:{})})
         }
       }finally{

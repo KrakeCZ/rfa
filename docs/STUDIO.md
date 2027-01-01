@@ -517,3 +517,30 @@ python tests/brve_conv.py BRVE_LLRVD.pth --chain stem
 U vzorku bright se před třetím Sign na indexu 1 144 955 v doplňkovém lokálním měření lišilo znaménko. Referenční hodnota byla přibližně +0,00000533, bloková varianta −0,00000183. Už výstup počáteční konvoluce se na této pozici lišil. Režim stem proto přepočítá na WebGPU také vstupní konvoluci se čtyřmi kanály a 36 členy na výstup. Přeskupení kanálů a násobení koeficientem 48,75 provádí JavaScript podle ověřeného grafu LLRVD. Následuje původní LeakyReLU a propojený režim blocked. Hodnoty z WASM slouží pouze ke kontrole.
 
 Na stejných čtyřech syntetických vzorcích prošlo všech 4 718 592 výsledků vstupní konvoluce a 31 850 496 výsledků jedenácti binárních konvolucí bez číselné odchylky. Souhlasila i vstupní znaménka, váhy a posuny. Test nekontroluje shodu všech spojitých mezivýsledků. Výsledek platí pro tento začátek grafu na SwiftShaderu. Zbývá ověřit další vrstvy, finální RAW a fyzické GPU včetně odlišného zaokrouhlování násobení a sčítání. Běžný export se nemění.
+
+### BRVE · reprodukce tmavých vstupů a pozornost DACA
+
+Po sestavení webu použij stejné lokální prostředí a ověřené váhy jako výše.
+
+```sh
+python tests/brve_conv.py BRVE_LLRVD.pth --chain stem --seed 7231
+python tests/brve_conv.py BRVE_LLRVD.pth --chain daca --seed 7231
+```
+
+Volba `--seed` nastavuje počáteční stav generátoru pro dark a bright v propojených režimech. Přípustný rozsah je 0 až 4 294 967 295, výchozí hodnota 3. Vzorky sign a flat jsou pevné. První příkaz slouží jako kontrola původní cesty, která u dark 7231 nesplnila podmínku shody. Na indexu 661 213 na vstupu páté binární konvoluce se změnilo znaménko. V odděleném pokusu tato změna zmizela po nahrazení výstupů prvních čtyř větví DACA hodnotami z WASM.
+
+Druhý příkaz počítá koeficienty DACA samostatným shaderem z dat relace WebGPU. Do další části grafu posílá vlastní výsledek bez oprav z WASM. Nahrazuje osm větví za konvolucemi 1–4, 6–8 a 10. V každé zpracuje tři statistiky v pořadí vyžadovaném vahami modelu. Průměr absolutních hodnot počítá ve čtyřech souběžných součtech, průměr hodnot a součet čtverců odchylek postupně. Následuje konvoluce přes sousední kanály a sigmoid.
+
+Pole `attention.different` a `attention.max` uvádějí počet a největší velikost numerických rozdílů koeficientů vůči WASM. Tyto údaje jsou informativní. Úspěch testu vyžaduje všech osm měření na každý vzorek a přesnou shodu vstupní konvoluce, operandů a výsledků jedenácti binárních konvolucí. Původní výpočet v grafu stále běží, data procházejí hostitelem. Test neposuzuje rychlost, celý graf, výstupní RAW ani fyzické Adreno. Běžný export a tolerance 1/255 se nemění.
+
+Koeficienty racionální aproximace sigmoidy vycházejí z [MLAS v ONNX Runtime 1.31.1](https://github.com/microsoft/onnxruntime/blob/v1.31.1/onnxruntime/core/mlas/lib/logistic.cpp). Ověření v Chromium 158 přes SwiftShader s původními vahami LLRVD zahrnulo čtyři vzorky příkazu s parametrem 7231 a šest dalších tmavých vzorků. Pro opakování doplňkových měření nastav postupně 3, 17, 42, 2027, 65535 a 99991 a vyhodnoť jen řádky dark. V lokální doplňkové zkoušce se vynechalo izolované porovnání serial.
+
+| Vstup | Změny znamének | Odlišné výsledky binárních konvolucí |
+|---|---:|---:|
+| dark 7231 před úpravou (stem, původní měření) | 14 | 4 269 |
+| dark 7231 s DACA | 0 | 0 |
+| Dalších šest dark s DACA dohromady | 0 | 0 |
+| bright 7231 a flat s DACA | 0 | 0 |
+| sign s DACA | 40 | 5 393 |
+
+Kontrola DACA tedy jako celek správně skončila chybou. Původní režim stem ve zvláštním kontrolním běhu u sign prošel. U varianty daca pro sign vznikla první změna znaménka na vstupu šesté konvoluce. V oddělených kontrolách zůstala i po použití referenčních koeficientů pozornosti a po odebrání dodatečných výstupů z referenčního grafu. Přesná příčina zůstává otevřená. Nulový počet rozdílů konvolucí u ostatních vzorků neznamená shodu všech koeficientů pozornosti.
