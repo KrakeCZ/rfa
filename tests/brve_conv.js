@@ -1,0 +1,164 @@
+async independent => {
+  const {openGraph}=await import('/assets/rt/onnx.js')
+  const bytes=new Uint8Array(await document.querySelector('#signProbe').files[0].arrayBuffer())
+  const cpu=await openGraph(bytes,'wasm',1)
+  const gpu=independent?await openGraph(bytes,'webgpu',1):null
+  const adapter=await navigator.gpu?.requestAdapter()
+  if(!adapter)throw Error('Missing WebGPU adapter')
+  const device=await adapter.requestDevice()
+  const errors=[]
+  device.addEventListener('uncapturederror',event=>errors.push(event.error.message))
+  const {STORAGE,COPY_SRC,COPY_DST,MAP_READ}=GPUBufferUsage
+  const pipelines=new Map()
+  // Keep the traversal C, kernel Y, kernel X. Each thread owns one output.
+  // Products use sign inputs (-1, 0, 1). Bias follows the last reduction.
+  async function pipeline(stride,block,edge){
+    const key=[stride,block,edge].join()
+    if(!pipelines.has(key)){
+      const module=device.createShaderModule({code:`
+        @group(0) @binding(0) var<storage,read> x:array<f32>;
+        @group(0) @binding(1) var<storage,read> w:array<f32>;
+        @group(0) @binding(2) var<storage,read> bias:array<f32>;
+        @group(0) @binding(3) var<storage,read_write> dst:array<f32>;
+        const stride=${stride}u;
+        const edge=${edge}u;
+        const side=edge*stride;
+        const outputs=3072u/edge;
+        const channels=outputs/stride;
+        const terms=channels*9u;
+        const blockSize=${block}u;
+        @compute @workgroup_size(64)
+        fn conv(@builtin(global_invocation_id) id:vec3u){
+          let p=id.x;
+          if(p>=arrayLength(&dst)){return;}
+          let n=p/(edge*edge*outputs);
+          let co=(p/(edge*edge))%outputs;
+          let y=((p/edge)%edge)*stride;
+          let x0=(p%edge)*stride;
+          var total=0.0;
+          for(var start=0u;start<terms;start+=blockSize){
+            var partial=0.0;
+            let end=min(start+blockSize,terms);
+            for(var k=start;k<end;k++){
+              let row=y+(k%9u)/3u;
+              let col=x0+k%3u;
+              if(row>0u && row<=side && col>0u && col<=side){
+                let i=((n*channels+k/9u)*side+row-1u)*side+col-1u;
+                partial+=x[i]*w[co*terms+k];
+              }
+            }
+            total+=partial;
+          }
+          dst[p]=total+bias[co];
+        }`})
+      pipelines.set(key,await device.createComputePipelineAsync({layout:'auto',compute:{module,entryPoint:'conv'}}))
+    }
+    return pipelines.get(key)
+  }
+  async function compare(inputs,ref,stride,block,edge){
+    const allocated=[]
+    function buffer(size,usage){
+      const b=device.createBuffer({size,usage})
+      allocated.push(b)
+      return b
+    }
+    try{
+      const pipe=await pipeline(stride,block,edge)
+      const bindings=inputs.map(a=>{
+        const b=buffer(a.byteLength,STORAGE|COPY_DST)
+        device.queue.writeBuffer(b,0,a)
+        return b
+      })
+      const dst=buffer(ref.byteLength,STORAGE|COPY_SRC)
+      const read=buffer(ref.byteLength,MAP_READ|COPY_DST)
+      const cmd=device.createCommandEncoder()
+      const pass=cmd.beginComputePass()
+      pass.setPipeline(pipe)
+      pass.setBindGroup(0,device.createBindGroup({layout:pipe.getBindGroupLayout(0),
+        entries:[...bindings,dst].map((buffer,binding)=>({binding,resource:{buffer}}))}))
+      pass.dispatchWorkgroups(Math.ceil(ref.length/64))
+      pass.end()
+      cmd.copyBufferToBuffer(dst,0,read,0,ref.byteLength)
+      device.queue.submit([cmd.finish()])
+      await read.mapAsync(GPUMapMode.READ)
+      const result=new Float32Array(read.getMappedRange())
+      let max=0,different=0
+      for(let i=0;i<ref.length;i++){
+        const d=Math.abs(result[i]-ref[i])
+        if(!Number.isFinite(d))throw Error('Invalid convolution')
+        if(d!==0)different++
+        max=Math.max(max,d)
+      }
+      read.unmap()
+      return {different,max}
+    }finally{for(const b of allocated)b.destroy()}
+  }
+  const results=[]
+  try{
+    let seed=3
+    for(const [sample,value] of [['sign',i=>(i%199)/1000],['dark',()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)*.02],
+      ['flat',()=>.01],['bright',i=>{if(!i)seed=3;return (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296}]]){
+      const data=Float32Array.from({length:196608},(_,i)=>value(i))
+      const frames=new cpu.ort.Tensor('float32',data,[1,3,128,128,4])
+      let out,upstream,source
+      try{
+        out=await cpu.session.run({frames})
+        if(gpu){
+          source=new gpu.ort.Tensor('float32',data,[1,3,128,128,4])
+          upstream=await gpu.session.run({frames:source})
+        }
+        const ts=cpu.session.outputNames.map(n=>out[n])
+        const actual=upstream?await Promise.all(cpu.session.outputNames.map(async n=>{
+          const t=upstream[n]
+          if(n.endsWith("/Sign_output_0")||n.endsWith("/Conv_output_0"))gpu.verify(t)
+          return {dims:t.dims,data:await t.getData(),location:t.location}
+        })):ts
+        let offset=0
+        for(let layer=1;layer<=11;layer++){
+          const stride=layer===5||layer===9?2:1
+          const edge=layer<=4?128:layer<=8?64:32,channels=3072/edge
+          const x=ts[offset],w=ts[offset+1],ref=ts[offset+stride+1]
+          const b=stride===2?ts[offset+2].data:new Float32Array(channels)
+          const c=channels/stride,h=edge*stride
+          if(x.dims.join()!==[3,c,h,h].join()||w.dims.join()!==[channels,c,3,3].join()||
+            b.length!==channels||ref.dims.join()!==[3,channels,edge,edge].join()||!x.data.every(v=>v===0||Math.abs(v)===1))
+            throw Error('Unexpected operands')
+          const ax=actual[offset],aw=actual[offset+1],ab=stride===2?actual[offset+2].data:b
+
+          const operands=[ax.data,aw.data,ab]
+          const changes=operands.map((a,i)=>{
+            const target=[x.data,w.data,b][i]
+            if(a.length!==target.length)throw Error('Operand length mismatch')
+            let count=0
+            for(let k=0;k<a.length;k++){
+              if(!Number.isFinite(a[k]))throw Error('Invalid operand')
+              if(a[k]!==target[k])count++
+            }
+            return count
+          })
+          const serial=await compare(operands,ref.data,stride,c*9,edge)
+          const blocked=await compare(operands,ref.data,stride,128,edge)
+          if(errors.length)throw Error(errors.join())
+          const native=actual[offset+stride+1].data
+          let nativeDifferent=0,nativeMax=0
+          if(native.length!==ref.data.length)throw Error('Output size mismatch')
+          for(let i=0;i<native.length;i++){
+            const d=Math.abs(native[i]-ref.data[i])
+            if(!Number.isFinite(d))throw Error('Invalid native output')
+            nativeMax=Math.max(nativeMax,d)
+            if(d)nativeDifferent++
+          }
+          offset+=stride+2
+          results.push({sample,layer,total:ref.data.length,changes,serial,blocked,
+            ...(gpu?{nativeDifferent,nativeMax}:{})})
+        }
+      }finally{
+        source?.dispose()
+        for(const t of Object.values(upstream??{}))t.dispose()
+        frames.dispose()
+        for(const t of Object.values(out??{}))t.dispose()
+      }
+    }
+    return results
+  }finally{device.destroy();await gpu?.session.release();await cpu.session.release()}
+}

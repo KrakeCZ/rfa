@@ -97,8 +97,8 @@ PROBE = """async disableFusion => {
 }"""
 
 
-def evaluate(path, script):
-    probe = prefix(path)
+def evaluate(path, script, build=prefix, argument=None):
+    probe = build(path)
     flags = ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
              '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface']
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(SimpleHTTPRequestHandler, directory=ROOT/'_site')) as server, sync_playwright() as pw:
@@ -110,7 +110,9 @@ def evaluate(path, script):
         page.evaluate("document.body.appendChild(Object.assign(document.createElement('input'),{type:'file',id:'signProbe'}))")
         page.set_input_files('#signProbe', dict(name='probe.onnx', mimeType='application/octet-stream', buffer=probe))
         try:
-            return page.evaluate(script, os.getenv('BRVE_DISABLE_FUSION') == '1')
+            if argument is None:
+                argument = os.getenv('BRVE_DISABLE_FUSION') == '1'
+            return page.evaluate(script, argument)
         finally:
             browser.close()
 

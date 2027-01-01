@@ -457,3 +457,31 @@ Pro reprodukci použij `python tests/brve_staged.py BRVE_LLRVD.pth --sparse`. Te
 Na vzoru sign v Chromiu 158 se původní a nový výběr shodly ve všech indexech i hodnotách. Výstupy měřeného grafu WASM včetně RAW mají 9 487 648 bajtů oproti 294 289 408 bajtům v #132. Data oprav předávaná dál mají v obou případech 9 225 024 bajtů. Jde o součet velikostí výstupních tenzorů, nikoli o celkovou paměť procesu, fyzické přenosy nebo zrychlení. Graf stále počítá síť i na CPU.
 
 Regrese se skutečnými vahami LLRVD v Chromiu 158 se SwiftShaderem potvrdila pro sign, dark, flat a bright stejná maxima odchylky i stejné objemy oprav jako u #132. Žádná z 262 144 hodnot nepřekročila 1/255. Samostatný běh přes worker aplikace pro pevný vstup sign použil jeden běh CPU s maximem 8,94 × 10⁻⁸. Pokus o export v tomto režimu byl odmítnut.
+
+### BRVE · pořadí součtů v prvních jedenácti binárních konvolucích
+
+Lokální test pro ověřené váhy LLRVD používá sestavený web, Python 3.10+, ONNX, Playwright a Chromium s WebGPU. Volitelně nastav cestu `CHROMIUM` a pro softwarovou reprodukci `SWIFTSHADER=1`. Žádný model se neukládá do repozitáře.
+
+```sh
+python tests/brve_conv.py BRVE_LLRVD.pth
+python tests/brve_conv.py BRVE_LLRVD.pth --gpu-inputs
+```
+
+První příkaz předá stejná data z WASM dvěma shaderům. Druhý používá aktivace, váhy a případný posun z relace ONNX WebGPU. Každou konvoluci opakuje izolovaně. Výstup shaderu se nepoužívá jako vstup následující vrstvy. Přenos přes hostitele slouží pouze k testování přesnosti. Umístění mezivýsledků Sign a Conv v GPU bufferech nepotvrzuje akceleraci všech ostatních operací. Test nezpracovává finální RAW ani neměří rychlost exportu.
+
+Oba shadery procházejí vstupní kanály, řádky a sloupce jádra 3 × 3 ve stejném pořadí. Varianta `serial` sčítá průběžně. Varianta `blocked` začíná každých 128 členů nový mezisoučet, postupně je přičítá a případný posun přidá nakonec. Rozměr bloku vychází z měření a odpovídá výchozímu [MLAS_SGEMM_STRIDEK](https://github.com/microsoft/onnxruntime/blob/v1.31.1/onnxruntime/core/mlas/lib/mlasi.h) v použité verzi. Tato volba nemusí fungovat s jinými tvary, zařízeními nebo optimalizacemi.
+
+Výpis uvádí počet číselně odlišných prvků a maximum absolutní chyby vůči výstupu Conv ve WASM. Pole `changes` uvádí rozdíly vstupních aktivací, vah a posunů v tomto pořadí. Při neúplném měření nebo libovolném číselném rozdílu blokové varianty se test ukončí chybou. Tato přísná kontrola mezivýsledků je oddělená od tolerance RAW 1/255.
+
+Chromium 158, SwiftShader, ONNX Runtime Web 1.31.1, původní váhy a čtyři syntetické vstupy sign, dark, flat a bright. Každý režim kontroloval 31 850 496 hodnot.
+
+| Vstupy | Odlišné výsledky serial | Odlišné výsledky blocked |
+|---|---:|---:|
+| WASM | 25 163 096 | 0 |
+| Relace WebGPU | 25 164 898 | 14 757 |
+
+Při shodných vstupech prošlo všech 44 kombinací vrstvy a vzorku. Druhý příkaz byl podle očekávání zamítnut. První rozdíl znaménka na vstupu konvoluce nastal u dark ve vrstvě 2 a u bright ve vrstvě 3. Váhy i posuny souhlasily. U sign a flat nebyla v blokové variantě žádná odchylka. Dalším krokem je zapojit výstup prvního bloku do skutečné návaznosti vrstev a prověřit spojitou větev před druhou aktivací. Zkouška nedokládá shodu kompletního modelu ani funkčnost na fyzickém Adrenu. Export se nemění.
+
+### Firefox v GitHub Actions
+
+Po vypršení společného limitu při přípravě prostředí v bězích #132 a #133 má úloha Firefoxu rozpočet 35 minut, z toho nejvýše 20 minut na instalaci prohlížeče včetně závislostí a nejvýše 12 minut na test aplikace. Publikace Pages stále vyžaduje úspěch všech prohlížečů.
