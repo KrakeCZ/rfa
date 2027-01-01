@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import struct
+import subprocess
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -71,6 +72,10 @@ def sqrt_graph():
 
 
 class Handler(SimpleHTTPRequestHandler):
+    # Match the portable server even when Windows has no JavaScript MIME for .mjs.
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map,
+                      '.wasm': 'application/wasm', '.mjs': 'text/javascript', '.js': 'text/javascript'}
+
     def log_message(self, *args):
         pass
 
@@ -628,8 +633,27 @@ class TestServer(ThreadingHTTPServer):
     request_queue_size = 128
 
 
+def windows_photo_extensions():
+    # Report only the two codec families for the Actions account, without installing anything.
+    query = """
+    foreach ($codec in 'HEIF', 'HEVC') {
+        try {
+            $found = @(Get-AppxPackage -Name "Microsoft.*$codec*" -ErrorAction Stop)
+            Write-Output "Photo codec $codec packages: $($found.Count)"
+        } catch { Write-Output "Photo codec $codec packages: unknown" }
+    }
+    """
+    try:
+        subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', query],
+                       timeout=15, check=True)
+    except (OSError, subprocess.SubprocessError):
+        print('Windows photo extension status unavailable', flush=True)
+
+
 def main():
     name = sys.argv[1]
+    if sys.platform == 'win32' and os.environ.get('GITHUB_ACTIONS') == 'true':
+        windows_photo_extensions()
     with TestServer(('127.0.0.1', 0), partial(Handler, directory=ROOT/'_site')) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f'http://127.0.0.1:{server.server_port}/'
