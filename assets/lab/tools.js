@@ -23,7 +23,7 @@ function clearDraft(){
 }
 function fits(files,signal,status) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=photo145',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=astro147',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -50,7 +50,7 @@ function fits(files,signal,status) {
       else end(data)
     }
     worker.postMessage({files,preview:el('quickFits').checked,trim:el('trimFits').checked,opt:{
-      cfa:el('cfaFits').checked,bin:Number(el('cfaBin').value),rgb:el('rgbFits').checked,photos:el('photoFits').checked,jpeg:el('jpegFits').checked,align:el('alignFits').checked,simd:el('simdFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
+      cfa:el('cfaFits').checked,bin:Number(el('cfaBin').value),rgb:el('rgbFits').checked,align:el('alignFits').checked,simd:el('simdFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
       hdr:el('hdrFits').checked,white:el('whiteFits').valueAsNumber,
       dark:el('darkFits').files[0],bias:el('biasFits').files[0],flat:el('flatFits').files[0]}})
   })
@@ -97,7 +97,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     return reset
   }
   const resetDng=dngPanel('ports','portFiles',[])
-  dngPanel('astro','fits',['cfaFits','photoFits','cfaBin','rgbFits','biasFits','darkFits','flatFits'])
+  dngPanel('astro','fits',['cfaFits','cfaBin','rgbFits','biasFits','darkFits','flatFits'])
   function report(text,progress,error=false){
     el('labStatus').textContent=text
     el('labStatus').toggleAttribute('data-error',error)
@@ -673,6 +673,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('continue').onclick=()=>{if(result)change(result)}
   el('undoInput').onclick=()=>change(original,true)
   el('discard').onclick=clear
+  const astroFormats=el('fits').accept
   el('cfaFits').onchange=()=>{
     const sensor=el('cfaFits').checked
     el('cfaBlock').hidden=!sensor
@@ -680,21 +681,10 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       el(id).accept=sensor?'.dng':'.fits,.fit,.fts'
       el(id).value=''
     }
-    el('fitsPick').textContent=sensor?'Vybrat Bayer DNG':el('photoFits').checked?'Vybrat fotografie':'Vybrat FITS'
-    el('fits').accept=sensor?'.dng':el('fits').dataset.formats
+    el('fitsPick').textContent=sensor?'Vybrat Bayer DNG':'Vybrat FITS nebo fotografie'
+    el('fits').accept=sensor?'.dng':astroFormats
     el('fits').value=''
     el('fits').onchange()
-  }
-  el('photoFits').onchange=()=>{
-    const photo=el('photoFits').checked
-    el('fits').dataset.formats=photo?'.jpg,.jpeg,.heic,.heif,.webp,.avif,.png,.tif,.tiff,.hdr,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef':'.fits,.fit,.fts,application/fits'
-    el('cfaFits').disabled=!photo
-    el('cfaFits').checked=false
-    el('cfaFits').onchange()
-    el('rgbFits').disabled=!photo
-    el('rgbFits').checked=false
-    el('jpegFits').disabled=!photo
-    el('jpegFits').checked=false
   }
   preference(el('quickFits'),'fits:preview')
   el('quickFits').onchange=()=>{if(!el('quickFits').checked)clearDraft()}

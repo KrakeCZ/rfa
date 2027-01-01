@@ -59,8 +59,6 @@ function thumbnail(mean,count,w,h){
 }
 async function decode(file,opt,role){
   const kind=await photoKind(file),fits=kind==='fits'
-  if(!fits&&!opt.photos)throw Error(role+' · Vyber FITS nebo povol import fotografií.')
-  if(isRaster(kind)&&kind!=='png'&&!opt.jpeg)throw Error('JPEG, HEIF, WebP a AVIF vyžadují souhlas s 8bitovým převodem.')
   const cap=fits?96:kind==='tiff'?320:256
   if(!file.size||file.size>cap*1048576)throw Error(role+' · Limit '+cap+' MiB.')
   if(fits){
@@ -89,11 +87,11 @@ async function decode(file,opt,role){
 export async function combine(files,progress,preview=false,trim=false,opt={}) {
   opt={...opt}
   const {stars,align,warp,clipped}=await import('./registration.js?v=200')
-  const logs=[],frames=[]
+  const logs=[],frames=[],formats=new Set()
   if(opt.rgb&&trim)throw Error('Pro RGB vypni ořezaný průměr.')
   let rgb,loadSensor
   if(opt.cfa){
-    if(!opt.photos||opt.hdr)throw Error('Kalibrace DNG vyžaduje import fotografií bez expozičního HDR.')
+    if(opt.hdr)throw Error('Pro kalibraci DNG vypni expoziční HDR.')
     const {readCFA,calibrateCFA}=await import('./cfa.js?v=astro144')
     const {decodeLossless:decode}=await import('./lossless.js?v=astro144')
     const bin=opt.bin??2
@@ -110,9 +108,13 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   let ref,reference,flat,dark,bias,flatMean=1,used=0
   if(opt.sigma&&(trim||files.length<5))throw Error('Pro sigma-clipping vypni ořez a vyber alespoň 5 snímků.')
   if(opt.hdr&&(!(opt.white>0)||!Number.isFinite(opt.white)))throw Error('Pro HDR nastav mez saturace.')
-  function compatible(img,role='Snímek'){
-    if(!!img.channels!==reference.color||img.format!==reference.format||img.width!==reference.width||img.height!==reference.height)
-      throw Error(role+' · Nesouhlasí formát nebo původní rozlišení.')
+  function compatible(img,role){
+    if(!!img.channels!==reference.color||
+       (img.format!==reference.format&&!(isRaster(img.format)&&isRaster(reference.format))))
+      throw Error(role+' · Nekombinuj běžné fotografie s FITS, RAW ani HDR. Zkontroluj také počet kanálů.')
+    const size=x=>(x.width??x.w)+' × '+(x.height??x.h)+' px'
+    if(size(img)!==size(reference))
+      throw Error(role+' · '+size(img)+', první snímek má '+size(reference)+'. Vyber stejnou velikost a orientaci nebo převeď fotky jednotlivě.')
     if(img.format==='fits'&&img.bitpix!==reference.bitpix)throw Error(role+' · Odlišný BITPIX ve FITS.')
     if(img.w!==w||img.h!==h||img.sensor!==reference.sensor||img.bayer!==reference.bayer)
       throw Error(role+' · Nesouhlasí rozměry, snímač nebo Bayerova maska.')
@@ -126,7 +128,7 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
     return data
   }
   let nextPreview=0
-  if(!files.length||files.length>64)throw Error('Vyber 1 až 64 souborů FITS.')
+  if(!files.length||files.length>64)throw Error('Vyber 1 až 64 souborů.')
   if(trim&&files.length<3)throw Error('Pro vynechání krajních hodnot vyber nejméně tři expozice.')
   let w,h,mean,count,min,max
   for(let j=0;j<files.length;j++){
@@ -170,7 +172,8 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
         max=new Float64Array(w*h).fill(-Infinity)
       }
     }
-    compatible(img)
+    compatible(img,'Snímek '+(j+1))
+    formats.add(img.format)
     if(opt.hdr&&!(img.exposure>0&&Number.isFinite(img.exposure)))throw Error('Pro HDR musí mít všechny snímky EXPTIME.')
     if(dark&&(!Number.isFinite(dark.exposure)||!(dark.exposure>0)||dark.exposure!==img.exposure))throw Error('Dark vyžaduje stejný EXPTIME jako snímek.')
     if(!opt.hdr&&(Number.isFinite(reference.exposure)||Number.isFinite(img.exposure))&&img.exposure!==reference.exposure)
@@ -265,7 +268,8 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   const cards={SIMPLE:'T',BITPIX:-64,NAXIS:2,NAXIS1:w,NAXIS2:h,NCOMBINE:used}
   if(rgb)Object.assign(cards,{NAXIS:3,NAXIS3:3,CTYPE3:"'RGB'"})
   if(reference.format!=='fits'){
-    cards.SRCFMT="'"+reference.format.toUpperCase()+"'"
+    if(formats.size>1)logs[0]=[...formats].join(' + ').toUpperCase()+logs[0].slice(reference.format.length)
+    cards.SRCFMT="'"+(formats.size>1?'MIXED':reference.format.toUpperCase())+"'"
     cards.BINNING=reference.bin
   }
   if(!opt.hdr&&Number.isFinite(reference.exposure))cards.EXPTIME=reference.exposure

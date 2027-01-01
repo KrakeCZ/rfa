@@ -352,18 +352,15 @@
      </details>
      <details id="sky"><summary>Astro Studio · FITS <svg><use href="#plus"/></svg></summary>
        <p>Vyber 1 až 64 expozic stejné velikosti (2D do 8 Mpx, RGB FITS do 4 Mpx). Pro další modely se použije 8bitový náhled se zvýrazněnými stíny. Lineární výsledek lze uložit jako nový FITS bez původních metadat.</p>
-       <label class="check"><input type="checkbox" id="photoFits"> Import fotografií do FITS</label>
-       <small>Jedna série stejného formátu a rozměrů. RAW/DNG po vyvolání, lineární TIFF RGB16 z tohoto studia, Radiance HDR nebo PNG. Do 52 Mpx, větší obrazy se průměrují po blocích do 8 Mpx. Výchozí výstup je černobílý. Expoziční HDR vyžaduje původní FITS.</small>
-       <label class="check"><input type="checkbox" id="cfaFits" disabled> Kalibrovat Bayer DNG před vyvoláním · experiment</label>
+       <small>RAW/DNG po vyvolání, lineární TIFF RGB16 z tohoto studia a Radiance HDR skládej každý zvlášť. Do 52 Mpx, větší obrazy se průměrují po blocích do 8 Mpx. Výchozí výstup je černobílý. Expoziční HDR vyžaduje původní FITS.</small>
+       <label class="check"><input type="checkbox" id="cfaFits"> Kalibrovat Bayer DNG před vyvoláním · experiment</label>
        <small>Bayer 10/12/14/16 bitů do 52 Mpx a 128 MiB na soubor. Proužky a dlaždice bez komprese nebo s bezeztrátovým JPEG SOF3. Vyžaduje model snímače, ISO a čas expozice. Bias, Dark a Flat také v DNG. Bez vyvážení bílé.</small>
        <label hidden id="cfaBlock">Velikost bloku Bayer
         <select id="cfaBin"><option value="2">2 × 2 · více detailů</option><option value="4">4 × 4 · průměr čtyř buněk</option></select>
         <small>Výstup do 8 Mpx pro jas nebo 4 Mpx pro RGB. Blok 4 × 4 vyžaduje strany dělitelné čtyřmi. Velká série s kalibračními soubory může vyčerpat paměť telefonu.</small>
        </label>
-       <label class="check"><input type="checkbox" id="rgbFits" disabled> Zachovat barvy · RGB FITS do 4 Mpx</label>
+       <label class="check"><input type="checkbox" id="rgbFits"> Zachovat barvy · RGB FITS do 4 Mpx</label>
        <small>Tři lineární roviny R, G, B. Zarovnání je společné podle jasu. Vypni ořezaný průměr. Sigma-clipping vyřazuje celou trojici RGB při odchylce v kterémkoli kanálu. Studio znovu otevře FITS označený CTYPE3 = RGB.</small>
-       <label class="check"><input type="checkbox" id="jpegFits" disabled> Povolit i JPEG, HEIC/HEIF, WebP a AVIF · experiment</label>
-       <small>JPEG je ztrátový. Běžné fotografie včetně HEIF a PNG používají 8bitový převod sRGB. Nevhodné pro fotometrii.</small>
        <label class="check"><input type="checkbox" id="alignFits"> Zarovnat hvězdy · posun a rotace</label>
        <label class="check"><input type="checkbox" id="rejectFits"> Vynechat rozmazané expozice</label>
        <label class="check"><input type="checkbox" id="simdFits" checked> Urychlit RGB sigma-clipping přes WASM SIMD · záloha JS</label>
@@ -378,7 +375,8 @@
        <label class="check"><input type="checkbox" id="trimFits"> Vynechat nejnižší a nejvyšší hodnotu každého pixelu</label>
        <small>Od tří expozic. Potlačí jednotlivé výkyvy, může odstranit i krátký skutečný jev. Rychlý náhled ukazuje průběžný průměr před vyřazením.</small>
        <label class="check"><input type="checkbox" id="quickFits" checked> Rychlý náhled při skládání · do 384 px</label>
-       <div class="labbuttons"><label class="pick"><span id="fitsPick">Vybrat FITS</span><input type="file" multiple id="fits" accept=".fits,.fit,.fts,application/fits"></label><button id="stack" disabled>Načíst a zprůměrovat</button></div><small id="fitsName"></small>
+       <small>JPEG, HEIC/HEIF, PNG, WebP a AVIF lze kombinovat při stejných rozměrech a orientaci. Převod přes 8bitové sRGB není vhodný pro fotometrii. Pro barvy zapni „Zachovat barvy“.</small>
+       <div class="labbuttons"><label class="pick"><span id="fitsPick">Vybrat FITS nebo fotografie</span><input type="file" multiple id="fits" accept=".fits,.fit,.fts,application/fits,.jpg,.jpeg,.heic,.heif,.webp,.avif,.png,.tif,.tiff,.hdr,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef"></label><button id="stack" disabled>Načíst a zprůměrovat</button></div><small id="fitsName"></small>
        <div id="astroDng" hidden>
         <div class="labbuttons"><button type="button" id="astroCheck">Ověřit kompatibilitu DNG</button></div>
         <div id="astroReport" role="status" aria-live="polite"></div>

@@ -153,27 +153,41 @@ def batch_test(browser,url,graph):
     }""")
     assert result==[1,0,43,'done'],result
     p.click('#sky summary')
-    p.check('#photoFits')
     p.click('#linearRaw')
     expect(p.locator('#labStatus')).to_contain_text('RGB16',timeout=20000)
     with p.expect_download() as save:
         p.click('#labDownload')
     tif=file('linear.tiff',save.value.path().read_bytes())
-    def bitmap(kind):
+    def bitmap(kind,width=300,height=150):
         import base64
-        uri=p.evaluate("""kind=>{
+        uri=p.evaluate("""([kind,width,height])=>{
           const c=document.createElement('canvas'),g=c.getContext('2d')
+          c.width=width;c.height=height
           g.fillStyle='#8090ff';g.fillRect(0,0,c.width,c.height)
           return c.toDataURL('image/'+kind)
-        }""",kind)
+        }""",[kind,width,height])
         return file('test.'+kind,base64.b64decode(uri.split(',')[1]))
+    from photo_import import HEIC
+    mixed=[file('phone.jpg',HEIC),bitmap('jpeg',96,64),bitmap('png',96,64)]
+    p.set_input_files('#fits',mixed+[bitmap('png',98,64)])
+    p.click('#stack')
+    expect(p.locator('#labStatus')).to_contain_text('Snímek 4 · 98 × 64 px',timeout=30000)
+    expect(p.locator('#labStatus')).to_contain_text('96 × 64 px')
+    for color in [False,True]:
+        p.set_checked('#rgbFits',color)
+        p.set_input_files('#fits',mixed)
+        p.click('#stack')
+        expect(p.locator('#labStatus')).to_contain_text('počet expozic 3 / 3',timeout=30000)
+        with p.expect_download() as save:
+            p.click('#labDownload')
+        data=save.value.path().read_bytes()
+        assert b"'MIXED'" in data[:2880] and (b'CTYPE3' in data[:2880])==color
+        value=struct.unpack_from('>d',data,2880)[0]
+        assert (.44<value<.51 if color else .24<value<.33),value
+    p.uncheck('#rgbFits')
     for image in [raw,tif,hdr,bitmap('png'),bitmap('jpeg')]:
         p.set_input_files('#fits',[image,image])
         p.click('#stack')
-        if image['name'].endswith('jpeg'):
-            expect(p.locator('#labStatus')).to_contain_text('JPEG')
-            p.check('#jpegFits')
-            p.click('#stack')
         expect(p.locator('#labStatus')).to_contain_text('počet expozic 2 / 2',timeout=30000)
         with p.expect_download() as save:
             p.click('#labDownload')
@@ -201,15 +215,13 @@ def batch_test(browser,url,graph):
             assert dng_rgb==fits[2880:]
         print('RGB FITS',photo['name'],channels,flush=True)
     # Reopen the exported RGB image without selecting any photo mode.
-    p.uncheck('#photoFits')
+    p.uncheck('#rgbFits')
     p.set_input_files('#fits',file('roundtrip.fits',fits))
     p.click('#stack')
     expect(p.locator('#astroLog')).to_contain_text('RGB FITS')
     with p.expect_download() as saved:
         p.click('#labDownload')
     assert saved.value.path().read_bytes()[2880:]==fits[2880:]
-    p.check('#photoFits')
-    p.check('#jpegFits')
     p.check('#rgbFits')
     p.check('#sigmaFits')
     p.set_input_files('#fits',[bitmap('png') for _ in range(5)])

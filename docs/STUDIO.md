@@ -76,7 +76,7 @@ Offline balíček obsahuje samostatný modul [libheif-js 1.23.7](https://www.npm
 
 Po skončení skládání nahradí průběžný náhled výsledek ve výstupním rozlišení. **Uložit FITS** zachová hodnoty float64. **Uložit zobrazený obraz jako PNG** uloží tentýž obraz, který dostane další model, s automatickým kontrastem v 8 bitech. Rozbalovací mapa ukazuje počet přijatých expozic. Stejná barva v celé ploše je normální při rovnoměrném pokrytí.
 
-V [Astro Studiu](https://krakecz.github.io/rfa/#sky) zapni Import fotografií a vyber jednu sérii stejného formátu a rozměrů. Jediný soubor funguje jako místní převodník. RAW a DNG se vyvolají lineárně, lze také znovu načíst vlastní lineární TIFF RGB16 ze studia. Radiance HDR se převádí před tónováním. U PNG a volitelných JPEG, HEIF, WebP a AVIF se použije inverzní křivka sRGB po převodu na 8 bitů. Výsledek těchto formátů nehodnoť jako měření toku světla.
+V [Astro Studiu](https://krakecz.github.io/rfa/#sky) zvol **Vybrat FITS nebo fotografie**. JPEG, HEIC/HEIF, PNG, WebP a AVIF lze kombinovat v jedné sérii stejné velikosti a orientace (SRCFMT = MIXED). Vyber tentýž záběr. Studio snímky automaticky nenatahuje ani neořezává na rozměry první fotografie. FITS, RAW/DNG, TIFF a HDR zpracuj každý formát samostatně. Jediný soubor funguje jako místní převodník. RAW a DNG se vyvolají lineárně, lze také znovu načíst vlastní lineární TIFF RGB16 ze studia. Radiance HDR se převádí před tónováním. U PNG, JPEG, HEIF, WebP a AVIF se použije inverzní křivka sRGB po převodu na 8 bitů. Výsledek těchto formátů nehodnoť jako měření toku světla.
 
 Výchozí výstup je jasový FITS. Vstupy do 52 Mpx se při překročení limitu 8 Mpx nebo 8192 px na straně zprůměrují po čtvercových blocích. Neúplné bloky vpravo a dole se vynechají. Zkontroluj rozměry a BINNING. Maximum je 64 expozic, 256 MiB na fotografii a 320 MiB na TIFF. Ořezaný průměr zůstává do 4 Mpx, sigma-clipping do součtu 16 Mpx.
 
@@ -85,7 +85,7 @@ Expoziční HDR používej s původními FITS. Bias, Dark a Flat lze použít ta
 
 ### Barevné skládání fotografií
 
-V importu fotografií zvol Zachovat barvy. Studio použije stejnou transformaci odvozenou z jasu pro R, G i B. Počítá průměr s limitem 4 Mpx po sloučení bloků. Výsledný FITS obsahuje tři roviny float64 v pořadí RGB. Studio jej znovu otevře přímo přes Vybrat FITS. Tři roviny musí mít CTYPE3 označené RGB. Jiné datové kostky, kalibrační snímky a expoziční HDR v RGB režimu nejsou podporovány. Rychlý náhled zůstává jasový. Barevný náhled po dokončení používá zvýraznění stínů. Ořezaný průměr vyžaduje jasový režim. RGB sigma-clipping při nejméně pěti platných vzorcích vyřadí celou trojici při odchylce v libovolném kanálu nad 3 × 1,4826 × MAD. Při nulovém MAD ponechá pouze shodné hodnoty. Limit je součet 16 Mpx po zmenšení. C++ / WASM SIMD lze vypnout. Záložní JavaScript sčítá v dvojité přesnosti.
+V Astro Studiu zvol Zachovat barvy. Studio použije stejnou transformaci odvozenou z jasu pro R, G i B. Počítá průměr s limitem 4 Mpx po sloučení bloků. Výsledný FITS obsahuje tři roviny float64 v pořadí RGB. Studio jej znovu otevře přes stejný výběr. Tři roviny musí mít CTYPE3 označené RGB. Jiné datové kostky, kalibrační snímky a expoziční HDR v RGB režimu nejsou podporovány. Rychlý náhled zůstává jasový. Barevný náhled po dokončení používá zvýraznění stínů. Ořezaný průměr vyžaduje jasový režim. RGB sigma-clipping při nejméně pěti platných vzorcích vyřadí celou trojici při odchylce v libovolném kanálu nad 3 × 1,4826 × MAD. Při nulovém MAD ponechá pouze shodné hodnoty. Limit je součet 16 Mpx po zmenšení. C++ / WASM SIMD lze vypnout. Záložní JavaScript sčítá v dvojité přesnosti.
 
 ### Průběžný zápis videa
 
@@ -99,13 +99,13 @@ Volba Uložit nebo obnovit výpočet videa umožňuje zachovat vypočítané sn�
 
 ### Kontrola kompatibility DNG
 
-V Adaptérech ONNX vyber DNG v poli pro vstupní snímky. V Astro studiu nejprve zapni import fotografií a kalibraci Bayer DNG. Po výběru snímků stiskni **Ověřit kompatibilitu DNG**. Soubory se čtou místně po jednom. Tlačítkem můžeš kontrolu zastavit. Při změně souborů výsledky zmizí. Bez spuštění kontroly se soubory kvůli diagnostice znovu nečtou.
+V Adaptérech ONNX vyber DNG v poli pro vstupní snímky. V Astro studiu nejprve zapni kalibraci Bayer DNG. Po výběru snímků stiskni **Ověřit kompatibilitu DNG**. Soubory se čtou místně po jednom. Tlačítkem můžeš kontrolu zastavit. Při změně souborů výsledky zmizí. Bez spuštění kontroly se soubory kvůli diagnostice znovu nečtou.
 
 Uvidíš údaje prvního snímku, kontrolu shody série a samostatné posouzení pro Astro, původní SID Sony, vlastní ONNX pro SID, trojici BRVE LLRVD a BRVE video. Rozhodují rozměry aktivní oblasti. Například u BRVE videa musejí být obě strany dělitelné čtyřmi, u trojice stačí sudé strany. V Astro se zkontrolují i vybrané Bias, Dark a Flat včetně shody expozičního času Dark. Kontrola ověřuje formát a metadata. Chybný obsah Flat, nevhodné váhy, limit délky klipu nebo nedostatek paměti může odhalit až zpracování.
 
 ### Kalibrace Bayer DNG před převodem
 
-V Astro studiu zapni **Import fotografií do FITS** a **Kalibrovat Bayer DNG**. Změna režimu vymaže výběr snímků a kalibračních souborů. Jeden soubor může mít až 128 MiB a uložený rastr nejvýše 52 Mpx, 16 384 px na stranu. Stačí začít jedním snímkem. Vybrané Bias, Dark a Flat zůstávají během skládání v paměti. Při 52 Mpx zabere samotná rozbalená 16bitová mozaika asi 99 MiB. Paměť pro soubor, pracovní pole a výstup je potřeba navíc.
+V Astro studiu zapni **Kalibrovat Bayer DNG**. Změna režimu vymaže výběr snímků a kalibračních souborů. Jeden soubor může mít až 128 MiB a uložený rastr nejvýše 52 Mpx, 16 384 px na stranu. Stačí začít jedním snímkem. Vybrané Bias, Dark a Flat zůstávají během skládání v paměti. Při 52 Mpx zabere samotná rozbalená 16bitová mozaika asi 99 MiB. Paměť pro soubor, pracovní pole a výstup je potřeba navíc.
 
 | Volba | Výsledek | Příklad |
 |---|---|---|
