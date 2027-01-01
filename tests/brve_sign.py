@@ -97,7 +97,7 @@ PROBE = """async disableFusion => {
 }"""
 
 
-def evaluate(path, script, build=prefix, argument=None):
+def evaluate(path, script, build=prefix, argument=None, reference=None):
     probe = build(path)
     flags = ['--enable-unsafe-webgpu', '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
              '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--disable-vulkan-surface']
@@ -109,6 +109,9 @@ def evaluate(path, script, build=prefix, argument=None):
         page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.evaluate("document.body.appendChild(Object.assign(document.createElement('input'),{type:'file',id:'signProbe'}))")
         page.set_input_files('#signProbe', dict(name='probe.onnx', mimeType='application/octet-stream', buffer=probe))
+        if reference is not None:
+            page.evaluate("document.body.appendChild(Object.assign(document.createElement('input'),{type:'file',id:'referenceProbe'}))")
+            page.set_input_files('#referenceProbe', dict(name='reference.onnx', mimeType='application/octet-stream', buffer=reference))
         try:
             if argument is None:
                 argument = os.getenv('BRVE_DISABLE_FUSION') == '1'

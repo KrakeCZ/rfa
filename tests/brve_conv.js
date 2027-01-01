@@ -2,9 +2,9 @@ async independent => {
   const {openGraph}=await import('/assets/rt/onnx.js')
   const bytes=new Uint8Array(await document.querySelector('#signProbe').files[0].arrayBuffer())
   const {chain,sizes}=independent
-  const cpu=await openGraph(chain?bytes.slice(0,sizes[0]):bytes,'wasm',1)
+  const cpu=await openGraph(sizes?bytes.slice(0,sizes[0]):bytes,'wasm',1)
   const parts=[]
-  const gpu=independent&&!chain?await openGraph(bytes,'webgpu',1):null
+  const gpu=independent&&!sizes?await openGraph(bytes,'webgpu',1):null
   const adapter=await navigator.gpu?.requestAdapter()
   if(!adapter)throw Error('Missing WebGPU adapter')
   const device=await adapter.requestDevice()
@@ -14,8 +14,8 @@ async independent => {
   const pipelines=new Map()
   // Keep the traversal C, kernel Y, kernel X. Each thread owns one output.
   // Only the feature layer uses 36 terms (4 real input channels). Bias comes last.
-  async function pipeline(stride,block,edge){
-    const key=[stride,block,edge].join()
+  async function pipeline(stride,block,edge,shape){
+    const key=[stride,block,edge,shape?.co,shape?.c,shape?.k].join()
     if(!pipelines.has(key)){
       const module=device.createShaderModule({code:`
         @group(0) @binding(0) var<storage,read> x:array<f32>;
@@ -25,9 +25,12 @@ async independent => {
         const stride=${stride}u;
         const edge=${edge}u;
         const side=edge*stride;
-        const outputs=3072u/edge;
-        const channels=${block===36?'4u':'outputs/stride'};
-        const terms=channels*9u;
+        const outputs=${shape?.co??3072/edge}u;
+        const channels=${shape?.c??(block===36?4:3072/edge/stride)}u;
+        const kernel=${shape?.k??3}u;
+        const area=kernel*kernel;
+        const pad=kernel/2u;
+        const terms=channels*area;
         const blockSize=${block}u;
         @compute @workgroup_size(64)
         fn conv(@builtin(global_invocation_id) id:vec3u){
@@ -42,10 +45,10 @@ async independent => {
             var partial=0.0;
             let end=min(start+blockSize,terms);
             for(var k=start;k<end;k++){
-              let row=y+(k%9u)/3u;
-              let col=x0+k%3u;
-              if(row>0u && row<=side && col>0u && col<=side){
-                let i=((n*channels+k/9u)*side+row-1u)*side+col-1u;
+              let row=y+(k%area)/kernel;
+              let col=x0+k%kernel;
+              if(row>=pad && row<side+pad && col>=pad && col<side+pad){
+                let i=((n*channels+k/area)*side+row-pad)*side+col-pad;
                 partial+=x[i]*w[co*terms+k];
               }
             }
@@ -82,15 +85,15 @@ SOFTWARE.
   */
   // One workgroup per frame. Reproduce the observed WASM reductions, then
   // convolve the three statistics across neighbouring channels.
-  async function attentionPipeline(edge){
-    const key='attention'+edge
+  async function attentionPipeline(edge,shape){
+    const key='attention'+edge+':'+shape?.c
     if(!pipelines.has(key)){
       const module=device.createShaderModule({code:`
         @group(0) @binding(0) var<storage,read> x:array<f32>;
         @group(0) @binding(1) var<storage,read> w:array<f32>;
         @group(0) @binding(2) var<storage,read_write> dst:array<f32>;
         const count=${edge*edge}u;
-        const channels=${3072/edge}u;
+        const channels=${shape?.c??3072/edge}u;
         var<workgroup> stats:array<vec3f,96>;
         @compute @workgroup_size(96)
         fn attention(@builtin(workgroup_id) frame:vec3u,@builtin(local_invocation_index) c:u32){
@@ -139,7 +142,7 @@ SOFTWARE.
     }
     return pipelines.get(key)
   }
-  async function compare(inputs,ref,stride,block,edge,retain=false,attention=false){
+  async function compare(inputs,ref,stride,block,edge,retain=false,attention=false,shape){
     const allocated=[]
     function buffer(size,usage){
       const b=device.createBuffer({size,usage})
@@ -147,7 +150,7 @@ SOFTWARE.
       return b
     }
     try{
-      const pipe=attention?await attentionPipeline(edge):await pipeline(stride,block,edge)
+      const pipe=attention?await attentionPipeline(edge,shape):await pipeline(stride,block,edge,shape)
       const bindings=inputs.map(a=>{
         const b=buffer(a.byteLength,STORAGE|COPY_DST)
         device.queue.writeBuffer(b,0,a)
@@ -160,7 +163,7 @@ SOFTWARE.
       pass.setPipeline(pipe)
       pass.setBindGroup(0,device.createBindGroup({layout:pipe.getBindGroupLayout(0),
         entries:[...bindings,dst].map((buffer,binding)=>({binding,resource:{buffer}}))}))
-      pass.dispatchWorkgroups(attention?3:Math.ceil(ref.length/64))
+      pass.dispatchWorkgroups(attention?(shape?.batch??3):Math.ceil(ref.length/64))
       pass.end()
       cmd.copyBufferToBuffer(dst,0,read,0,ref.byteLength)
       device.queue.submit([cmd.finish()])
@@ -178,8 +181,108 @@ SOFTWARE.
       return {different,max}
     }finally{for(const b of allocated)b.destroy()}
   }
+  // Diagnostic host transfers only. The WASM result is used solely at the end.
+  async function complete(){
+    const {configs,stem,sample,sizes}=independent
+    let seed=independent.seed
+    const data=Float32Array.from({length:196608},(_,i)=>sample==='sign'?(i%199)/1000:
+      sample==='flat'?.01:((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)*(sample==='dark'?.02:1))
+    const input=Float32Array.from(data,(_,i)=>data[(Math.floor(i/65536)*16384+i%16384)*4+Math.floor(i/16384)%4]*stem.scale)
+    const first=await compare([input,new Float32Array(stem.weights),new Float32Array(stem.bias)],new Float32Array(1179648),1,36,128,true)
+    const signs=[],state=new Map()
+    const save=(name,data,dims,type='float32')=>state.set(name,{data,dims,type})
+    save('frames',data,[1,3,128,128,4])
+    save(stem.name,first.data,[3,24,128,128])
+    let pos=sizes[0],layers=0,positions=0
+    for(const [i,spec] of configs.entries()){
+      const feeds={}
+      let part,values
+      try{
+        part=await openGraph(bytes.slice(pos,pos+sizes[i+1]),'webgpu',1)
+        pos+=sizes[i+1]
+        for(const name of part.session.inputNames){
+          const v=state.get(name)
+          if(!v)throw Error('Missing input '+name)
+          feeds[name]=new part.ort.Tensor(v.type,v.data,v.dims)
+        }
+        values=await part.session.run(feeds)
+        for(const name of spec.outputs){
+          const t=values[name]
+          if(name===spec.inputs?.[0]||name==='result')part.verify(t)
+          save(name,(await t.getData()).slice(),t.dims,t.type)
+        }
+        for(const name of spec.release)state.delete(name)
+        if(!spec.dst)break
+        const [x,w,b]=spec.inputs.map(n=>state.get(n))
+        const [batch,c,h,width]=x.dims,[co,ci,ky,kx]=w.dims
+        const edge=h/spec.stride
+        if(c!==ci||ky!==spec.kernel||kx!==ky||h!==width||!Number.isInteger(edge)||!x.data.every(v=>v===0||Math.abs(v)===1))
+          throw Error('Invalid convolution inputs')
+        positions+=x.data.length
+        signs.push({dims:x.dims,data:new Int8Array(x.data)})
+        const shape={co,c,k:ky,batch}
+        const conv=await compare([x.data,w.data,b?.data??new Float32Array(co)],new Float32Array(batch*co*edge*edge),spec.stride,128,edge,true,false,shape)
+        save(spec.dst,conv.data,[batch,co,edge,edge])
+        for(const name of spec.inputs)state.delete(name)
+        if(spec.attention){
+          const a=spec.attention,t=state.get(a.input)
+          if(c>96||t.data.length!==batch*c*h*h)throw Error('Unexpected attention shape')
+          const gain=await compare([t.data,new Float32Array(a.weights)],new Float32Array(batch*c),1,0,h,true,true,shape)
+          save(a.name,gain.data,[batch,c,1,1])
+          state.delete(a.input)
+        }
+        layers++
+        if(errors.length)throw Error(errors.join())
+      }catch(e){throw Error('Segment '+(i+1)+': '+e.message)}
+      finally{
+        for(const t of [...Object.values(feeds),...Object.values(values??{})])t.dispose()
+        await part?.session.release()
+      }
+    }
+    const frames=new cpu.ort.Tensor('float32',data,[1,3,128,128,4])
+    let ref
+    try{
+      ref=await cpu.session.run({frames})
+      const result=state.get('result'),a=ref.result.data
+      if(a.length!==65536||result.dims.join()!==ref.result.dims.join()||errors.length)throw Error('Invalid result')
+      let max=0,over=0,sum=0
+      for(let j=0;j<a.length;j++){
+        const d=Math.abs(a[j]-result.data[j])
+        if(!Number.isFinite(d))throw Error('Invalid RAW')
+        max=Math.max(max,d)
+        if(d>1/255)over++
+        sum+=d
+      }
+      const raw={over,max,mae:sum/a.length}
+      const audit=await openGraph(new Uint8Array(await document.querySelector('#referenceProbe').files[0].arrayBuffer()),'wasm',1)
+      let tapped
+      try{
+        tapped=await audit.session.run({frames})
+        if(tapped.result.data.length!==a.length||!a.every((v,i)=>v===tapped.result.data[i]))throw Error('Instrumented RAW changed')
+        const differences=[]
+        let flips=0
+        for(const [k,sign] of signs.entries()){
+          const t=tapped[configs[k].inputs[0]]
+          if(t.dims.join()!==sign.dims.join()||t.data.length!==sign.data.length)throw Error('Sign shape')
+          let count=0,first
+          const values=t.data
+          for(let j=0;j<values.length;j++){
+            if(!Number.isFinite(values[j]))throw Error('Invalid sign')
+            if(values[j]!==sign.data[j]){first??=j;count++}
+          }
+          if(count)differences.push({layer:k+1,count,first})
+          flips+=count
+        }
+        return {layers,positions,sample,seed:independent.seed,raw,flips,differences}
+      }finally{
+        for(const t of Object.values(tapped??{}))t.dispose()
+        await audit.session.release()
+      }
+    }finally{frames.dispose();ref?.result.dispose()}
+  }
   const results=[]
   try{
+    if(independent.complete)return await complete()
     if(chain){
       let pos=sizes[0]
       for(const size of sizes.slice(1)){

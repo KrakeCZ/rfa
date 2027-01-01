@@ -544,3 +544,35 @@ Koeficienty racionální aproximace sigmoidy vycházejí z [MLAS v ONNX Runtime 
 | sign s DACA | 40 | 5 393 |
 
 Kontrola DACA tedy jako celek správně skončila chybou. Původní režim stem ve zvláštním kontrolním běhu u sign prošel. U varianty daca pro sign vznikla první změna znaménka na vstupu šesté konvoluce. V oddělených kontrolách zůstala i po použití referenčních koeficientů pozornosti a po odebrání dodatečných výstupů z referenčního grafu. Přesná příčina zůstává otevřená. Nulový počet rozdílů konvolucí u ostatních vzorků neznamená shodu všech koeficientů pozornosti.
+
+### BRVE · pořadí sčítání v AveragePool
+
+```sh
+python tests/brve_conv.py BRVE_LLRVD.pth --chain pool --seed 7231
+```
+
+Varianta pool zachovává test DACA a ve dvou sestupných větvích rozkládá průměrování 2 × 2 na svislé dvojice 2 × 1 a následné vodorovné dvojice 1 × 2. V oddělené zkoušce vstupu tvaru 3 × 24 × 128 × 128 ve SwiftShaderu se původní WebGPU a WASM lišily na 132 467 z 294 912 výstupů, po rozdělení na žádném. Jde o výsledek pro dané tvary a implementace.
+
+Chromium 158, SwiftShader, váhy LLRVD. Na čtveřici sign, dark, flat a bright s parametrem 7231 a na dalších šesti vzorcích dark (3, 17, 42, 2027, 65535, 99991) se shodovala vstupní konvoluce, operandy i výsledky prvních jedenácti binárních konvolucí. U sign tak zmizelo všech 5 393 rozdílů předchozího režimu. Celkem bylo porovnáno 91 422 720 výsledků konvolucí. U 694 z 10 080 koeficientů DACA zůstaly drobné rozdíly, nejvýše 1,79 × 10⁻⁷. Doplňkové měření šesti dark vynechalo izolovanou variantu serial.
+
+### BRVE · celý graf po částech
+
+```sh
+python tests/brve_chain.py BRVE_LLRVD.pth --sample sign
+python tests/brve_chain.py BRVE_LLRVD.pth --sample dark --seed 7231
+```
+
+Volitelná diagnostika pro vývojové prostředí s WebGPU. Předpoklady jsou stejné jako u brve_conv.py. Používá pouze lokální váhy a syntetická data. Test skládá vstupní konvoluci, všech 120 binárních konvolucí (3 × 3 a 5 × 5), 76 větví DACA a sedm rozdělených operací AveragePool. Zbytek zpracuje po částech ONNX Runtime Web s požadovaným WebGPU. Výstupy přenáší přes hostitele, po každé části uvolní relaci. Přítomnost výstupu v GPU bufferu nedokazuje provedení všech operací na GPU. Tento režim neslouží k měření výkonu.
+
+Původní graf ve WASM počítá samostatnou referenci až pro závěrečné porovnání. Žádné referenční hodnoty neopravují testovaný výpočet. Kontroluje se 120 vrstev, celkem 73 506 816 vstupních pozic a 65 536 konečných RAW hodnot. Pro kontrolu znamének se navíc spustí graf WASM s vyvedenými aktivacemi. Jeho RAW musí být číselně shodný s nezměněným grafem. Test odmítne neúplný běh, změněné znaménko, neplatný RAW i jedinou odchylku větší než 1/255. Běžný export se nemění.
+
+Výsledky na stejném softwarovém adaptéru. Oba příkazy záměrně vracejí nenulový kód, pokud přetrvávají uvedené rozdíly.
+
+| Vzorek | První změna znaménka (vrstva od 1, index od 0) | Změny znamének celkem | RAW nad 1/255 | Největší rozdíl RAW | Průměrná absolutní chyba |
+|---|---|---:|---:|---:|---:|
+| sign | 14, index 267 753 | 1 714 773 | 4 744 | 0,013624 | 0,001639 |
+| dark 7231 | 15, index 182 712 | 1 732 243 | 0 | 0,002540 | 0,000326 |
+
+Samostatná výměna 44 projekcí 1 × 1 v lokálním pokusu na sign nezměnila počet změn znamének ani chybu RAW. Do testu nebyla zařazena. Tyto výsledky popisují pouze experimentální graf. Nelze z nich vyvozovat odchylku běžného hybridního exportu ani rychlost mobilní GPU.
+
+V kontrolním pokusu s prvními patnácti vrstvami se pouze pro určení příčiny dosadily referenční koeficienty DACA. V dark 7231 tím změna v 15. vrstvě zmizela. Ve vzorku sign zůstaly dvě změny ve 14. a šest v 15. vrstvě. Samotná úprava pozornosti proto k uzavření přesnosti nestačí. Diagnostika brve_chain.py toto dosazení nepoužívá.

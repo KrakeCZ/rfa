@@ -9,6 +9,44 @@ from brve_sign import evaluate, verified_model
 from onnx import TensorProto, helper
 
 
+def split_pool(model):
+    """Match WASM's vertical pairs before horizontal pairs on even feature maps."""
+    nodes = []
+    count = 0
+    for n in model.graph.node:
+        if n.op_type != "AveragePool":
+            nodes.append(n)
+            continue
+        attrs = {a.name: helper.get_attribute_value(a) for a in n.attribute}
+        if attrs != {
+            "kernel_shape": [2, 2],
+            "strides": [2, 2],
+            "pads": [0] * 4,
+            "ceil_mode": 0,
+            "count_include_pad": 1,
+        }:
+            raise ValueError("Unexpected pooling configuration")
+        mid = n.output[0] + "_vertical"
+        for label, x, y, shape in (
+            ("vertical", n.input[0], mid, [2, 1]),
+            ("horizontal", mid, n.output[0], [1, 2]),
+        ):
+            nodes.append(
+                helper.make_node(
+                    "AveragePool",
+                    [x],
+                    [y],
+                    name=n.name + "_" + label,
+                    **{**attrs, "kernel_shape": shape, "strides": shape},
+                )
+            )
+        count += 1
+    del model.graph.node[:]
+    model.graph.node.extend(nodes)
+    onnx.checker.check_model(model)
+    return count
+
+
 def probe(path):
     model = verified_model(path)
     g = model.graph
@@ -222,7 +260,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--chain",
-        choices=["native", "blocked", "stem", "daca"],
+        choices=["native", "blocked", "stem", "daca", "pool"],
         help="Feed each WebGPU result to the next segment.",
     )
     mode.add_argument(
@@ -245,8 +283,14 @@ if __name__ == "__main__":
         parts = [data, *segments(data)]
         if len(parts) != 12:
             raise ValueError("Unexpected segment count")
-        stem = split_stem(parts) if args.chain in ("stem", "daca") else None
-        attention = attention_inputs(parts) if args.chain == "daca" else {}
+        stem = split_stem(parts) if args.chain in ("stem", "daca", "pool") else None
+        attention = attention_inputs(parts) if args.chain in ("daca", "pool") else {}
+        if args.chain == "pool":
+            for k in (6, 10):
+                part = onnx.load_from_string(parts[k])
+                if split_pool(part) != 1:
+                    raise ValueError("Expected one pool per downsampling stage")
+                parts[k] = part.SerializeToString()
         rows = evaluate(
             args.weights,
             script,
@@ -281,12 +325,12 @@ if __name__ == "__main__":
         for r in rows
     ):
         raise SystemExit("Incomplete BRVE convolution probe")
-    if args.chain == "daca" and any(
+    if args.chain in ("daca", "pool") and any(
         bool(r.get("attention")) != (r["layer"] in (1, 2, 3, 4, 6, 7, 8, 10))
         for r in rows
     ):
         raise SystemExit("Incomplete DACA measurements")
-    if args.chain in ("stem", "daca") and (
+    if args.chain in ("stem", "daca", "pool") and (
         any(
             r["stem"] != {"total": 1179648, "different": 0, "max": 0}
             for r in rows
