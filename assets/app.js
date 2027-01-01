@@ -1,3 +1,4 @@
+import {photoKind,isRaster,bitmapFor} from './lab/photo-format.js'
 import {restoreInput,changeInput,showInput} from './live/input-size.js?v=lite109'
 import {computeWorker} from './live/nn-window.js?v=auto1'
 import {nnReasons} from './live/nn-support.js?v=auto1'
@@ -69,7 +70,7 @@ const refresh=library($('#library'),()=>{
 for(const selector of ['#families select','#portModel','#portManifest','#sequenceMode','#sidMode']){
   $(selector).addEventListener('change',()=>queueMicrotask(refresh))
 }
-import {tools} from './lab/tools.js?v=astro144'
+import {tools} from './lab/tools.js?v=photo145'
 const backends=modelBackends('lab',$('#accelerator'),$('#labBackend'))
 const lab=tools({
   saveBackend:backends.save,
@@ -325,33 +326,30 @@ async function importPhoto(){
     if(!source.dataset.ready)startDemo()
   }
   if(!f.size||f.size>256*1024*1024)return fail('Vyber neprázdnou fotku do 256 MiB.')
-  // Some phone file providers send no MIME type. Derive a supported
-  // type from the extension and still require an actual browser decode.
-  const suffix=/\.(jpe?g|png|webp|avif)$/i.exec(f.name)?.[1].toLowerCase()
-  let file=f
-  if(!/^image\/(jpeg|png|webp|avif)$/i.test(f.type)){
-    if(!suffix||!['','application/octet-stream','image/jpg','image/x-png'].includes(f.type))
-      return fail('Vyber JPEG, PNG, WebP nebo AVIF. Pro RAW a HDR použij laboratoř.')
-    file=f.slice(0,f.size,'image/'+(suffix==='jpg'?'jpeg':suffix))
-  }
+  const native=window.createImageBitmap?.bind(window)
   photoState.textContent='Načítám fotografii…'
-  let img,url
+  let img,url,kind
   try {
-    if(window.createImageBitmap){
-      try{img=await createImageBitmap(file)}catch{}
-    }
-    if(ticket!==seq)return
-    if(!img){
-      img=new Image()
-      img.src=url=URL.createObjectURL(file)
-      await img.decode()
+    kind=await photoKind(f)
+    if(isRaster(kind)){
+      try{img=await bitmapFor(f,kind,native)}catch(e){
+        if(kind==='heif')throw e
+        img=new Image()
+        img.src=url=URL.createObjectURL(f.slice(0,f.size,'image/'+kind))
+        await img.decode()
+      }
+    }else if(kind==='fits'||kind==='tiff'){
+      return fail('Otevři soubor v Astro Studiu · FITS.')
+    }else{
+      const {develop}=await import('./lab/batch.js?v=photo145')
+      img=await develop(f,0,new AbortController().signal,false,false,true)
     }
     if(ticket!==seq)return
     if(Math.max(img.width,img.height)>8*Math.min(img.width,img.height))return fail('Vyber méně protáhlý obrázek.')
     drawInput(img,false)
-    photoState.textContent='Načteno · '+img.width+' × '+img.height+' px'
+    photoState.textContent='Načteno · '+kind.toUpperCase()+' · '+img.width+' × '+img.height+' px'
     img=null // Ownership passed to the lab until a different input replaces it.
-  }catch{fail('Fotku nelze přečíst. Vyber ji znovu nebo zkus menší JPEG.')}
+  }catch(e){fail('Fotku nelze přečíst. '+(kind?e.message:'Zkontroluj formát souboru.'))}
   finally{img?.close?.();if(url)URL.revokeObjectURL(url)}
 }
 photo.onchange=importPhoto

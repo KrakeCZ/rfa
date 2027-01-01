@@ -46,7 +46,7 @@
   <p class="lead">Co se skrývá ve stínech? Vyber fotku a porovnej originál s úpravou. Posuvníkem si prohlédneš stejné místo před výpočtem i po něm.</p>
   <div class="buttons">
     <a class="btn dark" href="kamera/"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11q0 1-1 1H3q-1 0-1-1V8q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></svg> Živá kamera</a>
-    <label class="btn photo pick"><svg><use href="#upload"/></svg> Vybrat fotku<input type="file" id="photo" accept="image/jpeg,image/png,image/webp,image/avif"></label>
+    <label class="btn photo pick"><svg><use href="#upload"/></svg> Vybrat fotku<input type="file" id="photo" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef,.hdr"></label>
 
   </div>
   <p id="photoState" role="status"></p>
@@ -181,7 +181,7 @@
        <option value="">Obecné tenzory nebo SID</option>
        <option value="fastllve">FastLLVE · RGB série</option>
        <option value="realbasicvsr">RealBasicVSR ×4 · video</option>
-       <option value="brve">BRVE · RGGB DNG nebo JPG/JPEG (experiment)</option>
+       <option value="brve">BRVE · RGGB DNG nebo JPG/JPEG nebo HEIF (experiment)</option>
        <option value="two-shots">2-Shots · DNG nebo vlastní ONNX</option>
        <option value="glow-fm">GLOW-FM · 1 RGB, generativní výstup</option>
       </select></label>
@@ -213,25 +213,25 @@
       </div>
       <div id="sequenceRaw" hidden>
        <label>FPS výstupního videa<input type="number" id="rawFps" value="25" min="1" max="60" step="any"></label>
-       <small>BRVE LLRVD · původní PTH bez JSON. Vyber číslované nekomprimované DNG RGGB se stejnou expozicí a ISO do 16 Mpx a 42 MiB každý. Rozměry DNG musí být dělitelné čtyřmi. Experimentálně lze místo DNG vybrat alespoň dvě číslované fotky JPG/JPEG stejných rozměrů se stejnými limity. Okraj doplníme na násobek čtyř. Simulace RGGB může změnit barvy a detaily. Okno 3 snímků, orientační barvy, poloviční rozměry, bez zvuku. Nad 15 minut zapni zápis na disk.</small>
+       <small>BRVE LLRVD · původní PTH bez JSON. Vyber číslované nekomprimované DNG RGGB se stejnou expozicí a ISO do 16 Mpx a 42 MiB každý. Rozměry DNG musí být dělitelné čtyřmi. Experimentálně lze místo DNG vybrat alespoň dvě číslované fotky JPG/JPEG nebo HEIF stejných rozměrů se stejnými limity. Okraj doplníme na násobek čtyř. Simulace RGGB může změnit barvy a detaily. Okno 3 snímků, orientační barvy, poloviční rozměry, bez zvuku. Nad 15 minut zapni zápis na disk.</small>
        <details>
         <summary>BRVE · test delšího úseku na CPU</summary>
         <label>Délka testu<select id="clipFrames"><option value="3">3 snímky</option><option value="5">5 snímků</option><option value="7">7 snímků</option><option value="10">10 snímků</option><option value="25">25 snímků</option><option value="50">50 snímků</option></select></label>
-        <small>Bez souborů použijeme syntetický vstup. Jinak změříme středový výřez 128 × 128 RAW z prvních N číslovaných DNG nebo JPEG. Měříme výpočet včetně přenosu stavu mezi trojicemi, bez načítání a kódování. Na telefonu začni třemi snímky. Test může trvat několik minut. Nemění export, FPS ani nastavení WebGPU.</small>
+        <small>Bez souborů použijeme syntetický vstup. Jinak změříme středový výřez 128 × 128 RAW z prvních N číslovaných DNG, HEIF nebo JPEG. Měříme výpočet včetně přenosu stavu mezi trojicemi, bez načítání a kódování. Na telefonu začni třemi snímky. Test může trvat několik minut. Nemění export, FPS ani nastavení WebGPU.</small>
         <button type="button" id="probeClip">Změřit úsek BRVE</button>
        </details>
       </div>
-      <small id="fastHelp" hidden>Pro váhy <a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener">FastLLVE od autorů</a> vyber soubor .pth (indoor, outdoor nebo smid), nech JSON prázdný a načti 3, 5 nebo 7 navazujících PNG nebo JPEG do 2 073 600 pixelů na snímek. Výsledkem je prostřední snímek. U velkých fotografií se mohou lišit barvy sousedních dlaždic.</small>
+      <small id="fastHelp" hidden>Pro váhy <a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener">FastLLVE od autorů</a> vyber soubor .pth (indoor, outdoor nebo smid), nech JSON prázdný a načti 3, 5 nebo 7 navazujících PNG, HEIF nebo JPEG do 2 073 600 pixelů na snímek. Výsledkem je prostřední snímek. U velkých fotografií se mohou lišit barvy sousedních dlaždic.</small>
       <small id="shotsHelp" hidden>2-Shots · experiment. Rozbal pretrained_ckpts.zip a vyber sid_eld_net_final.pth (poměr 1–300) nebo lrid_net_final.pth (1–16). Přidej jeden nekomprimovaný DNG RGGB do 16 Mpx, JSON nech prázdný. Výstup RAW, PNG bez kalibrace barev. Vlastní ONNX s JSON používá dvě zarovnané RGB expozice.</small>
-      <small id="glowHelp" hidden>GLOW-FM-S · experiment. V jednom výběru označ glow_fm_dll_s.ckpt i diffusion_pytorch_model.safetensors (TAESD3). Přidej jeden PNG nebo JPEG do 2 073 600 pixelů, bez JSON. Výsledek může obsahovat smyšlené detaily a viditelné přechody dlaždic. Nepoužívej pro měření. Vlastní ONNX vyžaduje JSON.</small>
-      <small id="jpegHelp" hidden>JPG/JPEG · experiment s původními vahami PTH bez JSON. Zvol Jeden výstup ze série. Jednu fotku zopakujeme třikrát, ze tří stejně velkých fotek zpracujeme prostřední podle číslování. Max. 16 Mpx a 42 MiB na fotku. Simulace RGGB nenahradí RAW. Barvy a detaily se mohou změnit. PNG má poloviční rozměry.</small>
+      <small id="glowHelp" hidden>GLOW-FM-S · experiment. V jednom výběru označ glow_fm_dll_s.ckpt i diffusion_pytorch_model.safetensors (TAESD3). Přidej jeden PNG, HEIF nebo JPEG do 2 073 600 pixelů, bez JSON. Výsledek může obsahovat smyšlené detaily a viditelné přechody dlaždic. Nepoužívej pro měření. Vlastní ONNX vyžaduje JSON.</small>
+      <small id="jpegHelp" hidden>JPG/JPEG nebo HEIF · experiment s původními vahami PTH bez JSON. Zvol Jeden výstup ze série. Jednu fotku zopakujeme třikrát, ze tří stejně velkých fotek zpracujeme prostřední podle číslování. Max. 16 Mpx a 42 MiB na fotku. Simulace RGGB nenahradí RAW. Barvy a detaily se mohou změnit. PNG má poloviční rozměry.</small>
       <small id="brveHelp" hidden>Experiment · vyber <a href="https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view" target="_blank" rel="noopener">BRVE LLRVD od autorů</a>, nech JSON prázdný a pro RAW načti tři nekomprimované DNG RGGB se stejnou expozicí. Prostřední snímek se uloží jako čtyřkanálový RAW .f32. PNG má poloviční šířku a výšku a slouží k orientaci.</small>
       <small>Vlastní ONNX s profilem vytvoří výstup .f32 a náhled PNG z RGB v rozsahu 0–1. U vlastní časové řady FastLLVE nebo BRVE použij 3 až 15 snímků, lichý počet. V profilu lze pro proměnlivé rozměry snímků a počet snímků použít *. Pojmenuj soubory 01, 02, … podle pořadí. Bez grafu a profilu získáš pouze tenzor. GLOW-FM může domýšlet detaily, nepoužívej pro vědecká data.</small>
       <label class="check"><input type="checkbox" id="sidMode"> Learning to See in the Dark · vstup RGGB DNG</label>
       <small>Experimentální příprava dat podle profilu Sony. Pro vlastní ONNX a export tenzoru musí být obě strany dělitelné 32. Vyber jeden nekomprimovaný Bayer DNG. Bez modelu a profilu uložíš pouze vstup sid.f32. Pro dlaždicový výpočet do 16 Mpx vyber nahoře <a href="https://drive.google.com/file/d/1wmx7AM6XWHjHIvpErmIouQgbQoMxAymG/view" target="_blank" rel="noopener">váhy Sony od autorů (84 MiB)</a> a nech JSON prázdný. Podporován je také vlastní ONNX s JSON.</small>
       <label>Poměr expozic · SID a 2-Shots<input type="number" id="sidRatio" min="1" max="300" step="any" value="1"></label>
       <label class="check"><input type="checkbox" id="sidSIMD" checked> Připravit SID přes WASM SIMD · záloha JS</label>
-      <label><span id="portLabel">Tenzory, DNG nebo obrázky PNG a JPEG</span><input id="portFiles" type="file" multiple accept=".f32,.dng,.jpg,.jpeg,.png"></label>
+      <label><span id="portLabel">Tenzory, DNG nebo obrázky PNG, HEIF a JPEG</span><input id="portFiles" type="file" multiple accept=".f32,.dng,.jpg,.jpeg,.heic,.heif,.png"></label>
        <div id="portsDng" hidden>
         <div class="labbuttons"><button type="button" id="portsCheck">Ověřit kompatibilitu DNG</button></div>
         <div id="portsReport" role="status" aria-live="polite"></div>
@@ -326,7 +326,7 @@
        <p>Vyber nahoře model a nastavení pro celou fotku. Zpracuje se postupně až 50 souborů. Výchozí výstup je PNG v původní velikosti do 64 Mpx. Výsledky se automaticky rozdělí do samostatných ZIPů do 512 MiB. Stáhni všechny části před zavřením výsledku. Zvětšení je dostupné samostatně.</p>
        <label class="check"><input id="batchDisk" type="checkbox" autocomplete="off" disabled> Místo ZIPu zapsat BigTIFF do nové podsložky</label>
        <small>Vyžaduje výběr cílové složky v prohlížeči. JPEG/PNG/WebP/AVIF do 210 Mpx, 32 768 px na straně a 128 MiB podle dekodéru. RAW má vlastní limit. Vypni automatický kontrast a ukládání dávky. Zdroj se dekóduje celý, 200 Mpx může vyžadovat přes 800 MB RAM a 600 MB na disku.</small>
-       <div class="labbuttons"><label class="pick">Vybrat fotky<input type="file" multiple id="photos" accept=".jpg,.jpeg,.png,.webp,.avif,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef,.hdr"></label><label class="pick" id="batchFolder" hidden>Vybrat složku<input type="file" id="folderInput" webkitdirectory multiple></label><button id="openQueue" disabled>Prohlédnout výběr</button><button id="runBatch" disabled>Zpracovat dávku</button></div>
+       <div class="labbuttons"><label class="pick">Vybrat fotky<input type="file" multiple id="photos" accept=".jpg,.jpeg,.heic,.heif,.png,.webp,.avif,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef,.hdr"></label><label class="pick" id="batchFolder" hidden>Vybrat složku<input type="file" id="folderInput" webkitdirectory multiple></label><button id="openQueue" disabled>Prohlédnout výběr</button><button id="runBatch" disabled>Zpracovat dávku</button></div>
        <label class="check"><input type="checkbox" id="saveQueue" autocomplete="off"> Uložit dávku pro pokračování po zavření stránky</label>
        <small>V tomto prohlížeči zůstanou kopie vybraných fotografií včetně metadat, nastavení úprav a hotové PNG až do smazání nebo vyčištění úložiště. Model se neukládá. Obnova znovu zpracuje nedokončené snímky. Používej na soukromém zařízení.</small>
        <small id="savedQueue" role="status"></small>
@@ -351,7 +351,7 @@
        <small>Po uložení do prohlížeče vyzkoušej novou kartu bez připojení. Web můžeš přidat na plochu. Po vydání nové verze balíček aktualizuj.</small>
      </details>
      <details id="sky"><summary>Astro Studio · FITS <svg><use href="#plus"/></svg></summary>
-       <p>Vyber 1 až 64 2D expozic stejné velikosti do 8 Mpx. Pro další modely se použije 8bitový náhled se zvýrazněnými stíny. Lineární výsledek lze uložit jako nový FITS bez původních metadat.</p>
+       <p>Vyber 1 až 64 expozic stejné velikosti (2D do 8 Mpx, RGB FITS do 4 Mpx). Pro další modely se použije 8bitový náhled se zvýrazněnými stíny. Lineární výsledek lze uložit jako nový FITS bez původních metadat.</p>
        <label class="check"><input type="checkbox" id="photoFits"> Import fotografií do FITS</label>
        <small>Jedna série stejného formátu a rozměrů. RAW/DNG po vyvolání, lineární TIFF RGB16 z tohoto studia, Radiance HDR nebo PNG. Do 52 Mpx, větší obrazy se průměrují po blocích do 8 Mpx. Výchozí výstup je černobílý. Expoziční HDR vyžaduje původní FITS.</small>
        <label class="check"><input type="checkbox" id="cfaFits" disabled> Kalibrovat Bayer DNG před vyvoláním · experiment</label>
@@ -361,9 +361,9 @@
         <small>Výstup do 8 Mpx pro jas nebo 4 Mpx pro RGB. Blok 4 × 4 vyžaduje strany dělitelné čtyřmi. Velká série s kalibračními soubory může vyčerpat paměť telefonu.</small>
        </label>
        <label class="check"><input type="checkbox" id="rgbFits" disabled> Zachovat barvy · RGB FITS do 4 Mpx</label>
-       <small>Tři lineární roviny R, G, B. Zarovnání je společné podle jasu. Vypni ořezaný průměr. Sigma-clipping vyřazuje celou trojici RGB při odchylce v kterémkoli kanálu. K otevření použij prohlížeč pro trojrozměrný FITS.</small>
-       <label class="check"><input type="checkbox" id="jpegFits" disabled> Povolit i JPEG/JPG · experiment</label>
-       <small>JPEG je ztrátový. JPEG a PNG používají 8bitový převod sRGB. Nevhodné pro fotometrii.</small>
+       <small>Tři lineární roviny R, G, B. Zarovnání je společné podle jasu. Vypni ořezaný průměr. Sigma-clipping vyřazuje celou trojici RGB při odchylce v kterémkoli kanálu. Studio znovu otevře FITS označený CTYPE3 = RGB.</small>
+       <label class="check"><input type="checkbox" id="jpegFits" disabled> Povolit i JPEG, HEIC/HEIF, WebP a AVIF · experiment</label>
+       <small>JPEG je ztrátový. Běžné fotografie včetně HEIF a PNG používají 8bitový převod sRGB. Nevhodné pro fotometrii.</small>
        <label class="check"><input type="checkbox" id="alignFits"> Zarovnat hvězdy · posun a rotace</label>
        <label class="check"><input type="checkbox" id="rejectFits"> Vynechat rozmazané expozice</label>
        <label class="check"><input type="checkbox" id="simdFits" checked> Urychlit RGB sigma-clipping přes WASM SIMD · záloha JS</label>
@@ -383,11 +383,18 @@
         <div class="labbuttons"><button type="button" id="astroCheck">Ověřit kompatibilitu DNG</button></div>
         <div id="astroReport" role="status" aria-live="polite"></div>
        </div>
-       <div id="astroLog"></div><canvas id="coverage" hidden aria-label="Mapa pokrytí"></canvas>
-       <small>Mapa pokrytí · světlejší místa mají více platných expozic. Zkontroluj shodu hvězd a případné stopy pohybu.</small>
+       <div id="astroLog"></div>
+       <details id="coverageInfo" hidden><summary>Mapa pokrytí expozic</summary>
+        <canvas id="coverage" hidden aria-label="Mapa pokrytí"></canvas>
+        <small>Jas vyjadřuje počet platných expozic. Jednotná barva znamená stejné pokrytí v celém obrazu.</small>
+       </details>
      </details>
     </div>
     <figure id="fitsProgress" hidden><canvas id="fitsDraft" aria-label="Průměr načtených expozic"></canvas><figcaption id="fitsCount"></figcaption></figure>
+    <figure id="fitsResult" hidden>
+     <div id="fitsView"></div><figcaption id="fitsCaption"></figcaption>
+     <button id="fitsPng" type="button">Uložit zobrazený obraz jako PNG</button>
+    </figure>
     <div id="labJob" hidden><progress id="labMeter" max="1" aria-label="Zpracování souboru"></progress><button id="pauseBatch" hidden>Pozastavit</button><button id="halt">Zastavit</button></div>
     <small id="wakeState"></small>
     <p id="labStatus" role="status"></p>
@@ -424,14 +431,14 @@
 <tr><th scope="row">QuickSRNet Small ×4</th><td><a href="#more">Zvětšení</a></td><td><a href="https://qaihub-public-assets.s3.us-west-2.amazonaws.com/qai-hub-models/models/quicksrnetsmall/releases/v0.70.0/quicksrnetsmall-onnx-float.zip" target="_blank" rel="noopener noreferrer">ZIP · 129 kB ↗</a> <a href="https://huggingface.co/qualcomm/QuickSRNetSmall" target="_blank" rel="noopener noreferrer">Qualcomm ↗</a></td></tr>
 
 <tr data-format="GitHub" data-hint="Experiment · načíst lze přímo tlačítkem níže."><th scope="row">RetinexNet</th><td>Vlastní model</td><td><a href="https://github.com/weichen582/RetinexNet" target="_blank" rel="noopener noreferrer">GitHub ↗</a> </td></tr>
-<tr data-format="PTH" data-hint="Ve složce vyber FastLLVE_indoor.pth. Použij 3, 5 nebo 7 PNG či JPEG bez JSON."><th scope="row">FastLLVE · Indoor</th><td><a data-variant="indoor" href="#ports" data-adapter="fastllve">Adaptér · RGB</a></td><td><a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener noreferrer">PTH ↗</a> <a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
-<tr data-format="PTH" data-hint="Ve složce vyber FastLLVE_outdoor.pth. Použij 3, 5 nebo 7 PNG či JPEG bez JSON."><th scope="row">FastLLVE · Outdoor</th><td><a data-variant="outdoor" href="#ports" data-adapter="fastllve">Adaptér · RGB</a></td><td><a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener noreferrer">PTH ↗</a> <a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
-<tr data-format="PTH" data-hint="Ve složce vyber FastLLVE_smid.pth. Použij 3, 5 nebo 7 PNG či JPEG bez JSON."><th scope="row">FastLLVE · SMID</th><td><a data-variant="smid" href="#ports" data-adapter="fastllve">Adaptér · RGB</a></td><td><a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener noreferrer">PTH ↗</a> <a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
+<tr data-format="PTH" data-hint="Ve složce vyber FastLLVE_indoor.pth. Použij 3, 5 nebo 7 PNG, HEIF či JPEG bez JSON."><th scope="row">FastLLVE · Indoor</th><td><a data-variant="indoor" href="#ports" data-adapter="fastllve">Adaptér · RGB</a></td><td><a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener noreferrer">PTH ↗</a> <a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
+<tr data-format="PTH" data-hint="Ve složce vyber FastLLVE_outdoor.pth. Použij 3, 5 nebo 7 PNG, HEIF či JPEG bez JSON."><th scope="row">FastLLVE · Outdoor</th><td><a data-variant="outdoor" href="#ports" data-adapter="fastllve">Adaptér · RGB</a></td><td><a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener noreferrer">PTH ↗</a> <a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
+<tr data-format="PTH" data-hint="Ve složce vyber FastLLVE_smid.pth. Použij 3, 5 nebo 7 PNG, HEIF či JPEG bez JSON."><th scope="row">FastLLVE · SMID</th><td><a data-variant="smid" href="#ports" data-adapter="fastllve">Adaptér · RGB</a></td><td><a href="https://drive.google.com/drive/folders/1AGgjfo6zriGJkZYLLBT6j55F4vNkdjWO" target="_blank" rel="noopener noreferrer">PTH ↗</a> <a href="https://github.com/Wenhao-Li-777/FastLLVE" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
 <tr data-format="PTH" data-hint="Tři nekomprimované DNG RGGB se stejnou expozicí. Profil JSON nech prázdný."><th scope="row">BRVE · LLRVD</th><td><a href="#ports" data-adapter="brve">Adaptér · RAW</a></td><td><a href="https://drive.google.com/file/d/1D0ehgOPrCzH_DxdGciihBoEvcZ-8G5lu/view" target="_blank" rel="noopener noreferrer">PTH ↗</a> <a href="https://github.com/zhanggengchen/BRVE" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
 <tr data-format="RAW" data-hint="Learning to See in the Dark · jeden nekomprimovaný DNG. Profil JSON nech prázdný."><th scope="row">SID · Sony</th><td><a href="#ports" data-adapter="sid">Adaptér · SID</a></td><td><a href="https://drive.google.com/file/d/1wmx7AM6XWHjHIvpErmIouQgbQoMxAymG/view" target="_blank" rel="noopener noreferrer">84 MiB ↗</a> <a href="https://github.com/cchen156/Learning-to-See-in-the-Dark" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
 <tr data-format="PTH" data-hint="Rozbal pretrained_ckpts.zip a vyber sid_eld_net_final.pth. Jeden DNG RGGB, poměr 1–300."><th scope="row">2-Shots · SID/ELD</th><td><a data-variant="sid_eld_net_final" href="#ports" data-adapter="two-shots">Adaptér · RAW</a></td><td><a href="https://drive.google.com/drive/folders/1Hz4rzV8578lHCTzQkwCHE2nrphQy1QYG?usp=sharing" target="_blank" rel="noopener noreferrer">ZIP a kalibrace ↗</a> <a href="https://github.com/IVRL/2-Shots-in-the-Dark" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
 <tr data-format="PTH" data-hint="Rozbal pretrained_ckpts.zip a vyber lrid_net_final.pth. Jeden DNG RGGB, poměr 1–16."><th scope="row">2-Shots · LRID</th><td><a data-variant="lrid_net_final" href="#ports" data-adapter="two-shots">Adaptér · RAW</a></td><td><a href="https://drive.google.com/drive/folders/1Hz4rzV8578lHCTzQkwCHE2nrphQy1QYG?usp=sharing" target="_blank" rel="noopener noreferrer">ZIP a kalibrace ↗</a> <a href="https://github.com/IVRL/2-Shots-in-the-Dark" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
-<tr data-format="CKPT" data-hint="Vyber oba stažené soubory současně, bez JSON. Jeden PNG nebo JPEG. Generativní výstup může domýšlet detaily."><th scope="row">GLOW-FM-S</th><td><a href="#ports" data-adapter="glow-fm">Adaptér · RGB</a></td><td><a href="https://github.com/arm-research/AAIR-GLOW-FM/releases/download/v1.0.0/glow_fm_dll_s.ckpt" target="_blank" rel="noopener noreferrer">CKPT ↗</a> <a href="https://huggingface.co/madebyollin/taesd3/resolve/d58dcaccd2b36fcb7a6b9e93c1cc507acab5a778/diffusion_pytorch_model.safetensors?download=true" target="_blank" rel="noopener noreferrer">TAESD3 ↗</a> <a href="https://arm-research.github.io/AAIR-GLOW-FM/" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
+<tr data-format="CKPT" data-hint="Vyber oba stažené soubory současně, bez JSON. Jeden PNG, HEIF nebo JPEG. Generativní výstup může domýšlet detaily."><th scope="row">GLOW-FM-S</th><td><a href="#ports" data-adapter="glow-fm">Adaptér · RGB</a></td><td><a href="https://github.com/arm-research/AAIR-GLOW-FM/releases/download/v1.0.0/glow_fm_dll_s.ckpt" target="_blank" rel="noopener noreferrer">CKPT ↗</a> <a href="https://huggingface.co/madebyollin/taesd3/resolve/d58dcaccd2b36fcb7a6b9e93c1cc507acab5a778/diffusion_pytorch_model.safetensors?download=true" target="_blank" rel="noopener noreferrer">TAESD3 ↗</a> <a href="https://arm-research.github.io/AAIR-GLOW-FM/" target="_blank" rel="noopener noreferrer">Autoři ↗</a></td></tr>
 <tr><th scope="row">DPRNet · Raspberry Pi</th><td>Vlastní model</td><td><a href="https://raw.githubusercontent.com/raspberrypi/AI_enhance/38214483ac4f3bd56db2e6785ff314953d977bb2/DPRNet_512.tflite" target="_blank" rel="noopener noreferrer">DPRNet_512.tflite ↗</a></td></tr>
 <tr><th scope="row">MIRNet DR</th><td>MIRNet</td><td><a href="https://github.com/sayakpaul/MIRNet-TFLite-TRT/releases/download/v0.1.0/fixed_shape.zip" target="_blank" rel="noopener noreferrer">fixed_shape.zip ↗</a></td></tr>
 <tr><th scope="row">Odšumění</th><td>Astro ONNX</td><td><a href="https://github.com/setiastro/cosmicclarity/releases/download/Linux/deep_denoise_cnn_AI3_6.onnx" target="_blank" rel="noopener noreferrer">deep_denoise_cnn_AI3_6.onnx ↗</a></td></tr>

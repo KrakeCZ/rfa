@@ -1,3 +1,4 @@
+import {bitmapFor} from './photo-format.js'
 // Display formats use inverse sRGB. RAW enters here after LibRaw, before EV or tone mapping.
 export function plane(width,height,limit=8000000,color=false){
   if(![width,height].every(x=>Number.isSafeInteger(x)&&x>0&&x<=16384)||width*height>52000000)
@@ -39,8 +40,8 @@ export function studioTiff(bytes){
   for(let i=150;i<156;i+=2)if(d.getUint16(i,true)!==16)bad()
   return {rgb:new Uint16Array(bytes.buffer,bytes.byteOffset+160,w*h*3),w,h}
 }
-export async function raster(file,color=false){
-  const bitmap=await createImageBitmap(file)
+export async function raster(file,color=false,kind){
+  const bitmap=await bitmapFor(file,kind)
   try{
     const w=bitmap.width,h=bitmap.height
     const dst=plane(w,h,color?4000000:8000000,color)
@@ -52,7 +53,7 @@ export async function raster(file,color=false){
       c.drawImage(bitmap,0,y,w,rows,0,0,w,rows)
       const a=c.getImageData(0,0,w,rows).data
       for(let i=0;i<a.length;i+=4){
-        if(a[i+3]!==255)throw Error('Před skládáním odstraň průhlednost PNG.')
+        if(a[i+3]!==255)throw Error('Před skládáním odstraň průhlednost fotografie.')
         dst.pixel(y*w*4+i,lut[a[i]],lut[a[i+1]],lut[a[i+2]])
       }
     }

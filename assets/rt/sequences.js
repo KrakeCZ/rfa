@@ -1,3 +1,4 @@
+import {photoKind,bitmapFor} from '../lab/photo-format.js'
 // Explicit interfaces for user-exported, end-to-end ONNX wrappers.
 // The wrapper owns model-specific normalization, LUTs, padding and sampling.
 export function sequenceShape(family,count,w,h){
@@ -49,8 +50,7 @@ export async function packSequence(family,files,simd,native=false){
           sensors.push(raw)
         }else frame=packSid(raw,1,simd).data
       }else{
-        if(!/\.(png|jpe?g)$/i.test(file.name))throw Error('Vyber PNG nebo JPEG.')
-        bitmap=await createImageBitmap(file)
+        bitmap=await bitmapFor(file,await photoKind(file))
         w=bitmap.width;h=bitmap.height
       }
       const next=dimensions(family,files.length,w,h)

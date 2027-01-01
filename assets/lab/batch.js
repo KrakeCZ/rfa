@@ -1,3 +1,4 @@
+import {photoKind,isRaster,bitmapFor} from './photo-format.js'
 import {layout,render} from './large.js?v=run115'
 import {canvas,ctx,tiled,checkSize} from './tiles.js?v=run115'
 
@@ -5,7 +6,7 @@ export function develop(file,ev,signal,roll=false,linear=false,extended=false){
   signal.throwIfAborted()
   if(!file?.size||file.size>(extended?256:128)*1048576)throw Error('Vyber neprázdný soubor do '+(extended?256:128)+' MiB.')
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/develop.js?v=astro',{type:'module'})
+    const worker=new Worker('./assets/lab/develop.js?v=photo145',{type:'module'})
     const stop=()=>finish(signal.reason)
     const timer=setTimeout(()=>finish(Error('Vypršel čas pro vyvolání snímku.')),90000)
     function finish(error,img){
@@ -130,8 +131,8 @@ export async function batch(files,ev,c,engine,signal,status,list,roll=false,cont
     try{
       status(prefix+' · načítám…',i/files.length)
       if(!file.size||file.size>128*1024*1024)throw Error('Soubor je prázdný nebo přesahuje 128 MiB.')
-      img=/\.(jpe?g|png|webp|avif)$/i.test(file.name)?
-        await createImageBitmap(file):await develop(file,ev,signal,roll)
+      const kind=await photoKind(file)
+      img=isRaster(kind)?await bitmapFor(file,kind,undefined,signal):await develop(file,ev,signal,roll)
       signal.throwIfAborted()
       const process=async(...args)=>{await control.wait();signal.throwIfAborted();return engine.process(...args)}
       const progress=(a,b)=>status(prefix+' · '+a+' / '+b+' · '+engine.backend,(i+a/b)/files.length)

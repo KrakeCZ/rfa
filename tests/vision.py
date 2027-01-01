@@ -99,8 +99,13 @@ def vision(browser, url, video=False):
     p.set_input_files('#fits', [exposure(4), exposure(8)])
     p.click('#stack')
     expect(p.locator('#labStatus')).to_contain_text('počet expozic 2')
-    expect(p.locator('#fitsCount')).to_contain_text('2 / 2')
-    expect(p.locator('#fitsDraft')).to_be_visible()
+    expect(p.locator('#fitsCaption')).to_contain_text('2 / 2')
+    expect(p.locator('#fitsDraft')).to_be_hidden()
+    expect(p.locator('#coverage')).to_be_hidden()
+    expect(p.locator('#fitsView canvas')).to_be_visible()
+    with p.expect_download() as png:
+        p.click('#fitsPng')
+    assert struct.unpack_from('>II', png.value.path().read_bytes(), 16) == (2, 2)
     expect(p.locator('#nativeDims')).to_have_text('2 × 2 px')
     expect(p.locator('#quickDims')).to_have_text('2 × 2 px')
     with p.expect_download() as save:

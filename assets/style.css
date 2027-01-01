@@ -327,3 +327,7 @@ textarea{width:100%;display:block;margin:10px 0}
 #modelReview>*{display:block;padding:10px 0;border-bottom:1px solid var(--line)}
 #modelReview input{margin-right:10px;accent-color:var(--blue)}
 #modelImport [hidden]{display:none}
+
+#fitsResult{margin:12px auto;text-align:center;font-size:14px;color:var(--soft)}
+#fitsView canvas{display:block;width:100%;height:auto;max-height:58svh;object-fit:contain;background:#07101c;border-radius:10px}
+#fitsCaption{margin:8px 0}

@@ -14,3 +14,14 @@ def install(dest):
         for path in ('dist/libraw.mjs', 'dist/libraw.wasm', 'LICENSE', 'LibRaw/LICENSE.CDDL',
                      'LibRaw/LICENSE.LGPL', 'LibRaw/COPYRIGHT', 'README.md'):
             (dest / path.split('/')[-1]).write_bytes(archive.extractfile('package/' + path).read())
+
+    # Lazy, self-hosted HEIF decoder with embedded WebAssembly.
+    import base64
+    data = fetch('https://registry.npmjs.org/libheif-js/-/libheif-js-1.23.7.tgz')
+    if hashlib.sha512(data).digest() != base64.b64decode(
+            'jX25Uc3WYfIG3w3FJAMOIsW+H1mbnjcTA9S0E+a272o4WKQNgUBXMhWpPFijvwzHU2D0nKVuNx0zJY4qYk0dwg=='):
+        raise ValueError('Unexpected libheif package')
+    with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
+        for path, name in [('libheif-wasm/libheif-bundle.mjs', 'libheif.mjs'),
+                           ('libheif-wasm/LICENSE', 'libheif.LICENSE'), ('LICENSE', 'libheif-js.LICENSE')]:
+            (dest / name).write_bytes(archive.extractfile('package/' + path).read())

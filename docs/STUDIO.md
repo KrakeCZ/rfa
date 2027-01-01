@@ -37,7 +37,7 @@ Rozměry platí i na výšku. Výstup musí mít obě strany sudé. V paměti pl
 
 ## Astro Studio a RAW
 
-Lineární TIFF RGB16 je vyvolaný RAW po demosaikování a vyvážení bílé bez tónování náhledu. Skládání pracuje s primárním monochromatickým FITS, výsledný FITS je float64. Automatické zarovnání a sigma-clipping používají pracovní float32 snímky. Mapa pokrytí zobrazuje počet přijatých vzorků. Porovnej záznam posunů a ostrosti. Rotaci a posun odhadujeme z jasných bodů vůči prvnímu snímku. Slabá nebo pravidelná pole mohou vést k falešné shodě. U HDR nastav práh v jednotkách hodnot pixelů a použij statický motiv. Nasycená data se vyloučí před přepočtem na sekundu. Sigma-clipping používá medián a trojnásobek robustního odhadu odchylky, při nulovém MAD ponechá jen medián. Ulož lineární výsledek před dalšími úpravami. Volitelnou dekonvoluci prováděj před odšumováním.
+Lineární TIFF RGB16 je vyvolaný RAW po demosaikování a vyvážení bílé bez tónování náhledu. Skládání pracuje s primárním monochromatickým nebo označeným RGB FITS, výsledný FITS je float64. Automatické zarovnání a sigma-clipping používají pracovní float32 snímky. Mapa pokrytí zobrazuje počet přijatých vzorků. Porovnej záznam posunů a ostrosti. Rotaci a posun odhadujeme z jasných bodů vůči prvnímu snímku. Slabá nebo pravidelná pole mohou vést k falešné shodě. U HDR nastav práh v jednotkách hodnot pixelů a použij statický motiv. Nasycená data se vyloučí před přepočtem na sekundu. Sigma-clipping používá medián a trojnásobek robustního odhadu odchylky, při nulovém MAD ponechá jen medián. Ulož lineární výsledek před dalšími úpravami. Volitelnou dekonvoluci prováděj před odšumováním.
 
 ## Vlastní adaptéry ONNX
 
@@ -64,9 +64,19 @@ Limit 128 MiB na ONNX, 16 KiB na JSON a součet 64 MiB pro vstupní a výstupní
 
 [Diagnostika snímků a VideoFrame](REALTIME.md). Adaptivní režim upravuje frekvenci odesílání podle klouzavé latence přibližně po deseti úpravách. Ruční limit má přednost. Samostatnou automatiku rozlišení Zero-DCE lze vypnout pevným vstupem. Změna nastavení, přepnutí výpočtu nebo ukončení kamery přeruší měření stability. JSON obsahuje sekundové vzorky výkonu bez obrazových dat. Pro test spotřeby zaznamenej mimo aplikaci stav baterie, jas, délku, teplotu a ostatní běžící aplikace. Změna FPS sama nedokazuje přehřátí.
 
+## Výběr fotografií
+
+**Vybrat fotku** rozpozná JPEG, PNG, WebP, AVIF a HEIF/HEIC podle hlavičky, i když mobil předá chybnou příponu. Pro podporované RAW a DNG zachovej příponu. Vyvolání pro model používá LibRaw s výchozí expozicí. Pro ruční korekci a lineární TIFF použij panel RAW / HDR. Ve frontě a u adaptérů platí jejich vlastní limity.
+
+U HEIF nejprve zkusí snímek načíst prohlížeč. Záložní dekodér zpracuje hlavní obrázek lokálně ve vlákně do 52 Mpx a 16 384 px na stranu. Podpora závisí na kodeku. Získáš 8bitový obraz, bez záruky zachování HDR, širokého gamutu, hloubkové mapy nebo dalších snímků. Pro kalibraci snímače používej původní Bayer DNG.
+
+Offline balíček obsahuje samostatný modul [libheif-js 1.23.7](https://www.npmjs.com/package/libheif-js/v/1.23.7) včetně [libheif](https://github.com/strukturag/libheif) (LGPL). Zdrojové kódy a sestavení poskytují [autoři vazby JS](https://github.com/catdad-experiments/libheif-js). Licence najdeš vedle modulu v `assets/raw/libheif-js.LICENSE` a `assets/raw/libheif.LICENSE`.
+
 ## Z fotografií do FITS
 
-V [Astro Studiu](https://krakecz.github.io/rfa/#sky) zapni Import fotografií a vyber jednu sérii stejného formátu a rozměrů. Jediný soubor funguje jako místní převodník. RAW a DNG se vyvolají lineárně, lze také znovu načíst vlastní lineární TIFF RGB16 ze studia. Radiance HDR se převádí před tónováním. U PNG a volitelného JPEG se použije inverzní křivka sRGB po převodu na 8 bitů. Výsledek těchto dvou formátů nehodnoť jako měření toku světla.
+Po skončení skládání nahradí průběžný náhled výsledek ve výstupním rozlišení. **Uložit FITS** zachová hodnoty float64. **Uložit zobrazený obraz jako PNG** uloží tentýž obraz, který dostane další model, s automatickým kontrastem v 8 bitech. Rozbalovací mapa ukazuje počet přijatých expozic. Stejná barva v celé ploše je normální při rovnoměrném pokrytí.
+
+V [Astro Studiu](https://krakecz.github.io/rfa/#sky) zapni Import fotografií a vyber jednu sérii stejného formátu a rozměrů. Jediný soubor funguje jako místní převodník. RAW a DNG se vyvolají lineárně, lze také znovu načíst vlastní lineární TIFF RGB16 ze studia. Radiance HDR se převádí před tónováním. U PNG a volitelných JPEG, HEIF, WebP a AVIF se použije inverzní křivka sRGB po převodu na 8 bitů. Výsledek těchto formátů nehodnoť jako měření toku světla.
 
 Výchozí výstup je jasový FITS. Vstupy do 52 Mpx se při překročení limitu 8 Mpx nebo 8192 px na straně zprůměrují po čtvercových blocích. Neúplné bloky vpravo a dole se vynechají. Zkontroluj rozměry a BINNING. Maximum je 64 expozic, 256 MiB na fotografii a 320 MiB na TIFF. Ořezaný průměr zůstává do 4 Mpx, sigma-clipping do součtu 16 Mpx.
 
@@ -75,7 +85,7 @@ Expoziční HDR používej s původními FITS. Bias, Dark a Flat lze použít ta
 
 ### Barevné skládání fotografií
 
-V importu fotografií zvol Zachovat barvy. Studio použije stejnou transformaci odvozenou z jasu pro R, G i B. Počítá průměr s limitem 4 Mpx po sloučení bloků. Výsledný FITS obsahuje tři roviny float64 v pořadí RGB. Vyžaduje externí software pro 3D FITS. Rychlý náhled zůstává jasový. Barevný náhled po dokončení používá zvýraznění stínů. Ořezaný průměr vyžaduje jasový režim. RGB sigma-clipping při nejméně pěti platných vzorcích vyřadí celou trojici při odchylce v libovolném kanálu nad 3 × 1,4826 × MAD. Při nulovém MAD ponechá pouze shodné hodnoty. Limit je součet 16 Mpx po zmenšení. C++ / WASM SIMD lze vypnout. Záložní JavaScript sčítá v dvojité přesnosti.
+V importu fotografií zvol Zachovat barvy. Studio použije stejnou transformaci odvozenou z jasu pro R, G i B. Počítá průměr s limitem 4 Mpx po sloučení bloků. Výsledný FITS obsahuje tři roviny float64 v pořadí RGB. Studio jej znovu otevře přímo přes Vybrat FITS. Tři roviny musí mít CTYPE3 označené RGB. Jiné datové kostky, kalibrační snímky a expoziční HDR v RGB režimu nejsou podporovány. Rychlý náhled zůstává jasový. Barevný náhled po dokončení používá zvýraznění stínů. Ořezaný průměr vyžaduje jasový režim. RGB sigma-clipping při nejméně pěti platných vzorcích vyřadí celou trojici při odchylce v libovolném kanálu nad 3 × 1,4826 × MAD. Při nulovém MAD ponechá pouze shodné hodnoty. Limit je součet 16 Mpx po zmenšení. C++ / WASM SIMD lze vypnout. Záložní JavaScript sčítá v dvojité přesnosti.
 
 ### Průběžný zápis videa
 
@@ -303,7 +313,7 @@ V Adaptérech ONNX vyber rodinu a očíslované soubory 01, 02, … ve stejném 
 | two-shots | [1,2,H,W,3] | Dvě předem zarovnané RGB expozice. Kalibraci a pořadí expozic musí respektovat export |
 | glow-fm | [1,H,W,3] | Sampler a případný šum uvnitř grafu. Generativní výstup nesmí být interpretován jako vědecké měření |
 
-RGB soubory jsou neprůhledné PNG nebo JPEG v rozsahu 0 až 1. Vstup a výstup dohromady do 64 MiB. Rozhraní jsou konvence studia pro vlastní exporty. S profilem JSON načítej výhradně vlastní ONNX. Testy přípravy dat nedokládají shodu s původními sítěmi.
+RGB soubory jsou neprůhledné PNG, JPEG nebo HEIF v rozsahu 0 až 1. Vstup a výstup dohromady do 64 MiB. Rozhraní jsou konvence studia pro vlastní exporty. S profilem JSON načítej výhradně vlastní ONNX. Testy přípravy dat nedokládají shodu s původními sítěmi.
 
 #### Proměnlivá velikost a kontrola výsledku
 
@@ -324,13 +334,13 @@ Pro vlastní FastLLVE s proměnnou délkou série a rozlišením může profil v
 Po výpočtu zůstane dostupný původní výstup .f32. Pro náhled a stažení PNG se očekává RGB v rozsahu 0–1 v pořadí NHWC bez další gama korekce. PNG zaokrouhluje na 8 bitů a hlásí počet hodnot mimo rozsah. Při chybě tvorby PNG lze stále uložit tenzor. Test Chromium v `tests/batch.py` prochází výpočet v ONNX Runtime, stažení tenzoru a kontrolu pixelů PNG pomocí malých kontrolních grafů bez trénovaných vah.
 
 
-### BRVE LLRVD s JPG a JPEG · experiment
+### BRVE LLRVD s JPEG a HEIF · experiment
 
-V Adaptérech vyber BRVE a původní PTH, nech profil JSON prázdný a zvol **Jeden výstup ze série**. Vyber jediný JPG/JPEG, nebo tři stejně velké záběry se stejnou expozicí pojmenované podle pořadí. Každý smí mít do 42 MiB a 16 Mpx včetně zarovnání. Jedna fotka se použije třikrát bez výhody časové informace. U trojice je výsledkem prostřední snímek podle čísel v názvech.
+V Adaptérech vyber BRVE a původní PTH, nech profil JSON prázdný a zvol **Jeden výstup ze série**. Vyber jediný JPEG či HEIF nebo tři stejně velké záběry se stejnou expozicí pojmenované podle pořadí. Každý smí mít do 42 MiB a 16 Mpx včetně zarovnání. Jedna fotka se použije třikrát bez výhody časové informace. U trojice je výsledkem prostřední snímek podle čísel v názvech.
 
-Studio přibližně linearizuje dekódované sRGB a vzorkuje mozaiku RGGB. Liché rozměry doplní opakováním posledního řádku nebo sloupce. PNG má poloviční rozměry zaokrouhlené nahoru. Čtyřkanálový výstup brve-jpeg-experiment ve formátu .f32 není původní RAW. Kompresi, přepaly ani zpracování fotoaparátem nelze tímto převodem vrátit. Profil barev DNG se nepoužije. Výstup není vhodný pro měření. Pro **Souvislé video** zvol alespoň dvě číslované fotky JPEG stejné velikosti. Soubory se řadí číselně podle názvu. S DNG je nelze míchat. Okraje se opakují do násobku čtyř před vytvořením mozaiky. Výstup má poloviční rozměry po doplnění a je bez zvuku. Výpočet postupně dekóduje fotky pro okno tří snímků. První a poslední snímek doplní chybějícího souseda. Každá fotka se ve videu objeví jednou. Pro delší záznamy zapni průběžný zápis na disk.
+Studio přibližně linearizuje dekódované sRGB a vzorkuje mozaiku RGGB. Liché rozměry doplní opakováním posledního řádku nebo sloupce. PNG má poloviční rozměry zaokrouhlené nahoru. Čtyřkanálový výstup brve-jpeg-experiment ve formátu .f32 není původní RAW. Kompresi, přepaly ani zpracování fotoaparátem nelze tímto převodem vrátit. Profil barev DNG se nepoužije. Výstup není vhodný pro měření. Pro **Souvislé video** zvol alespoň dvě číslované fotky JPEG či HEIF stejné velikosti. Soubory se řadí číselně podle názvu. S DNG je nelze míchat. Okraje se opakují do násobku čtyř před vytvořením mozaiky. Výstup má poloviční rozměry po doplnění a je bez zvuku. Výpočet postupně dekóduje fotky pro okno tří snímků. První a poslední snímek doplní chybějícího souseda. Každá fotka se ve videu objeví jednou. Pro delší záznamy zapni průběžný zápis na disk.
 
-Samostatný test CPU používá středový výřez z prvních 3, 5, 7, 10, 25 nebo 50 JPEG. Zvolená délka testu nemění exportní okno ani FPS.
+Samostatný test CPU používá středový výřez z prvních 3, 5, 7, 10, 25 nebo 50 fotografií JPEG či HEIF. Zvolená délka testu nemění exportní okno ani FPS.
 
 ### Ověření společného výpočtu BRVE
 

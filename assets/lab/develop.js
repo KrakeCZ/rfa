@@ -1,4 +1,5 @@
-import {plane,fromRGB,studioTiff,raster} from './astro-photo.js?v=rgb'
+import {plane,fromRGB,studioTiff,raster} from './astro-photo.js?v=photo145'
+import {isRaster} from './photo-format.js'
 let astro=false,large=false,color=false
 function send(image){
   const buffers=image.values?[image.values.buffer,...(image.channels||[]).map(c=>c.buffer)]:image.rgba?[image.rgba.buffer]:[]
@@ -95,13 +96,13 @@ function radiance(bytes,ev){
   }
   return image||{rgba,w,h}
 }
-self.onmessage=async({data:{file,ev,roll,linear,stack,extended}})=>{
+self.onmessage=async({data:{file,kind,ev,roll,linear,stack,extended}})=>{
   try{
     astro=!!stack
     color=stack==='rgb'
     large=astro||extended
-    if(astro&&/\.(jpe?g|png)$/i.test(file.name)){
-      const image=await raster(file,color)
+    if(astro&&isRaster(kind)){
+      const image=await raster(file,color,kind)
       return send(image)
     }
     const bytes=new Uint8Array(await file.arrayBuffer())

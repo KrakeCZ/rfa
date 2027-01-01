@@ -1,4 +1,5 @@
 """Simulate selection during startup, repeated inputs and a slow decoder."""
+import base64
 from playwright.sync_api import expect
 
 
@@ -60,6 +61,10 @@ def photo_import(browser, url):
         return Promise.race([done,new Promise(resolve=>setTimeout(()=>resolve(false),5000))])
     }''')
     expect(p.locator('#nativeDims')).to_have_text('160 × 64 px')
+    # Actual HEVC still image with misleading name and MIME.
+    heic = base64.b64decode('AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAVZtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAABegABAAAAAAAAACIAAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAA5waXRtAAAAAAABAAAA1mlwcnAAAAC3aXBjbwAAAHhodmNDAQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQArQgEBA3AAAAMAkAAAAwAAAwAeoDCBBZbqSSmubgIaDAgAAAMAyAAAAwAIQGIAAQAHRAHBcrAiQAAAABNjb2xybmNseAABAA0ABoAAAAAUaXNwZQAAAAAAAABgAAAAQAAAABBwaXhpAAAAAAMICAgAAAAXaXBtYQAAAAAAAAABAAEEgQIDBAAAACptZGF0AAAAHigBrwa4Y7Dc/9VyP///AWj6H+9g6n/iI2gTvxZPgA==')
+    p.set_input_files('#photo', dict(name='phone.jpg', mimeType='image/jpeg', buffer=heic))
+    expect(p.locator('#photoState')).to_contain_text('HEIF · 96 × 64', timeout=20000)
     p.click('#reset')
     expect(p.locator('#picture')).to_have_text('Testovací obraz')
     expect(p.locator('#photoState')).to_be_empty()

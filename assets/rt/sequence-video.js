@@ -1,5 +1,5 @@
 import {openTemporal,previewRaw} from './temporal.js?v=p142'
-import {nativeShape} from './sequences.js?v=raw107'
+import {nativeShape} from './sequences.js?v=photo145'
 import {readCFA} from '../lab/cfa.js?v=raw107'
 import {videoSize} from '../lab/video-size.js?v=sr103'
 import {temporaryVideo} from '../lab/video-store.js?v=seq104'
@@ -19,18 +19,18 @@ export async function* windows(source,count){
   }
 }
 
-export const isJpegSeries=files=>files.some(f=>/\.jpe?g$/i.test(f.name))
+export const isJpegSeries=files=>files.some(f=>/\.(?:jpe?g|heic|heif)$/i.test(f.name))
 export async function* negatives(files,fps,disk=false){
   const jpeg=isJpegSeries(files)
-  if(jpeg&&(files.length<2||files.some(f=>!/^.+\.jpe?g$/i.test(f.name))))
-    throw Error('BRVE · vyber alespoň dvě fotky JPG/JPEG. Nemíchej je s DNG.')
+  if(jpeg&&(files.length<2||files.some(f=>!/^.+\.(?:jpe?g|heic|heif)$/i.test(f.name))))
+    throw Error('BRVE · vyber alespoň dvě fotky JPG/JPEG nebo HEIF. Nemíchej je s DNG.')
   if(!(fps>=1&&fps<=60)||!files.length||(!disk&&files.length>900*fps)||
     new Set(files.map(f=>f.name)).size!==files.length||
     files.some(f=>(!jpeg&&!f.name.toLowerCase().endsWith('.dng'))||f.size>42*1048576))
     throw Error('Vyber různě pojmenované DNG nebo JPEG do 42 MiB každý, 1–60 FPS a nad 15 minut zapni zápis na disk.')
   let identity,exposure,i=0
   if(jpeg){
-    const {jpegFrames}=await import('./brve-jpeg.js?v=series128')
+    const {jpegFrames}=await import('./brve-jpeg.js?v=photo145')
     for await(const raw of jpegFrames(files))yield {raw,timestamp:i++/fps,duration:1/fps}
     return
   }
@@ -207,7 +207,7 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
     const stored=await temp?.file()
     const blob=stored?stored.slice(0,stored.size,type):new Blob([target.buffer],{type})
     await verify(m,blob,frames,audio,track,end,progress)
-    const info=family.toUpperCase()+(jpeg?' · JPEG experiment':'')+' · '+frames+' snímků · '+w+' × '+h+' · '+codec+' · '+(ac||'bez zvuku')+(matrix?' · profil DNG':'')
+    const info=family.toUpperCase()+(jpeg?' · RGB experiment':'')+' · '+frames+' snímků · '+w+' × '+h+' · '+codec+' · '+(ac||'bez zvuku')+(matrix?' · profil DNG':'')
     return {blob,ext,quality:graph.quality,info:info+(disk?' · zápis na disk':'')}
   }finally{
     if(output?.state==='started')await output.cancel().catch(()=>{})

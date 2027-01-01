@@ -200,6 +200,17 @@ def batch_test(browser,url,graph):
         if photo==tif:
             assert dng_rgb==fits[2880:]
         print('RGB FITS',photo['name'],channels,flush=True)
+    # Reopen the exported RGB image without selecting any photo mode.
+    p.uncheck('#photoFits')
+    p.set_input_files('#fits',file('roundtrip.fits',fits))
+    p.click('#stack')
+    expect(p.locator('#astroLog')).to_contain_text('RGB FITS')
+    with p.expect_download() as saved:
+        p.click('#labDownload')
+    assert saved.value.path().read_bytes()[2880:]==fits[2880:]
+    p.check('#photoFits')
+    p.check('#jpegFits')
+    p.check('#rgbFits')
     p.check('#sigmaFits')
     p.set_input_files('#fits',[bitmap('png') for _ in range(5)])
     p.click('#stack')

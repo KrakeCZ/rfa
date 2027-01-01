@@ -112,7 +112,7 @@ export async function probeClip(file,files,count,progress){
   const frames=[]
   let source='syntetický vstup'
   if(files.length){
-    const {negatives,isJpegSeries}=await import('./sequence-video.js?v=series128')
+    const {negatives,isJpegSeries}=await import('./sequence-video.js?v=photo145')
     source=isJpegSeries(files)?'JPEG experiment':'DNG'
     for await(const {raw:sensor} of negatives(files,25,true)){
       frames.push(centreTile(sensor))

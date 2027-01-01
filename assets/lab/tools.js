@@ -2,7 +2,7 @@ import {srModels} from '../rt/known.js?v=bulk117'
 import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr116'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=compact133'
+import {ports,showPorts} from './ports.js?v=photo145'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -23,7 +23,7 @@ function clearDraft(){
 }
 function fits(files,signal,status) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=astro144',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=photo145',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -318,6 +318,10 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     for(const link of partUrls.splice(0))URL.revokeObjectURL(link)
     el('extraZips').replaceChildren()
     clearDraft()
+    el('fitsResult').hidden=el('coverageInfo').hidden=true
+    el('coverageInfo').open=false
+    el('fitsView').replaceChildren()
+    el('astroLog').textContent=''
     onDiscard()
     el('fileInfo').hidden=true
     if(url)URL.revokeObjectURL(url)
@@ -414,7 +418,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         return
       }
       if(task==='linear'){
-        const {develop}=await import('./batch.js?v=run115')
+        const {develop}=await import('./batch.js?v=photo145')
         const {tiff,w,h}=await develop(el('negative').files[0],0,signal,false,true,el('largeRaw').checked)
         signal.throwIfAborted()
         deliver(tiff,'tiff',null,'RGB16')
@@ -422,7 +426,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         return
       }
       if(task==='develop'){
-        const {develop}=await import('./batch.js?v=run115')
+        const {develop}=await import('./batch.js?v=photo145')
         const img=await develop(el('negative').files[0],ev,signal,roll,false,el('largeRaw').checked)
         signal.throwIfAborted()
         original?.close?.()
@@ -456,9 +460,12 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
           im.data.set([0,240*v,200*v,255],4*(y*map.width+x))
         }
         g.putImageData(im,0,0)
-        map.hidden=false
+        clearDraft()
+        el('fitsView').replaceChildren(img)
+        el('fitsCaption').textContent='Výsledek · '+data.w+' × '+data.h+' px · '+data.used+' / '+files.length+' · automatický kontrast'
+        el('fitsResult').hidden=el('coverageInfo').hidden=map.hidden=false
         deliver(new Blob([data.fits],{type:'application/fits'}),'fits',null,'FITS · '+data.used+' expozic')
-        status('Hotovo · '+(data.trim?'ořezaný průměr · ':'')+'počet expozic '+data.used+' / '+files.length+'. Náhled je nahoře připravený pro další model.')
+        status('Hotovo · '+(data.trim?'ořezaný průměr · ':'')+'počet expozic '+data.used+' / '+files.length+'. Obraz je připravený pro další model. FITS ukládá data bez úpravy kontrastu.')
         return
       }
       const srVideo=task==='video'&&videoScale(el('videoSize').value)
@@ -512,7 +519,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
           const root=await window.showDirectoryPicker({mode:'readwrite'})
           directory=await root.getDirectoryHandle('Vision-'+crypto.randomUUID(),{create:true})
         }
-        const {batch}=await import('./batch.js?v=run115')
+        const {batch}=await import('./batch.js?v=photo145')
         const execute=async(files,c,ev,roll,checkpoint)=>{
           signal.throwIfAborted()
           engine=session({...c,transferFrames:true},signal,status)
@@ -631,9 +638,20 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       if(!signal.aborted){
         controller=null
         busy(false)
-        if(!measuring&&!el('delivery').hidden)el('delivery').scrollIntoView({block:'nearest'})
+        if(!measuring&&!el('delivery').hidden)el(task==='fits'?'fitsResult':'delivery').scrollIntoView({block:'nearest'})
       }
     }
+  }
+  el('fitsPng').onclick=()=>{
+    const img=el('fitsView').firstElementChild
+    if(!img)return
+    img.toBlob(blob=>{
+      if(img!==el('fitsView').firstElementChild)return
+      if(!blob)return report('PNG nelze uložit.',undefined,true)
+      const href=URL.createObjectURL(blob)
+      Object.assign(document.createElement('a'),{href,download:'Astro-'+Date.now()+'.png'}).click()
+      setTimeout(()=>URL.revokeObjectURL(href),60000)
+    },'image/png')
   }
   el('threadBench').onclick=()=>run('threads')
   el('srThreads').onclick=()=>run('srThreads')
@@ -669,7 +687,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   }
   el('photoFits').onchange=()=>{
     const photo=el('photoFits').checked
-    el('fits').dataset.formats=photo?'.jpg,.jpeg,.png,.tif,.tiff,.hdr,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef':'.fits,.fit,.fts,application/fits'
+    el('fits').dataset.formats=photo?'.jpg,.jpeg,.heic,.heif,.webp,.avif,.png,.tif,.tiff,.hdr,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef':'.fits,.fit,.fts,application/fits'
     el('cfaFits').disabled=!photo
     el('cfaFits').checked=false
     el('cfaFits').onchange()
@@ -718,7 +736,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('probePorts').hidden=!kind||!el('portGPU').checked
     el('decoderRow').hidden=kind!=='brve'||!el('portGPU').checked
     el('verifyRow').hidden=el('decoderRow').hidden||['deep','full','local','sparse','independent','fusion'].includes(el('portDecoder').value)
-    const jpeg=kind==='brve'&&[...el('portFiles').files].some(f=>/\.jpe?g$/i.test(f.name))
+    const jpeg=kind==='brve'&&[...el('portFiles').files].some(f=>/\.(?:jpe?g|heic|heif)$/i.test(f.name))
     el('colorRow').hidden=kind!=='brve'||jpeg
     el('jpegHelp').hidden=kind!=='brve'||el('sequenceOutput').value==='video'
     el('brveHelp').hidden=kind!=='brve'||jpeg||el('sequenceOutput').value==='video'
@@ -757,12 +775,12 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('sequenceRGB').hidden=!movie||raw
     el('sequenceRaw').hidden=!movie||!raw
     el('fastHelp').hidden=movie||sequence.value!=='fastllve'
-    const accept=movie?(raw?'.dng,.jpg,.jpeg':'video/*'):defaultAccept
+    const accept=movie?(raw?'.dng,.jpg,.jpeg,.heic,.heif':'video/*'):defaultAccept
     if(files.accept!==accept){files.value='';resetDng()}
     files.accept=accept
     files.multiple=!movie||raw
     adapterOptions()
-    el('portLabel').textContent=movie?(raw?'Série DNG RGGB nebo JPG/JPEG · experiment':'Videoklip'):raw&&!manifest.files.length?'3 DNG nebo 1 či 3 JPG/JPEG · experiment':'Tenzory, DNG nebo obrázky PNG a JPEG'
+    el('portLabel').textContent=movie?(raw?'Série DNG RGGB nebo JPG/JPEG nebo HEIF · experiment':'Videoklip'):raw&&!manifest.files.length?'3 DNG nebo 1 či 3 JPG/JPEG nebo HEIF · experiment':'Tenzory, DNG nebo obrázky PNG, JPEG a HEIF'
     el('runPorts').textContent=movie?'Vytvořit video':'Spustit adaptér'
     if(clear)showPorts()
   }

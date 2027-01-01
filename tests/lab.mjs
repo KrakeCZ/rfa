@@ -86,3 +86,27 @@ const trimmedImage=readFits(trimmed.fits)
 assert.equal(trimmedImage.at(0),26)
 assert.equal(trimmedImage.at(1),26)
 await assert.rejects(combine([a,b],()=>{},false,true),/nejméně tři/)
+
+// Only an explicitly marked RGB axis is a color image, never a spectral cube.
+function colorFits(label){
+  const cards={SIMPLE:'T',BITPIX:-64,NAXIS:3,NAXIS1:2,NAXIS2:1,NAXIS3:3,CTYPE3:label}
+  const header=Object.entries(cards).map(([k,v])=>(k.padEnd(8)+'= '+String(v).padStart(20)).padEnd(80)).join('')
+  const bytes=new ArrayBuffer(5760)
+  new Uint8Array(bytes).set(new TextEncoder().encode((header+'END').padEnd(2880)))
+  const data=new DataView(bytes,2880)
+  ;[.125,-2,3,4,5,6].forEach((value,i)=>data.setFloat64(8*i,value))
+  return bytes
+}
+const colorBytes=colorFits("'RGB'")
+assert.throws(()=>readFits(colorFits("'WAVE'")))
+assert.throws(()=>readFits(colorBytes.slice(0,2880+47)))
+const colorFile=new Blob([colorBytes])
+const reopened=await combine([colorFile],()=>{})
+assert.deepEqual(reopened.fits.slice(2880),colorBytes.slice(2880))
+await assert.rejects(combine([colorFile,a],()=>{}),/RGB/)
+await assert.rejects(combine([colorFile],()=>{},false,false,{bias:a}),/RGB/)
+const {photoKind}=await import('../assets/lab/photo-format.js')
+for(const [brand,kind] of [['avif','avif'],['heic','heif'],['crx ','cr3']]){
+  const blob=new Blob([Uint8Array.of(0,0,0,20),'ftyp'+brand+'0000mif1'])
+  assert.equal(await photoKind(blob),kind)
+}

@@ -1,3 +1,4 @@
+import {photoKind,isRaster} from './photo-format.js'
 import {clipRGB} from './rgb-clip.js'
 // FITS primary image only. Keep the arithmetic separate from the display stretch.
 export function readFits(buffer) {
@@ -12,17 +13,26 @@ export function readFits(buffer) {
   const w=n('NAXIS1'),h=n('NAXIS2'),type=n('BITPIX')
   const method=({8:'getUint8',16:'getInt16',32:'getInt32','-32':'getFloat32','-64':'getFloat64'})[type]
   const step=Math.abs(type)/8
-  if(!start||fields.get('SIMPLE')!=='T'||n('NAXIS')!==2||!method||fields.get('GROUPS')==='T')
-    throw Error('Potřebuji nekomprimovaný 2D FITS s obrazem v primární části.')
-  if(![w,h].every(x=>Number.isInteger(x)&&x>0&&x<=8192)||w*h>8000000||start+step*w*h>buffer.byteLength)
-    throw Error('FITS je neúplný nebo větší než 8 Mpx.')
+  const color=n('NAXIS')===3&&n('NAXIS3')===3&&/^'RGB *'$/.test(fields.get('CTYPE3'))
+  if(!start||fields.get('SIMPLE')!=='T'||(!color&&n('NAXIS')!==2)||!method||fields.get('GROUPS')==='T')
+    throw Error('Potřebuji nekomprimovaný 2D FITS nebo RGB FITS s obrazem v primární části.')
+  if(![w,h].every(x=>Number.isInteger(x)&&x>0&&x<=8192)||w*h>(color?4000000:8000000)||start+step*w*h*(color?3:1)>buffer.byteLength)
+    throw Error('FITS je neúplný nebo větší než 8 Mpx (RGB 4 Mpx).')
   const scale=fields.has('BSCALE')?n('BSCALE'):1,zero=fields.has('BZERO')?n('BZERO'):0
   const blank=type>0?n('BLANK'):NaN
   if(!Number.isFinite(scale)||!Number.isFinite(zero))throw Error('Chybné měřítko FITS.')
-  return {w,h,bitpix:type,exposure:n('EXPTIME'),sensor:fields.get('INSTRUME'),bayer:fields.get('BAYERPAT'),at(i) {
+  function sample(i){
     const v=view[method](start+i*step)
     return v===blank?NaN:v*scale+zero
-  }}
+  }
+  const channels=color?Array.from({length:3},(_,c)=>{
+    const plane=new Float64Array(w*h)
+    for(let i=0;i<plane.length;i++)plane[i]=sample(i+c*w*h)
+    return plane
+  }):null
+  return {w,h,bitpix:type,exposure:n('EXPTIME'),sensor:fields.get('INSTRUME'),bayer:fields.get('BAYERPAT'),
+    channels,at:color?i=>.2126*channels[0][i]+.7152*channels[1][i]+.0722*channels[2][i]:sample}
+
 }
 // A sparse display stretch only. The scientific accumulator stays in Float64.
 function thumbnail(mean,count,w,h){
@@ -48,26 +58,21 @@ function thumbnail(mean,count,w,h){
   return {pixels,width,height}
 }
 async function decode(file,opt,role){
-  const ext=file.name?.split('.').pop().toLowerCase()||'fits'
-  const fits=['fits','fit','fts'].includes(ext)
-  const kind=ext==='jpg'?'jpeg':ext==='tif'?'tiff':ext
+  const kind=await photoKind(file),fits=kind==='fits'
   if(!fits&&!opt.photos)throw Error(role+' · Vyber FITS nebo povol import fotografií.')
-  if(!fits&&!/^(jpeg|png|tiff|raw|dng|cr2|cr3|nef|arw|raf|rw2|orf|pef|hdr)$/.test(kind))
-    throw Error(role+' · Neznámý formát.')
-  if(kind==='jpeg'&&!opt.jpeg)throw Error('JPEG vyžaduje souhlas s 8bitovou ztrátovou kompresí.')
-  const cap=fits?72:kind==='tiff'?320:256
+  if(isRaster(kind)&&kind!=='png'&&!opt.jpeg)throw Error('JPEG, HEIF, WebP a AVIF vyžadují souhlas s 8bitovým převodem.')
+  const cap=fits?96:kind==='tiff'?320:256
   if(!file.size||file.size>cap*1048576)throw Error(role+' · Limit '+cap+' MiB.')
-  if(!fits){
-    const header=new Uint8Array(await file.slice(0,8).arrayBuffer())
-    const jpeg=header[0]===255&&header[1]===216&&header[2]===255
-    const png=header.join()==='137,80,78,71,13,10,26,10'
-    if((kind==='jpeg')!==jpeg||(kind==='png')!==png)throw Error(role+' · Přípona neodpovídá obsahu JPEG nebo PNG.')
+  if(fits){
+    const image=readFits(await file.arrayBuffer())
+    if(image.channels&&(opt.hdr||opt.dark||opt.bias||opt.flat))
+      throw Error('RGB FITS vyžaduje vypnuté HDR a kalibrační snímky.')
+    if(!image.channels&&opt.rgb)throw Error('Pro 2D FITS vypni RGB. Nemíchej jasové a RGB snímky.')
+    return {...image,format:'fits'}
   }
-  if(fits&&opt.rgb)throw Error('RGB skládání je určeno pro fotografie. Pro 2D FITS vypni RGB.')
-  if(fits)return {...readFits(await file.arrayBuffer()),format:'fits'}
   if(opt.hdr||opt.dark||opt.bias||opt.flat)throw Error('Kalibrace a expoziční HDR vyžadují původní FITS. Fotografie nemají ověřené údaje o snímači a EXPTIME.')
   const img=await new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./develop.js?v=rgb',import.meta.url),{type:'module'})
+    const worker=new Worker(new URL('./develop.js?v=photo145',import.meta.url),{type:'module'})
     const timer=setTimeout(()=>end(null,'Vyvolání trvá příliš dlouho.'),120000)
     function end(data,error){
       clearTimeout(timer)
@@ -77,11 +82,12 @@ async function decode(file,opt,role){
     }
     worker.onerror=()=>end(null,'Dekodér fotografie nelze spustit.')
     worker.onmessage=({data})=>end(data,data.error)
-    worker.postMessage({file,stack:opt.rgb?'rgb':true,ev:0})
+    worker.postMessage({file,kind,stack:opt.rgb?'rgb':true,ev:0})
   })
   return {...img,format:kind,exposure:NaN,at:i=>img.values[i]}
 }
 export async function combine(files,progress,preview=false,trim=false,opt={}) {
+  opt={...opt}
   const {stars,align,warp,clipped}=await import('./registration.js?v=200')
   const logs=[],frames=[]
   if(opt.rgb&&trim)throw Error('Pro RGB vypni ořezaný průměr.')
@@ -105,7 +111,7 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   if(opt.sigma&&(trim||files.length<5))throw Error('Pro sigma-clipping vypni ořez a vyber alespoň 5 snímků.')
   if(opt.hdr&&(!(opt.white>0)||!Number.isFinite(opt.white)))throw Error('Pro HDR nastav mez saturace.')
   function compatible(img,role='Snímek'){
-    if(img.format!==reference.format||img.width!==reference.width||img.height!==reference.height)
+    if(!!img.channels!==reference.color||img.format!==reference.format||img.width!==reference.width||img.height!==reference.height)
       throw Error(role+' · Nesouhlasí formát nebo původní rozlišení.')
     if(img.format==='fits'&&img.bitpix!==reference.bitpix)throw Error(role+' · Odlišný BITPIX ve FITS.')
     if(img.w!==w||img.h!==h||img.sensor!==reference.sensor||img.bayer!==reference.bayer)
@@ -125,15 +131,20 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   let w,h,mean,count,min,max
   for(let j=0;j<files.length;j++){
     const img=loadSensor?await loadSensor(files[j],'Snímek '+(j+1)):await decode(files[j],opt,'Snímek '+(j+1))
+    if(!j&&img.format==='fits'&&img.channels){
+      if(trim)throw Error('Pro RGB FITS vypni ořezaný průměr.')
+      opt.rgb=true
+      logs.push('RGB FITS · tři barevné roviny')
+    }
     if(!j&&loadSensor)logs.push('EXPTIME '+img.exposure+' s · '+img.w+' × '+img.h)
     if(!j&&!loadSensor&&img.format!=='fits'){
       logs.push(img.format.toUpperCase()+(opt.rgb?' · RGB FITS':' · jasový FITS')+' · bez EXPTIME · '+img.width+' × '+img.height+' → '+img.w+' × '+img.h+' · blok '+img.bin+' × '+img.bin)
-      if(['jpeg','png'].includes(img.format))logs.push('8bitový převod sRGB, pouze orientační jas.')
+      if(isRaster(img.format))logs.push('8bitový převod sRGB, pouze orientační jas.')
     }
     if(img.format==='fits'&&!(Number.isFinite(img.exposure)&&img.exposure>0))logs.push((j+1)+' · Chybí platný EXPTIME.')
     if(!mean) {
       w=img.w;h=img.h
-      reference={w,h,width:img.width,height:img.height,bin:img.bin,format:img.format,
+      reference={w,h,color:!!img.channels,width:img.width,height:img.height,bin:img.bin,format:img.format,
         sensor:img.sensor,bayer:img.bayer,bitpix:img.bitpix,exposure:img.exposure}
       if(opt.sigma&&w*h*files.length>16000000)throw Error('Sigma-clipping podporuje součet do 16 Mpx.')
       if(!loadSensor){
@@ -233,9 +244,15 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   }
   if(!valid)throw Error('V datech nejsou platné pixely.')
   samples.sort((a,b)=>a-b)
-  const black=samples[Math.floor(samples.length*.005)]
-  const white=samples[Math.floor(samples.length*.999)]
-  const span=white-black||samples.at(-1)-samples[0]||1
+  let black=samples[Math.floor(samples.length*.005)]
+  let white=samples[Math.floor(samples.length*.999)]
+  if(white===black){
+    for(const value of mean)if(Number.isFinite(value)){
+      black=Math.min(black,value)
+      white=Math.max(white,value)
+    }
+  }
+  const span=white-black||1
   const rgba=new Uint8ClampedArray(w*h*4).fill(255)
   for(let i=0;i<mean.length;i++){
     const j=((h-1-Math.floor(i/w))*w+i%w)*4
@@ -251,7 +268,7 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
     cards.SRCFMT="'"+reference.format.toUpperCase()+"'"
     cards.BINNING=reference.bin
   }
-  if(loadSensor)cards.EXPTIME=reference.exposure
+  if(!opt.hdr&&Number.isFinite(reference.exposure))cards.EXPTIME=reference.exposure
   if(opt.hdr)cards.BUNIT="'ADU/s'"
   if(opt.sigma)cards.COMBINE="'SIGMA'"
   if(trim)cards.COMBINE="'TRIMMEAN'"
