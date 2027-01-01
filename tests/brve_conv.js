@@ -13,7 +13,7 @@ async independent => {
   const {STORAGE,COPY_SRC,COPY_DST,MAP_READ}=GPUBufferUsage
   const pipelines=new Map()
   // Keep the traversal C, kernel Y, kernel X. Each thread owns one output.
-  // Products use sign inputs (-1, 0, 1). Bias follows the last reduction.
+  // Only the feature layer uses 36 terms (4 real input channels). Bias comes last.
   async function pipeline(stride,block,edge){
     const key=[stride,block,edge].join()
     if(!pipelines.has(key)){
@@ -26,7 +26,7 @@ async independent => {
         const edge=${edge}u;
         const side=edge*stride;
         const outputs=3072u/edge;
-        const channels=outputs/stride;
+        const channels=${block===36?'4u':'outputs/stride'};
         const terms=channels*9u;
         const blockSize=${block}u;
         @compute @workgroup_size(64)
@@ -134,11 +134,25 @@ async independent => {
           if(x.dims.join()!==[3,c,h,h].join()||w.dims.join()!==[channels,c,3,3].join()||
             b.length!==channels||ref.dims.join()!==[3,channels,edge,edge].join()||!x.data.every(v=>v===0||Math.abs(v)===1))
             throw Error('Unexpected operands')
+          let stemMetrics
           const part=parts[layer-1]
           const names=cpu.session.outputNames.slice(offset,offset+stride+2)
           const local=actual.slice(offset,offset+names.length)
           if(part){
-            if(layer===1)carry.set('frames',new part.ort.Tensor('float32',data,frames.dims))
+            if(layer===1&&chain==='stem'){
+              const {name,weights,bias,scale}=independent.stem
+              // NHWC to NCHW, three frames with four packed Bayer channels.
+              const input=Float32Array.from(data,(_,i)=>{
+                const pixel=Math.floor(i/65536)*16384+i%16384
+                return data[pixel*4+Math.floor(i/16384)%4]*scale
+              })
+              const refStem=out[name]
+              if(refStem.dims.join()!=='3,24,128,128')throw Error('Feature shape mismatch')
+              const operands=[input,new Float32Array(weights),new Float32Array(bias)]
+              const {data:features,...metrics}=await compare(operands,refStem.data,1,36,128,true)
+              stemMetrics={total:features.length,...metrics}
+              carry.set(name,new part.ort.Tensor('float32',features,refStem.dims))
+            }else if(layer===1)carry.set('frames',new part.ort.Tensor('float32',data,frames.dims))
             const feeds=Object.fromEntries(part.session.inputNames.map(name=>[name,carry.get(name)]))
             const values=await part.session.run(feeds)
             for(const t of carry.values())t.dispose()
@@ -165,7 +179,7 @@ async independent => {
             return count
           })
           const serial=await compare(operands,ref.data,stride,c*9,edge)
-          const {data:next,...blocked}=await compare(operands,ref.data,stride,128,edge,chain==='blocked')
+          const {data:next,...blocked}=await compare(operands,ref.data,stride,128,edge,chain==='blocked'||chain==='stem')
           if(part&&layer<11){
             const name=names.at(-1)
             if(!parts[layer].session.inputNames.includes(name))throw Error('Disconnected segment')
@@ -183,7 +197,7 @@ async independent => {
             if(d)nativeDifferent++
           }
           offset+=stride+2
-          results.push({sample,layer,total:ref.data.length,changes,serial,blocked,
+          results.push({sample,layer,stem:stemMetrics,total:ref.data.length,changes,serial,blocked,
             ...(gpu||part?{nativeDifferent,nativeMax}:{})})
         }
       }finally{

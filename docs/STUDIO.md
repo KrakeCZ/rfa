@@ -507,3 +507,13 @@ Měření na stejné čtveřici vzorků v Chromium 158 přes SwiftShader s půvo
 V režimu native se všech 44 řádků měření shodovalo s uloženými výsledky nerozdělené relace `--gpu-inputs` z #134. Když se blokové součty počítaly jen izolovaně nad těmito vstupy, zůstalo 14 757 různých hodnot. Při předávání blokových výsledků dál klesl jejich počet na 216. U dark zmizelo všech 94 změn znaménka i všech 14 541 odlišných hodnot. Vzorky sign a flat se také shodovaly. U bright zůstala jedna změna znaménka před třetí konvolucí a všech 216 rozdílů v jejím výstupu.
 
 Oba příkazy proto v tomto prostředí správně skončily s chybou přesnosti. Dalším místem ke kontrole je spojitá větev před třetím Sign u bright. Jde o mezivýsledky, nikoli odchylky pixelů výsledného RAW. Test je volitelný a nemění běžný export ani toleranci 1/255.
+
+#### Kontrola vstupní konvoluce před binárními vrstvami
+
+```sh
+python tests/brve_conv.py BRVE_LLRVD.pth --chain stem
+```
+
+U vzorku bright se před třetím Sign na indexu 1 144 955 v doplňkovém lokálním měření lišilo znaménko. Referenční hodnota byla přibližně +0,00000533, bloková varianta −0,00000183. Už výstup počáteční konvoluce se na této pozici lišil. Režim stem proto přepočítá na WebGPU také vstupní konvoluci se čtyřmi kanály a 36 členy na výstup. Přeskupení kanálů a násobení koeficientem 48,75 provádí JavaScript podle ověřeného grafu LLRVD. Následuje původní LeakyReLU a propojený režim blocked. Hodnoty z WASM slouží pouze ke kontrole.
+
+Na stejných čtyřech syntetických vzorcích prošlo všech 4 718 592 výsledků vstupní konvoluce a 31 850 496 výsledků jedenácti binárních konvolucí bez číselné odchylky. Souhlasila i vstupní znaménka, váhy a posuny. Test nekontroluje shodu všech spojitých mezivýsledků. Výsledek platí pro tento začátek grafu na SwiftShaderu. Zbývá ověřit další vrstvy, finální RAW a fyzické GPU včetně odlišného zaokrouhlování násobení a sčítání. Běžný export se nemění.

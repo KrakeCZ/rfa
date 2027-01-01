@@ -121,13 +121,61 @@ def segments(data):
         start = end + 1
 
 
+def split_stem(parts):
+    """Replace the pinned LLRVD feature convolution, retaining its LeakyRelu."""
+    model, first = [onnx.load_from_string(data) for data in parts[:2]]
+    g = model.graph
+    conv = g.node[17]
+    attrs = {a.name: helper.get_attribute_value(a) for a in conv.attribute}
+    if (
+        conv.name != "/generator/feat_extract/main/main.0/Conv"
+        or conv.input[0] != g.node[16].output[0]
+        or first.graph.node[17] != conv
+        or attrs
+        != {
+            "kernel_shape": [3, 3],
+            "strides": [1, 1],
+            "pads": [1] * 4,
+            "dilations": [1, 1],
+            "group": 1,
+        }
+    ):
+        raise ValueError("Unexpected feature convolution")
+    weights, bias = [
+        onnx.numpy_helper.to_array(next(t for t in g.initializer if t.name == name))
+        for name in conv.input[1:]
+    ]
+    scale = float(onnx.numpy_helper.to_array(g.node[4].attribute[0].t))
+    if weights.shape != (24, 4, 3, 3) or bias.shape != (24,) or scale != 48.75:
+        raise ValueError("Unexpected feature parameters")
+    name = conv.output[0]
+    nodes = [
+        n for i, n in enumerate(first.graph.node) if i >= 18 or n.op_type == "Constant"
+    ]
+    del first.graph.node[:]
+    first.graph.node.extend(nodes)
+    del first.graph.input[:]
+    info = helper.make_tensor_value_info(name, TensorProto.FLOAT, [3, 24, 128, 128])
+    first.graph.input.append(info)
+    g.output.append(info)
+    for i, part in enumerate([model, first]):
+        onnx.checker.check_model(part)
+        parts[i] = part.SerializeToString()
+    return {
+        "name": name,
+        "weights": weights.flatten().tolist(),
+        "bias": bias.tolist(),
+        "scale": scale,
+    }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("weights", type=Path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--chain",
-        choices=["native", "blocked"],
+        choices=["native", "blocked", "stem"],
         help="Feed each WebGPU result to the next segment.",
     )
     mode.add_argument(
@@ -142,11 +190,12 @@ if __name__ == "__main__":
         parts = [data, *segments(data)]
         if len(parts) != 12:
             raise ValueError("Unexpected segment count")
+        stem = split_stem(parts) if args.chain == "stem" else None
         rows = evaluate(
             args.weights,
             script,
             lambda _: b"".join(parts),
-            {"chain": args.chain, "sizes": list(map(len, parts))},
+            {"stem": stem, "chain": args.chain, "sizes": list(map(len, parts))},
         )
     else:
         rows = evaluate(args.weights, script, probe, args.gpu_inputs)
@@ -169,6 +218,15 @@ if __name__ == "__main__":
         for r in rows
     ):
         raise SystemExit("Incomplete BRVE convolution probe")
+    if args.chain == "stem" and (
+        any(
+            r["stem"] != {"total": 1179648, "different": 0, "max": 0}
+            for r in rows
+            if r["layer"] == 1
+        )
+        or any(any(r["changes"]) for r in rows)
+    ):
+        raise SystemExit("Feature convolution or operands differ from WASM")
     if args.chain == "native":
         if any(r["nativeDifferent"] or r["nativeMax"] for r in rows):
             raise SystemExit("Native convolution differs from WASM")
