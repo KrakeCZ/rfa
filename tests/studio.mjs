@@ -1176,7 +1176,8 @@ import {inspectDng} from '../assets/lab/dng-check.js'
 
 {
   assert.deepEqual(nativeShape('brve',3,8000,6500).input,[1,3,3250,4000,4])
-  assert.throws(()=>nativeShape('brve',3,8000,6502))
+  assert.deepEqual(nativeShape('brve',3,16384,12288).input,[1,3,6144,8192,4])
+  assert.throws(()=>nativeShape('brve',3,16384,13000))
   assert.throws(()=>nativeShape('two-shots',1,8000,6500))
   const {sidBands}=await import('../assets/lab/sid.js')
   const sensor={w:1024,h:1056,order:[0,1,1,2],black:[64,60,62,61],white:4095,
@@ -1345,4 +1346,34 @@ import {inspectDng} from '../assets/lab/dng-check.js'
     if(saved)Object.defineProperty(globalThis,'navigator',saved)
     else delete globalThis.navigator
   }
+}
+
+// A small, independently encoded SOF3 strip repeated in a sparse large file.
+// Force the streaming path and test cropped reads across a strip boundary.
+{
+  const {openBayer}=await import('../assets/lab/bayer-file.js')
+  const bytes=Buffer.from('ffd8ffc4001700010101010000000000000000000000000301040cffc3000b0c0004000801001100ffda0008010000060000e7ff00b6db6e84444444d08888889a11111110ffd9','hex')
+  const header=sensorFixture(12,true,false,false,[[259,3,7],[50829,3,2,2,6,6]])
+  const d=new DataView(header)
+  for(let i=10;i<10+12*d.getUint16(8,true);i+=12){
+    const tag=d.getUint16(i,true)
+    if([256,257,278].includes(tag))d.setUint32(i+8,tag===278?4:8,true)
+    if(tag===273||tag===279){
+      const offset=d.getUint32(i+8,true)
+      d.setUint32(offset,tag===273?1024:bytes.length,true)
+      d.setUint32(offset+4,tag===273?1200:bytes.length,true)
+    }
+  }
+  const file={name:'sparse.dng',size:129*1048576,slice(start,end){
+    if(!start)return new Blob([header])
+    assert.equal(end-start,bytes.length)
+    return new Blob([bytes])
+  }}
+  const raw=await openBayer(file,'test')
+  for(const [y,n] of [[1,2],[0,4],[2,2]]){
+    await raw.load(y,n)
+    for(let j=y;j<y+n;j++)for(let x=0;x<4;x++)assert.equal(raw.at(x,j),8*((j+2)%4)+2+x)
+  }
+  const short={...file,slice:(start,end)=>start?new Blob([bytes.subarray(2)]):file.slice(start,end)}
+  await assert.rejects((await openBayer(short,'test')).load(0,4),/Neúplný blok/)
 }

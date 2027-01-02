@@ -54,8 +54,9 @@ export async function runSony(file,raw,ratio,simd,report,gpu=false){
   const core=sonyCore(globalThis.navigator?.deviceMemory)
   const total=Math.ceil(w/core)*Math.ceil(h/core)
   try{
-    try{ctx=new OffscreenCanvas(w,h).getContext('2d')}catch{}
+    if(w*h<=52000000)try{ctx=new OffscreenCanvas(w,h).getContext('2d')}catch{}
     for(const {x,y,left,top,cw,ch,width,height} of regions(w,h,core)){
+      if(!x&&raw.load)await raw.load(top,Math.min(height,h-top))
       const sample=fn=>(i,j)=>{
         const u=i+left,v=j+top
         return fn(u<w?u:w-2+(u%2),v<h?v:h-2+(v%2))

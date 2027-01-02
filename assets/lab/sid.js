@@ -40,12 +40,23 @@ export function packSid(raw,ratio,simd=true){
 
 // A row band starts on a complete Bayer cell. Keep absolute coordinates
 // for the optional spatial black-level corrections.
-export function* sidBands(raw,ratio,simd){
-  if(raw.w%32||raw.h%32||raw.w*raw.h>52000000)
-    throw Error('Export SID vyžaduje rozměry dělitelné 32 a nejvýše 52 Mpx.')
+function* sidRegions(raw){
+  if(raw.w%32||raw.h%32||raw.w*raw.h>210000000)
+    throw Error('Export SID vyžaduje rozměry dělitelné 32 a nejvýše 210 Mpx.')
   const rows=32*Math.max(1,Math.floor(1048576/(32*raw.w)))
   for(let y=0;y<raw.h;y+=rows){
     const shift=fn=>fn&&((x,row)=>fn(x,y+row))
-    yield packSid({...raw,h:Math.min(rows,raw.h-y),at:shift(raw.at),blackAt:shift(raw.blackAt)},ratio,simd)
+    yield {y,region:{...raw,h:Math.min(rows,raw.h-y),at:shift(raw.at),blackAt:shift(raw.blackAt)}}
+  }
+}
+
+export function* sidBands(raw,ratio,simd){
+  for(const {region} of sidRegions(raw))yield packSid(region,ratio,simd)
+}
+
+export async function* sidFileBands(raw,ratio,simd){
+  for(const {y,region} of sidRegions(raw)){
+    if(raw.load)await raw.load(y,region.h)
+    yield packSid(region,ratio,simd)
   }
 }

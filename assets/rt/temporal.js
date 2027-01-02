@@ -108,6 +108,9 @@ export async function blendFrames({data,shape,sensors,images},predict,report,{ed
     return values
   }
   for(const [index,y] of ys.entries()){
+    if(sensors)for(const sensor of new Set(sensors)){
+      if(sensor.load)await sensor.load(2*y,2*Math.min(edge,h-y))
+    }
     for(const x of xs)await addTile(x,y)
     if(!writeRows)continue
     // Nothing below the next origin can contribute to these rows.

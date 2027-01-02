@@ -6,12 +6,17 @@ import {checkXL,loadXL} from './jxl.js'
 export async function readBayer(buffer,role,options){
   return readCFA(buffer,role,{...options,load:loadXL})
 }
-export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load,source}={}){
+export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load,source,auto=false}={}){
   // Only callers with the lossless decoder opt in to extended Bayer input.
   const d=new DataView(buffer)
   const fail=reason=>{throw Error(role+' · '+reason)}
   const check=(ok,why='Vyžaduji nekomprimovaný DNG Bayer 2 × 2 v proužcích nebo dlaždicích.')=>{if(!ok)fail(why)}
-  const range=(pos,n)=>check(pos>=0&&pos+n<=buffer.byteLength,source?'Potřebná metadata DNG nejsou v prvních 8 MiB.':'Neúplná data DNG.')
+  const range=(pos,n)=>{
+    if(pos>=0&&pos+n<=buffer.byteLength)return
+    if(source&&buffer.byteLength<source.size)
+      throw Object.assign(Error(role+' · Potřebná metadata DNG nejsou v prvních 8 MiB.'),{needDirectory:true})
+    fail('Neúplná data DNG.')
+  }
   range(0,8)
   const le=d.getUint16(0)===0x4949
   const u16=i=>d.getUint16(i,le),u32=i=>d.getUint32(i,le)
@@ -71,19 +76,16 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load,
   if(tiled)check(![273,278,279].some(id=>main.has(id)),'DNG kombinuje proužky a dlaždice.')
   const w=num(256),h=num(257)
   const compression=num(259,1)
+  if(auto&&w*h<=52000000&&source.size<=(compression===1?60:128)*1048576)return null
   const xl=compression===52546||compression===50002
   if(xl){
-    check(decode&&(metadata||load),'JPEG XL vyžaduje Astro Bayer, SID bez vlastního ONNX nebo původní BRVE.')
+    check(decode&&(metadata||load||source),'JPEG XL vyžaduje Astro Bayer, SID bez vlastního ONNX nebo původní BRVE.')
     check(num(52553,0)===0&&num(52553,0,root)===0,'Ztrátový JPEG XL není určen ke kalibraci Bayer.')
     check(num(317,1)===1,'JPEG XL s dodatečným prediktorem není podporován.')
   }
   check(xl||compression===1||(decode&&compression===7),'Komprese DNG '+compression+' není podporována pro Bayer. Vyber nekomprimovaný DNG.')
   check(num(262)===32803&&
     num(277,1)===1&&num(339,1)===1&&num(274,1)===1&&num(266,1)===1&&num(50711,1)===1)
-  if(source&&compression!==1){
-    if(source.size<=128*1048576)return null
-    fail('Nad 128 MiB je nutný nekomprimovaný Bayer DNG.')
-  }
   const limit=source?210000000:decode?52000000:16000000
   check(w>0&&h>0&&w%2===0&&h%2===0&&w<=16384&&h<=16384&&w*h<=limit,
     'Pro kalibraci použij sudé rozměry do '+limit/1000000+' Mpx a 16 384 px na straně.')
@@ -187,6 +189,17 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load,
       balance:root.has(50727)?read(50727,root):[1,1,1],
       calibration:match&&root.has(50723+index)?read(50723+index,root):[1,0,0,0,1,0,0,0,1]}
   }
+  const info={compression,bits,tiled,iso,left,top,sourceWidth:w,sourceHeight:h,identity,w:right-left,h:bottom-top,order,black,blackAt,maxBlack,white,exposure,colorProfile}
+  if(source){
+    if(compression!==1){
+      const padded=columns*across*(tiled?rows*Math.ceil(h/rows):h)
+      const blockHeight=tiled?rows:Math.min(rows,h)
+      check(padded<=Math.max(1048576,w*h*2)&&padded<=256000000,'Nadměrná výplň dlaždic DNG.')
+      check(columns*blockHeight<=4194304&&sizes.every(n=>n<=16777216),
+        'Velký DNG vyžaduje samostatné bloky do 4 194 304 pixelů a 16 MiB.')
+    }
+    return {...info,layout:{starts,sizes,rows,columns,across,stride,le,table,source}}
+  }
   if(compression!==1){
     const padded=columns*across*(tiled?rows*Math.ceil(h/rows):h)
     check(padded<=Math.max(1048576,w*h*2)&&padded<=64000000,'Nadměrná výplň dlaždic DNG.')
@@ -210,8 +223,6 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load,
     visit(checkXL)
     return metadata?finish():load().then(finish)
   }
-  const info={compression,bits,tiled,iso,left,top,sourceWidth:w,sourceHeight:h,identity,w:right-left,h:bottom-top,order,black,blackAt,maxBlack,white,exposure,colorProfile}
-  if(source)return {...info,layout:{starts,rows,columns,across,stride,le,table,source}}
   return {...info,at(x,y){
     x+=left
     y+=top

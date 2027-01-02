@@ -7,7 +7,7 @@ export function asRGGB(raw){
   if(!red)return raw
   const flipX=!!(red&1),flipY=!!(red&2)
   const mirror=fn=>(x,y)=>fn(flipX?w-1-x:x,flipY?h-1-y:y)
-  return {...raw,flipX,flipY,order:[0,1,1,2],at:mirror(raw.at),
+  return {...raw,flipX,flipY,load:raw.load&&((y,n)=>raw.load(flipY?h-y-n:y,n)),order:[0,1,1,2],at:mirror(raw.at),
     blackAt:raw.blackAt&&mirror(raw.blackAt),
     black:Array.isArray(black)?black.map((_,k)=>black[k^red]):black}
 }

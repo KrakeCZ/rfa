@@ -21,7 +21,7 @@ export function nativeShape(family,count,w,h){
     if(count!==1)throw Error(family==='two-shots'?'Pro původní 2-Shots vyber jeden DNG.':'GLOW-FM-S používá jeden PNG nebo JPEG.')
   }else if(raw?count!==3:family!=='fastllve'||![3,5,7].includes(count))
     throw Error(raw?'BRVE LLRVD používá přesně tři DNG.':'FastLLVE používá 3, 5 nebo 7 obrázků.')
-  const limit=family==='brve'?52000000:16000000
+  const limit=family==='brve'?210000000:16000000
   if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>16384||h>16384||
      (raw?(w%2||h%2||w*h>limit):w*h>2073600))
     throw Error(raw?'Vyber sudé rozměry do '+limit/1000000+' Mpx.':'Vyber RGB do 2 073 600 pixelů na snímek.')
@@ -32,8 +32,8 @@ export async function packSequence(family,files,simd,native=false,color=false){
   const dimensions=native?nativeShape:sequenceShape
   const sensors=[]
   if(!files.length||files.length>15||new Set(files.map(f=>f.name)).size!==files.length||
-      (extended?files.length!==3||files.some(f=>f.size>128*1048576):files.reduce((s,f)=>s+f.size,0)>128*1048576))
-    throw Error(extended?'Vyber tři různě pojmenované DNG do 128 MiB každý.':'Vyber různé snímky do 128 MiB celkem.')
+      (extended?files.length!==3||files.some(f=>f.size>512*1048576):files.reduce((s,f)=>s+f.size,0)>128*1048576))
+    throw Error(extended?'Vyber tři různě pojmenované DNG do 512 MiB každý.':'Vyber různé snímky do 128 MiB celkem.')
   const ordered=[...files].sort((a,b)=>a.name<b.name?-1:1)
   let shapes,data,identity,exposure,offset=0
   for(const file of ordered){
@@ -42,8 +42,9 @@ export async function packSequence(family,files,simd,native=false,color=false){
       if(family==='brve'||(native&&family==='two-shots')){
         const {readBayer}=await import('../lab/cfa.js?v=color153')
         const {packSid}=await import('../lab/sid.js?v=raw107')
-        const decode=extended?(await import('../lab/lossless.js?v=astro144')).decodeLossless:undefined
-        const raw=await readBayer(await file.arrayBuffer(),family==='brve'?'BRVE':'2-Shots',{decode,color:color&&sensors.length===1})
+        const raw=extended
+          ?await (await import('../lab/bayer-file.js?v=tiles155')).openBayer(file,'BRVE',{color:color&&sensors.length===1})
+          :await readBayer(await file.arrayBuffer(),family==='brve'?'BRVE':'2-Shots')
         if(identity&&(raw.identity!==identity||raw.exposure!==exposure))
           throw Error('BRVE vyžaduje stejný snímač, ISO, expozici a kalibraci.')
         identity=raw.identity

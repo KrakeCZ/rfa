@@ -1,6 +1,6 @@
 // Opt-in only. Return metadata, never retain a readCFA pixel accessor across files.
-import {astroGeometry} from './cfa.js?v=band154'
-import {openBayer} from './bayer-file.js'
+import {astroGeometry} from './cfa.js?v=tiles155'
+import {openBayer} from './bayer-file.js?v=tiles155'
 import {displayMatrix} from '../rt/dng-color.js?v=color153'
 const MiB=1048576
 async function describe(file,role,signal,color=false){
@@ -53,9 +53,9 @@ export async function inspectDng(files,masters=[],signal=new AbortController().s
   try{astroGeometry(w,h,bin,color)}catch(e){geometry=e.message}
   const size=largest>72*MiB?'limit 72 MiB na DNG':''
   const pattern=bayer==='RGGB'?'':'vyžaduje RGGB'
-  const modelLimit=largest>128*MiB||sourceWidth*sourceHeight>52000000?'limit 52 Mpx a 128 MiB na DNG':''
-  const sid=files.length!==1?'vyber jeden snímek':modelLimit
-  const brve=mismatch||timeMismatch||modelLimit||
+  const videoLimit=largest>128*MiB||sourceWidth*sourceHeight>52000000?'limit 52 Mpx a 128 MiB na DNG':''
+  const sid=files.length!==1?'vyber jeden snímek':''
+  const brve=mismatch||timeMismatch||
     (new Set(files.map(f=>f.name)).size!==files.length?'opakovaný název souboru':'')
   const line=(name,reason)=>name+' · '+(reason||'vstup vyhovuje')
   return [
@@ -65,10 +65,11 @@ export async function inspectDng(files,masters=[],signal=new AbortController().s
     ...(!geometry?['Astro · '+bin+' × '+bin+' → '+w/bin+' × '+h/bin+' px'+(color?' RGB':' jas')]:[]),
     line('FITS · plná Bayerova mozaika',calibration||(files.length!==1?'vyber jeden snímek':Math.ceil(w*h*4/MiB)+' MiB dat · bez RGB a zarovnání')),
     line('SID Sony s původními vahami',sid),
+    ...(w*h>52000000?['Velký výstup · SID Sony bez PNG '+Math.ceil(w*h*12/MiB)+' MiB · sid.f32 nebo BRVE RAW '+Math.ceil(w*h*4/MiB)+' MiB · ověř volné místo a paměť.']:[]),
     line('SID · export tenzoru',sid||pattern||(w%32||h%32?'strany musí být dělitelné 32':'')),
     line('SID pro vlastní ONNX',sid||pattern||restricted||size||(w%32||h%32?'strany musí být dělitelné 32':w*h>4194304||Math.max(w,h)>8192?'limit tenzorů 64 MiB nebo délka strany':'')),
     line('BRVE LLRVD',brve||(files.length!==3?'vyber tři snímky':'')),
-    line('BRVE video',brve||(w%4||h%4?'strany musí být dělitelné čtyřmi':Math.max(w,h)>7680||Math.min(w,h)>4320?'vstup nejvýše 7680 × 4320 nebo na výšku':'')),
+    line('BRVE video',brve||videoLimit||(w%4||h%4?'strany musí být dělitelné čtyřmi':Math.max(w,h)>7680||Math.min(w,h)>4320?'vstup nejvýše 7680 × 4320 nebo na výšku':'')),
     ...(still?['Barvy BRVE PNG · '+still.name+' · '+pngProfile]:[]),
     'Barvy BRVE '+(files.length===1?'DNG':'video')+' · '+video.name+' · '+videoProfile,
     'Ověřena struktura a metadata. Obsah pixelů, váhy, nastavení exportu a výkon se netestují.'

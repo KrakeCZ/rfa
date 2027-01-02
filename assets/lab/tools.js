@@ -2,7 +2,7 @@ import {srModels} from '../rt/known.js?v=bulk117'
 import {supported,removeUnused,diskBudget,reserveVideo} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr116'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=color153'
+import {ports,showPorts} from './ports.js?v=tiles155'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -23,7 +23,7 @@ function clearDraft(){
 }
 function fits(files,signal,status,full,handle) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=band154',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=tiles155',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -82,7 +82,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       const masters=name==='astro'?['bias','dark','flat'].map(k=>[k,el(k+'Fits').files[0]]):[]
       try{
         report.textContent='Načítám metadata…'
-        const {inspectDng}=await import('./dng-check.js?v=band154')
+        const {inspectDng}=await import('./dng-check.js?v=tiles155')
         const opt=name==='astro'?{bin:Number(el('cfaBin').value),color:el('rgbFits').checked}:undefined
         const lines=await inspectDng(files,masters,task.signal,msg=>report.textContent=msg,opt)
         task.signal.throwIfAborted()
@@ -446,7 +446,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         let data,lease
         const full=task==='fullFits'
         try{
-          if(full&&el('cfaFits').checked&&files[0]?.size>60*1048576&&supported())
+          if(full&&el('cfaFits').checked&&files.length===1&&supported())
             lease=await reserveVideo().catch(()=>null)
           signal.throwIfAborted()
           data=await fits(files,signal,status,full,lease?.handle)

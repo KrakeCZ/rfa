@@ -1,4 +1,5 @@
-import {readCFA,readBayer,calibrationBands} from './cfa.js?v=band154'
+import {checkXL,loadXL} from './jxl.js'
+import {readCFA,readBayer,calibrationBands} from './cfa.js?v=tiles155'
 import {decodeLossless as decode} from './lossless.js?v=astro144'
 
 const MiB=1048576
@@ -9,18 +10,76 @@ export async function openBayer(file,role,options={}){
   if(!file?.name?.toLowerCase().endsWith('.dng')||file.size>512*MiB)
     throw Error(role+' · Vyber Bayer DNG do 512 MiB.')
   const opts={...options,decode}
-  if(file.size>60*MiB){
-    const header=await file.slice(0,8*MiB).arrayBuffer()
-    let raw
-    try{raw=readCFA(header,role,{...opts,source:file})}
-    catch(e){
-      if(file.size>128*MiB)throw e
-      // Small files with IFDs at the end can still use the original reader.
-    }
-    if(raw)return options.metadata?raw:windowed(raw)
+  let bytes=await (file.size>8*MiB?file.slice(0,8*MiB):file).arrayBuffer()
+  const inspect=()=>readCFA(bytes,role,{...opts,source:file,auto:true})
+  let raw
+  try{raw=inspect()}
+  catch(e){
+    if(!e.needDirectory||file.size>128*MiB)throw e
+    // Smaller files can keep their TIFF directories at the end.
+    bytes=await file.arrayBuffer()
+    raw=inspect()
   }
-  const bytes=await file.arrayBuffer()
+  if(raw){
+    if(raw.compression===1)return options.metadata?raw:windowed(raw)
+    return compressed(raw,options.metadata)
+  }
+  if(file.size>bytes.byteLength)bytes=await file.arrayBuffer()
   return options.metadata?readCFA(bytes,role,opts):readBayer(bytes,role,opts)
+}
+
+// Cache a bounded row of decoded tiles, useful for overlapping neural tiles
+// and for FITS traversal in either vertical direction.
+async function compressed(raw,metadata){
+  const {w,left,top,bits,tiled,sourceHeight,compression,layout}=raw
+  const {source,rows,columns,across,starts,sizes,table}=layout
+  const xl=compression!==7
+  const decoder=xl&&!metadata?await loadXL():decode
+  let block,first,band
+  const cache=new Map()
+  async function read(i){
+    const height=tiled?rows:Math.min(rows,sourceHeight-i*rows)
+    const bytes=new Uint8Array(await source.slice(starts[i],starts[i]+sizes[i]).arrayBuffer())
+    try{
+      if(bytes.length!==sizes[i])throw Error('Neúplný blok DNG.')
+      if(xl)checkXL(bytes,columns,height,bits)
+      if(metadata&&xl)return
+      if(!metadata&&(!block||block.length!==columns*height))block=new Uint16Array(columns*height)
+      decoder(bytes,columns,height,bits,metadata?null:block,columns,0,0)
+    }catch(e){throw Error('Blok '+(i+1)+' · '+e.message)}
+  }
+  if(metadata){
+    for(let i=0;i<starts.length;i++)await read(i)
+    return raw
+  }
+  async function load(y,n){
+    first=y
+    if(!band||band.length<w*n)band=new Uint16Array(w*n)
+    for(let v=top+y;v<top+y+n;){
+      const count=Math.min(rows-v%rows,top+y+n-v)
+      for(let tile=Math.floor(left/columns);tile*columns<left+w;tile++){
+        const i=Math.floor(v/rows)*across+tile
+        let pixels=cache.get(i)
+        if(!pixels){
+          await read(i)
+          pixels=block
+          if(rows*columns*across<=16777216&&count<rows){
+            if(cache.size>=across)cache.delete(cache.keys().next().value)
+            cache.set(i,pixels)
+            block=null
+          }
+        }
+        const base=tile*columns,x0=Math.max(0,left-base),x1=Math.min(columns,left+w-base)
+        for(let j=0;j<count;j++){
+          const start=(v%rows+j)*columns+x0,dst=(v-top-y+j)*w+base+x0-left
+          band.set(pixels.subarray(start,start+x1-x0),dst)
+        }
+      }
+      v+=count
+    }
+    if(table)for(let i=0;i<w*n;i++)band[i]=table[Math.min(band[i],table.length-1)]
+  }
+  return {...raw,load,at:(x,y)=>band[(y-first)*w+x]}
 }
 
 export function windowed(raw){

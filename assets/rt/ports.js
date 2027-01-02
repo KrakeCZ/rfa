@@ -79,7 +79,7 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
   if(diagnostic){
     if(!file||manifest||!gpu)throw Error('Pro test vyber původní váhy bez profilu JSON.')
     if(sid){
-      const {sonyGraph}=await import('./sony.js?v=bayer151')
+      const {sonyGraph}=await import('./sony.js?v=tiles155')
       const {checkedGraph}=await import('./checked-graph.js?v=run115')
       const graph=await checkedGraph(await sonyGraph(file),true)
       try{
@@ -102,12 +102,12 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
   let packed
   if(family){
     if(sid)throw Error('Vyber pouze jednu rodinu.')
-    const {packSequence}=await import('./sequences.js?v=color153')
+    const {packSequence}=await import('./sequences.js?v=tiles155')
     const native=!!file&&!manifest&&['brve','fastllve','two-shots','glow-fm'].includes(family)
     packed=jpeg?await (await import('./brve-jpeg.js?v=photo145')).packJpeg(inputs):await packSequence(family,inputs,simd,native,color)
     if(native){
       if(family==='brve'&&!jpeg){
-        const {brveStill}=await import('./brve-still.js?v=bayer151')
+        const {brveStill}=await import('./brve-still.js?v=tiles155')
         let convert
         if(color){
           const {displayMatrix,colorPreview}=await import('./dng-color.js?v=color153')
@@ -127,21 +127,21 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
     if(!file&&!manifest)return [{name:family,shape:packed.shape,blob:new Blob([packed.data]),backend:family}]
   }
   if(sid){
-    const cap=manifest?72:128
+    const cap=manifest?72:512
     if(inputs.length!==1||!inputs[0].name.toLowerCase().endsWith('.dng')||inputs[0].size>cap*1048576)
       throw Error('SID vyžaduje jeden Bayer DNG do '+cap+' MiB.')
     const {readBayer}=await import('../lab/cfa.js?v=color153')
-    const {packSid,sidBands}=await import('../lab/sid.js?v=large150')
-    const decode=manifest?undefined:(await import('../lab/lossless.js?v=astro144')).decodeLossless
-    const raw=await readBayer(await inputs[0].arrayBuffer(),'SID',{decode})
+    const {packSid,sidFileBands}=await import('../lab/sid.js?v=tiles155')
+    const raw=manifest?await readBayer(await inputs[0].arrayBuffer(),'SID')
+      :await (await import('../lab/bayer-file.js?v=tiles155')).openBayer(inputs[0],'SID')
     if(file&&!manifest){
-      const {runSony}=await import('./sony.js?v=bayer151')
+      const {runSony}=await import('./sony.js?v=tiles155')
       return [await runSony(file,raw,ratio,simd,progress=>postMessage({progress}),gpu)]
     }
     if(!file&&!manifest){
       const parts=[]
       let backend
-      for(const band of sidBands(raw,ratio,simd)){
+      for await(const band of sidFileBands(raw,ratio,simd)){
         parts.push(new Blob([band.data]))
         backend=band.backend
       }
