@@ -185,6 +185,39 @@ def batch_test(browser,url,graph):
         value=struct.unpack_from('>d',data,2880)[0]
         assert (.44<value<.51 if color else .24<value<.33),value
     p.uncheck('#rgbFits')
+    # Full size preserves odd edges, row order and values across strip boundaries.
+    def original(inputs,color=False):
+        p.set_checked('#rgbFits',color)
+        p.set_input_files('#fits',inputs)
+        p.click('#fullFits')
+        expect(p.locator('#labStatus')).to_contain_text('Plné rozlišení',timeout=30000)
+        with p.expect_download() as save:
+            p.click('#labDownload')
+        data=save.value.path().read_bytes()
+        assert len(data)%2880==0
+        cards={data[k:k+8].strip():data[k+10:k+30].strip() for k in range(0,2880,80)}
+        assert int(cards[b'NCOMBINE'])==len(inputs) and cards[b'BINNING']==b'1'
+        assert int(cards[b'BITPIX'])==(-32 if len(inputs)==1 else -64)
+        assert int(cards[b'NAXIS'])==(3 if color else 2)
+        return data
+    for photo in [raw,tif,hdr,bitmap('png'),bitmap('jpeg'),mixed[0]]:
+        single=original([photo],True)
+        avg=original([photo,photo],True)
+        assert struct.unpack_from('>f',single,2880)==struct.unpack_from('>d',avg,2880)
+        if photo==raw:
+            full_raw=single[2880:]
+        if photo==tif:
+            assert full_raw==single[2880:]
+    combined=original(mixed)
+    assert b"'MIXED'" in combined[:2880] and .24<struct.unpack_from('>d',combined,2880)[0]<.33
+    p.check('#alignFits')
+    p.click('#fullFits')
+    expect(p.locator('#labStatus')).to_contain_text('zarovnání')
+    p.uncheck('#alignFits')
+    p.set_input_files('#fits',[bitmap('png',96,64),bitmap('jpeg',98,64)])
+    p.click('#fullFits')
+    expect(p.locator('#labStatus')).to_contain_text('98 × 64')
+    print('Full-resolution FITS mono, RGB, RAW, TIFF, HDR, HEIC and mixed mean passed',flush=True)
     for image in [raw,tif,hdr,bitmap('png'),bitmap('jpeg')]:
         p.set_input_files('#fits',[image,image])
         p.click('#stack')

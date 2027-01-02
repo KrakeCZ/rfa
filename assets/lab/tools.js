@@ -21,9 +21,9 @@ function clearDraft(){
   el('fitsProgress').hidden=true
   el('fitsDraft').width=1
 }
-function fits(files,signal,status) {
+function fits(files,signal,status,full) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=astro147',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=full148',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -36,6 +36,7 @@ function fits(files,signal,status) {
     worker.onerror=()=>end(null,Error('Zpracování FITS selhalo.'))
     worker.onmessage=({data})=>{
       if(signal.aborted)return
+      if(data.stage)return status(data.stage,data.fraction)
       if(data.draft){
         const {width,height,pixels}=data.draft
         const thumb=el('fitsDraft')
@@ -50,7 +51,7 @@ function fits(files,signal,status) {
       else end(data)
     }
     worker.postMessage({files,preview:el('quickFits').checked,trim:el('trimFits').checked,opt:{
-      cfa:el('cfaFits').checked,bin:Number(el('cfaBin').value),rgb:el('rgbFits').checked,align:el('alignFits').checked,simd:el('simdFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
+      full,cfa:el('cfaFits').checked,bin:Number(el('cfaBin').value),rgb:el('rgbFits').checked,align:el('alignFits').checked,simd:el('simdFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
       hdr:el('hdrFits').checked,white:el('whiteFits').valueAsNumber,
       dark:el('darkFits').files[0],bias:el('biasFits').files[0],flat:el('flatFits').files[0]}})
   })
@@ -438,12 +439,18 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         el('foto').scrollIntoView({block:'start'})
         return
       }
-      if(task==='fits'){
+      if(task==='fits'||task==='fullFits'){
         const files=[...el('fits').files]
         el('astroLog').textContent=''
         el('coverage').hidden=true
-        const data=await fits(files,signal,status)
+        const data=await fits(files,signal,status,task==='fullFits')
         signal.throwIfAborted()
+        if(data.blob){
+          const label='Plné rozlišení · '+data.w+' × '+data.h+' px · '+(data.rgb?'RGB':'jas')+' · '+data.used+' sn. · '+(data.blob.size/1048576).toFixed(1)+' MiB'
+          deliver(data.blob,'fits',null,label)
+          status(label+' · Připraveno k uložení bez náhledu.',1)
+          return
+        }
         const img=canvas(data.w,data.h)
         ctx(img).putImageData(new ImageData(data.rgba,data.w,data.h),0,0)
         original?.close?.()
@@ -673,6 +680,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('continue').onclick=()=>{if(result)change(result)}
   el('undoInput').onclick=()=>change(original,true)
   el('discard').onclick=clear
+  el('fullFits').onclick=()=>run('fullFits')
   const astroFormats=el('fits').accept
   el('cfaFits').onchange=()=>{
     const sensor=el('cfaFits').checked
@@ -849,6 +857,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el(id).onchange=()=>{
       const files=el(id).files
       el(label).textContent=files.length>1?files.length+' souborů':files[0]?.name||''
+      if(id==='fits')el('fullFits').disabled=!files.length
       if(id==='clip')inspectClip(files[0])
       el(button).disabled=!files.length
       clear()

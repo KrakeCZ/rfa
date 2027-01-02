@@ -359,8 +359,8 @@
         <select id="cfaBin"><option value="2">2 × 2 · více detailů</option><option value="4">4 × 4 · průměr čtyř buněk</option></select>
         <small>Výstup do 8 Mpx pro jas nebo 4 Mpx pro RGB. Blok 4 × 4 vyžaduje strany dělitelné čtyřmi. Velká série s kalibračními soubory může vyčerpat paměť telefonu.</small>
        </label>
-       <label class="check"><input type="checkbox" id="rgbFits"> Zachovat barvy · RGB FITS do 4 Mpx</label>
-       <small>Tři lineární roviny R, G, B. Zarovnání je společné podle jasu. Vypni ořezaný průměr. Sigma-clipping vyřazuje celou trojici RGB při odchylce v kterémkoli kanálu. Studio znovu otevře FITS označený CTYPE3 = RGB.</small>
+       <label class="check"><input type="checkbox" id="rgbFits"> Zachovat barvy · RGB FITS</label>
+       <small>Tři lineární roviny R, G, B. Při skládání s náhledem do 4 Mpx. Zarovnání je společné podle jasu. Vypni ořezaný průměr. Sigma-clipping vyřazuje celou trojici RGB při odchylce v kterémkoli kanálu. Studio znovu otevře FITS označený CTYPE3 = RGB.</small>
        <label class="check"><input type="checkbox" id="alignFits"> Zarovnat hvězdy · posun a rotace</label>
        <label class="check"><input type="checkbox" id="rejectFits"> Vynechat rozmazané expozice</label>
        <label class="check"><input type="checkbox" id="simdFits" checked> Urychlit RGB sigma-clipping přes WASM SIMD · záloha JS</label>
@@ -377,6 +377,8 @@
        <label class="check"><input type="checkbox" id="quickFits" checked> Rychlý náhled při skládání · do 384 px</label>
        <small>JPEG, HEIC/HEIF, PNG, WebP a AVIF lze kombinovat při stejných rozměrech a orientaci. Převod přes 8bitové sRGB není vhodný pro fotometrii. Pro barvy zapni „Zachovat barvy“.</small>
        <div class="labbuttons"><label class="pick"><span id="fitsPick">Vybrat FITS nebo fotografie</span><input type="file" multiple id="fits" accept=".fits,.fit,.fts,application/fits,.jpg,.jpeg,.heic,.heif,.webp,.avif,.png,.tif,.tiff,.hdr,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef"></label><button id="stack" disabled>Načíst a zprůměrovat</button></div><small id="fitsName"></small>
+       <div class="labbuttons"><button id="fullFits" type="button" disabled>Připravit FITS v plném rozlišení</button></div>
+       <small>Jedna fotografie nebo průměr stejného záběru bez pohybu. Až 52 Mpx na snímek, celkem 768 MiB dekódovaných dat. Bez náhledu, zarovnání a kalibrace. Volba „Zachovat barvy“ platí i zde. Velký FITS nad 8 Mpx (RGB nad 4 Mpx) otevři v externím programu.</small>
        <div id="astroDng" hidden>
         <div class="labbuttons"><button type="button" id="astroCheck">Ověřit kompatibilitu DNG</button></div>
         <div id="astroReport" role="status" aria-live="polite"></div>

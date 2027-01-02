@@ -1,6 +1,6 @@
-import {plane,fromRGB,studioTiff,raster} from './astro-photo.js?v=photo145'
+import {plane,fromRGB,studioTiff,raster} from './astro-photo.js?v=full148'
 import {isRaster} from './photo-format.js'
-let astro=false,large=false,color=false
+let astro=false,large=false,color=false,strip
 function send(image){
   const buffers=image.values?[image.values.buffer,...(image.channels||[]).map(c=>c.buffer)]:image.rgba?[image.rgba.buffer]:[]
   postMessage(image,buffers)
@@ -50,7 +50,7 @@ async function raw(bytes,ev,roll,linear){
   check(w,h)
   if(info.getUint16(8,true)!==3||info.getUint16(10,true)!==16||info.getUint32(12,true)!==6*w*h)fail()
   const rgb=new Uint16Array(m.HEAPU8.buffer,ptr+16,3*w*h)
-  if(astro)return fromRGB(rgb,w,h,color?4000000:8000000,color)
+  if(astro)return fromRGB(rgb,w,h,color?4000000:8000000,color,strip)
   if(linear){
     const {linearTiff}=await import('./linear.js?v=200')
     return {tiff:linearTiff(rgb,w,h),w,h}
@@ -66,7 +66,8 @@ function radiance(bytes,ev){
   if(!match||!match[0].includes('FORMAT=32-bit_rle_rgbe'))bad()
   const h=Number(match[1]),w=Number(match[2])
   check(w,h)
-  const {rgba,pixel,image}=astro?plane(w,h,color?4000000:8000000,color):render(w,h,ev,true)
+  const dst=strip?strip(w,h,color):astro?plane(w,h,color?4000000:8000000,color):render(w,h,ev,true)
+  const {rgba,pixel,image}=dst
   const row=new Uint8Array(4*w)
   let pos=match[0].length
   for(let y=0;y<h;y++){
@@ -94,25 +95,26 @@ function radiance(bytes,ev){
       pixel(y*w*4+i,row[i]*f,row[i+1]*f,row[i+2]*f)
     }
   }
-  return image||{rgba,w,h}
+  return strip?dst.finish():image||{rgba,w,h}
 }
-self.onmessage=async({data:{file,kind,ev,roll,linear,stack,extended}})=>{
+self.onmessage=async({data:{file,kind,ev,roll,linear,stack,extended,full}})=>{
   try{
+    if(full)strip=(await import('./full-fits.js')).stripPlane
     astro=!!stack
     color=stack==='rgb'
     large=astro||extended
     if(astro&&isRaster(kind)){
-      const image=await raster(file,color,kind)
+      const image=await raster(file,color,kind,strip)
       return send(image)
     }
     const bytes=new Uint8Array(await file.arrayBuffer())
-    if(astro&&/\.tiff?$/i.test(file.name)){
+    if(astro&&kind==='tiff'){
       const {rgb,w,h}=studioTiff(bytes)
-      const image=fromRGB(rgb,w,h,color?4000000:8000000,color)
+      const image=fromRGB(rgb,w,h,color?4000000:8000000,color,strip)
       return send(image)
     }
     if(linear&&/\.hdr$/i.test(file.name))throw Error('RGB16 TIFF vyžaduje RAW nebo DNG.')
-    const image=await (/\.hdr$/i.test(file.name)?radiance:raw)(bytes,ev,roll,linear)
+    const image=await ((astro?kind==='hdr':/\.hdr$/i.test(file.name))?radiance:raw)(bytes,ev,roll,linear)
     send(image)
   }catch(e){postMessage({error:e.message||'Chyba dekodéru RAW/HDR.'})}
 }

@@ -1109,3 +1109,25 @@ import {inspectDng} from '../assets/lab/dng-check.js'
   }
   assert.throws(()=>calibrateCFA(readCFA(sensorFixture(12,true,true,true),'X'),{},false,4),/čtyřmi/)
 }
+
+{
+  const {stripPlane,assemble}=await import('../assets/lab/full-fits.js')
+  const w=1025,h=517
+  const frames=[]
+  for(const delta of [0,1]){
+    const dst=stripPlane(w,h,true)
+    for(let i=0;i<w*h;i++)dst.pixel(4*i,i+delta,2*i,3*i)
+    frames.push(dst.finish().body)
+  }
+  for(const n of [1,2]){
+    const file=await assemble(frames.slice(0,n),w,h,true,'png',()=>{})
+    const img=readFits(await file.arrayBuffer())
+    assert.equal(file.size%2880,0)
+    assert.equal(img.bitpix,n===1?-32:-64)
+    for(const i of [0,w-1,w,255*w,256*w,511*w,w*h-1]){
+      const j=(h-1-Math.floor(i/w))*w+i%w
+      assert.deepEqual(img.channels.map(c=>c[j]),[i+(n-1)/2,2*i,3*i])
+    }
+  }
+  console.log('Full FITS odd dimensions, vertical order, RGB planes and exact mean passed')
+}

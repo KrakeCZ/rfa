@@ -20,10 +20,10 @@ export function plane(width,height,limit=8000000,color=false){
     }
   }}
 }
-export function fromRGB(rgb,w,h,limit,color=false){
-  const dst=plane(w,h,limit,color)
+export function fromRGB(rgb,w,h,limit,color=false,strip){
+  const dst=strip?strip(w,h,color):plane(w,h,limit,color)
   for(let i=0,j=0;i<rgb.length;i+=3,j+=4)dst.pixel(j,rgb[i]/65535,rgb[i+1]/65535,rgb[i+2]/65535)
-  return dst.image
+  return strip?dst.finish():dst.image
 }
 export function studioTiff(bytes){
   const d=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength)
@@ -40,11 +40,11 @@ export function studioTiff(bytes){
   for(let i=150;i<156;i+=2)if(d.getUint16(i,true)!==16)bad()
   return {rgb:new Uint16Array(bytes.buffer,bytes.byteOffset+160,w*h*3),w,h}
 }
-export async function raster(file,color=false,kind){
+export async function raster(file,color=false,kind,strip){
   const bitmap=await bitmapFor(file,kind)
   try{
     const w=bitmap.width,h=bitmap.height
-    const dst=plane(w,h,color?4000000:8000000,color)
+    const dst=strip?strip(w,h,color):plane(w,h,color?4000000:8000000,color)
     const c=new OffscreenCanvas(w,Math.min(256,h)).getContext('2d',{willReadFrequently:true,colorSpace:'srgb'})
     const lut=Float32Array.from({length:256},(_,i)=>i/255<=.04045?i/3294.6:((i/255+.055)/1.055)**2.4)
     for(let y=0;y<h;y+=256){
@@ -57,6 +57,6 @@ export async function raster(file,color=false,kind){
         dst.pixel(y*w*4+i,lut[a[i]],lut[a[i+1]],lut[a[i+2]])
       }
     }
-    return dst.image
+    return strip?dst.finish():dst.image
   }finally{bitmap.close()}
 }

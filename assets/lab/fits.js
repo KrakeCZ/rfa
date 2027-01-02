@@ -59,6 +59,7 @@ function thumbnail(mean,count,w,h){
 }
 async function decode(file,opt,role){
   const kind=await photoKind(file),fits=kind==='fits'
+  if(opt.full&&fits)throw Error('Pro původní FITS použij Načíst a zprůměrovat.')
   const cap=fits?96:kind==='tiff'?320:256
   if(!file.size||file.size>cap*1048576)throw Error(role+' · Limit '+cap+' MiB.')
   if(fits){
@@ -70,7 +71,7 @@ async function decode(file,opt,role){
   }
   if(opt.hdr||opt.dark||opt.bias||opt.flat)throw Error('Kalibrace a expoziční HDR vyžadují původní FITS. Fotografie nemají ověřené údaje o snímači a EXPTIME.')
   const img=await new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./develop.js?v=photo145',import.meta.url),{type:'module'})
+    const worker=new Worker(new URL('./develop.js?v=full148',import.meta.url),{type:'module'})
     const timer=setTimeout(()=>end(null,'Vyvolání trvá příliš dlouho.'),120000)
     function end(data,error){
       clearTimeout(timer)
@@ -80,9 +81,35 @@ async function decode(file,opt,role){
     }
     worker.onerror=()=>end(null,'Dekodér fotografie nelze spustit.')
     worker.onmessage=({data})=>end(data,data.error)
-    worker.postMessage({file,kind,stack:opt.rgb?'rgb':true,ev:0})
+    worker.postMessage({file,kind,full:opt.full,stack:opt.rgb?'rgb':true,ev:0})
   })
   return {...img,format:kind,exposure:NaN,at:i=>img.values[i]}
+}
+async function fullExport(files,opt,trim){
+  if(!files.length||files.length>64)throw Error('Vyber 1 až 64 fotografií.')
+  if(opt.cfa||opt.hdr||opt.dark||opt.bias||opt.flat||opt.align||opt.reject||opt.sigma||trim)
+    throw Error('Pro plný export vypni kalibraci, HDR, zarovnání a vyřazování snímků či pixelů. S těmito volbami použij Načíst a zprůměrovat.')
+  const {assemble}=await import('./full-fits.js')
+  const frames=[],formats=new Set()
+  let w,h,format
+  for(const [i,file] of files.entries()){
+    const role='Snímek '+(i+1)
+    const img=await decode(file,opt,role)
+    if(!i){
+      w=img.w;h=img.h;format=img.format
+      if(img.body.size*files.length>768*1048576)
+        throw Error('Série přesahuje 768 MiB dekódovaných dat. Vyber méně snímků nebo jasový výstup.')
+    }
+    if(img.w!==w||img.h!==h)throw Error(role+' · '+img.w+' × '+img.h+' px, první má '+w+' × '+h+' px.')
+    if(img.format!==format&&!(isRaster(format)&&isRaster(img.format)))
+      throw Error(role+' · Kombinovat lze jen běžné fotografie JPEG, HEIF, PNG, WebP a AVIF.')
+    frames.push(img.body)
+    formats.add(img.format)
+    postMessage({stage:role+' / '+files.length,fraction:(i+1)/files.length*.65})
+  }
+  const blob=await assemble(frames,w,h,opt.rgb,formats.size>1?'mixed':format,
+    p=>postMessage({stage:'Počítám průměr',fraction:.65+.35*p}))
+  return {blob,w,h,rgb:opt.rgb,used:frames.length}
 }
 export async function combine(files,progress,preview=false,trim=false,opt={}) {
   opt={...opt}
@@ -288,6 +315,7 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
 }
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope)self.onmessage=async({data})=>{
   try {
+    if(data.opt.full)return postMessage(await fullExport(data.files,data.opt,data.trim))
     const result=await combine(data.files,(done,total,draft)=>
       postMessage({done,total,draft},draft?[draft.pixels.buffer]:[]),data.preview,data.trim,data.opt)
     postMessage(result,[result.rgba.buffer,result.fits,result.coverage.buffer])

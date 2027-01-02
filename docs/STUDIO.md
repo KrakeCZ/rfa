@@ -83,6 +83,15 @@ Výchozí výstup je jasový FITS. Vstupy do 52 Mpx se při překročení limitu
 Expoziční HDR používej s původními FITS. Bias, Dark a Flat lze použít také v režimu Bayer DNG. Shoda formátu sama o sobě nedokládá shodu snímače, ISO ani teploty. Dark a hlavní snímky musí mít shodný kladný EXPTIME. Pro různé expoziční časy je nutný režim HDR bez společného darku. Vyvolaný RAW už není původní Bayerova mozaika.
 
 
+### Přímý export v plném rozlišení
+
+V Astro Studiu vyber fotografii nebo sérii stejného nehybného záběru. Pro RGB zaškrtni **Zachovat barvy**. Stiskni **Připravit FITS v plném rozlišení** a poté **Uložit FITS**. Tato volba zachová každý pixel vyvolané fotografie včetně neúplných okrajů. Soubor nevytváří náhled ani nemění vstup modelu.
+
+- Jeden snímek zachová float32 vzorky převodníku. U více snímků se průměr počítá a ukládá ve float64. FITS má BINNING = 1. Snímek 3000 × 4000 px v RGB zabere přibližně 137 MiB, průměr série 275 MiB.
+- JPEG, HEIC/HEIF, PNG, WebP a AVIF využívají 8bitové sRGB jako u běžného skládání. RAW/DNG používá lineární RGB16 z LibRaw po vyvolání a vyvážení bílé. Rozměry se mohou lišit od surové mozaiky snímače. Lze použít i lineární TIFF RGB16 ze studia a Radiance HDR.
+- Do 52 Mpx a 16 384 px na stranu, nejvýše 64 souborů. Součet nekomprimovaných vstupních rovin je omezen na 768 MiB (4 bajty na pixel pro jas, 12 pro RGB). Pracovní pruhy omezují velikost polí pro zápis. Dekodér může stále potřebovat celý obraz v paměti a prohlížeč prostor pro vstupy i výstup. Při nedostatku paměti sniž počet expozic nebo zvol jas.
+- Pro původní FITS, kalibraci Bayer, zarovnání, vyřazování expozic či expoziční HDR použij **Načíst a zprůměrovat**. Limit opětovného otevření ve studiu zůstává 8 Mpx pro jas a 4 Mpx pro RGB. Větší výsledky otevři v externím prohlížeči FITS.
+
 ### Barevné skládání fotografií
 
 V Astro Studiu zvol Zachovat barvy. Studio použije stejnou transformaci odvozenou z jasu pro R, G i B. Počítá průměr s limitem 4 Mpx po sloučení bloků. Výsledný FITS obsahuje tři roviny float64 v pořadí RGB. Studio jej znovu otevře přes stejný výběr. Tři roviny musí mít CTYPE3 označené RGB. Jiné datové kostky, kalibrační snímky a expoziční HDR v RGB režimu nejsou podporovány. Rychlý náhled zůstává jasový. Barevný náhled po dokončení používá zvýraznění stínů. Ořezaný průměr vyžaduje jasový režim. RGB sigma-clipping při nejméně pěti platných vzorcích vyřadí celou trojici při odchylce v libovolném kanálu nad 3 × 1,4826 × MAD. Při nulovém MAD ponechá pouze shodné hodnoty. Limit je součet 16 Mpx po zmenšení. C++ / WASM SIMD lze vypnout. Záložní JavaScript sčítá v dvojité přesnosti.
