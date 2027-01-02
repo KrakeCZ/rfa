@@ -73,13 +73,13 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
     throw Error('BRVE JPEG · vyber původní váhy PTH bez JSON.')
   if(diagnostic==='clip'){
     if(family!=='brve'||!video||!file||manifest||gpu)throw Error('Neplatný test úseku BRVE.')
-    const {probeClip}=await import('./brve-clip.js?v=large150')
+    const {probeClip}=await import('./brve-clip.js?v=bayer151')
     return [await probeClip(file,inputs,clipCount,progress=>postMessage({progress}))]
   }
   if(diagnostic){
     if(!file||manifest||!gpu)throw Error('Pro test vyber původní váhy bez profilu JSON.')
     if(sid){
-      const {sonyGraph}=await import('./sony.js?v=run115')
+      const {sonyGraph}=await import('./sony.js?v=bayer151')
       const {checkedGraph}=await import('./checked-graph.js?v=run115')
       const graph=await checkedGraph(await sonyGraph(file),true)
       try{
@@ -96,18 +96,18 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
   if(video){
     if(!['brve','fastllve','realbasicvsr'].includes(family)||sid||!file||manifest)
       throw Error('Pro video vyber původní váhy FastLLVE, RealBasicVSR nebo BRVE a nech JSON prázdný.')
-    const {sequenceVideo}=await import('./sequence-video.js?v=large150')
+    const {sequenceVideo}=await import('./sequence-video.js?v=bayer151')
     return [await sequenceVideo(family,file,inputs,{...video,gpu,color,decoder},(progress,fraction)=>postMessage({progress,fraction}))]
   }
   let packed
   if(family){
     if(sid)throw Error('Vyber pouze jednu rodinu.')
-    const {packSequence}=await import('./sequences.js?v=large150')
+    const {packSequence}=await import('./sequences.js?v=bayer151')
     const native=!!file&&!manifest&&['brve','fastllve','two-shots','glow-fm'].includes(family)
     packed=jpeg?await (await import('./brve-jpeg.js?v=photo145')).packJpeg(inputs):await packSequence(family,inputs,simd,native,color)
     if(native){
       if(family==='brve'&&!jpeg){
-        const {brveStill}=await import('./brve-still.js')
+        const {brveStill}=await import('./brve-still.js?v=bayer151')
         let convert
         if(color){
           const {displayMatrix,colorPreview}=await import('./dng-color.js')
@@ -130,12 +130,12 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
     const cap=manifest?72:128
     if(inputs.length!==1||!inputs[0].name.toLowerCase().endsWith('.dng')||inputs[0].size>cap*1048576)
       throw Error('SID vyžaduje jeden Bayer DNG do '+cap+' MiB.')
-    const {readCFA}=await import('../lab/cfa.js?v=large150')
+    const {readCFA}=await import('../lab/cfa.js?v=bayer151')
     const {packSid,sidBands}=await import('../lab/sid.js?v=large150')
     const decode=manifest?undefined:(await import('../lab/lossless.js?v=astro144')).decodeLossless
     const raw=readCFA(await inputs[0].arrayBuffer(),'SID',{decode})
     if(file&&!manifest){
-      const {runSony}=await import('./sony.js?v=run115')
+      const {runSony}=await import('./sony.js?v=bayer151')
       return [await runSony(file,raw,ratio,simd,progress=>postMessage({progress}),gpu)]
     }
     if(!file&&!manifest){

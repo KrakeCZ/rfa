@@ -2,7 +2,7 @@ import {srModels} from '../rt/known.js?v=bulk117'
 import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr116'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=large150'
+import {ports,showPorts} from './ports.js?v=bayer151'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -82,7 +82,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       const masters=name==='astro'?['bias','dark','flat'].map(k=>[k,el(k+'Fits').files[0]]):[]
       try{
         report.textContent='Načítám metadata…'
-        const {inspectDng}=await import('./dng-check.js?v=large150')
+        const {inspectDng}=await import('./dng-check.js?v=bayer151')
         const opt=name==='astro'?{bin:Number(el('cfaBin').value),color:el('rgbFits').checked}:undefined
         const lines=await inspectDng(files,masters,task.signal,msg=>report.textContent=msg,opt)
         task.signal.throwIfAborted()
@@ -779,7 +779,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     files.accept=accept
     files.multiple=!movie||raw
     adapterOptions()
-    el('portLabel').textContent=movie?(raw?'Série DNG RGGB nebo JPG/JPEG nebo HEIF · experiment':'Videoklip'):raw&&!manifest.files.length?'3 DNG nebo 1 či 3 JPG/JPEG nebo HEIF · experiment':'Tenzory, DNG nebo obrázky PNG, JPEG a HEIF'
+    el('portLabel').textContent=movie?(raw?'Série Bayer DNG nebo JPG/JPEG nebo HEIF · experiment':'Videoklip'):raw&&!manifest.files.length?'3 DNG nebo 1 či 3 JPG/JPEG nebo HEIF · experiment':'Tenzory, DNG nebo obrázky PNG, JPEG a HEIF'
     el('runPorts').textContent=movie?'Vytvořit video':'Spustit adaptér'
     if(clear)showPorts()
   }

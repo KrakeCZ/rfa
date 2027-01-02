@@ -64,6 +64,8 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false}={}){
   if(tiled)check(![273,278,279].some(id=>main.has(id)),'DNG kombinuje proužky a dlaždice.')
   const w=num(256),h=num(257)
   const compression=num(259,1)
+  if(compression===52546||compression===50002)
+    fail('JPEG XL v Bayer DNG zatím nedekódujeme. Z původního RAW vytvoř nekomprimovaný Bayer DNG se zachovanou mozaikou.')
   check(compression===1||(decode&&compression===7),'Komprese DNG '+compression+' není podporována pro Bayer. Vyber nekomprimovaný DNG.')
   check(num(262)===32803&&
     num(277,1)===1&&num(339,1)===1&&num(274,1)===1&&num(266,1)===1&&num(50711,1)===1)

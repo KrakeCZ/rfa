@@ -1175,3 +1175,56 @@ import {inspectDng} from '../assets/lab/dng-check.js'
   }
   console.log('SID strip tensor order and BRVE native dimension limits passed')
 }
+
+{
+  const {asRGGB,restoreBand}=await import('../assets/rt/bayer.js')
+  const masks=['0112','1021','1201','2110']
+  for(const [i,mask] of masks.entries()){
+    const raw={w:6,h:8,order:[...mask].map(Number),identity:mask,black:[11,12,13,14],
+      at:(x,y)=>10*y+x,blackAt:(x,y)=>100*x+y}
+    const view=asRGGB(raw)
+    if(!i)assert.equal(view,raw)
+    assert.equal(view.identity,mask)
+    assert.deepEqual(view.order,[0,1,1,2])
+    for(let y=0;y<8;y++)for(let x=0;x<6;x++){
+      const u=i&1?5-x:x,v=i&2?7-y:y
+      assert.equal(view.at(x,y),raw.at(u,v))
+      assert.equal(view.blackAt(x,y),raw.blackAt(u,v))
+      assert.equal(view.black[2*(y%2)+x%2],raw.black[2*(v%2)+u%2])
+    }
+    for(const c of [3,4]){
+      const out=new Float32Array(6*8*c)
+      for(const [y,n] of [[0,3],[3,3],[6,2]]){
+        const band=Float32Array.from({length:6*n*c},(_,k)=>view.at(Math.floor(k/c)%6,y+Math.floor(k/(6*c)))*10+k%c)
+        out.set(band,restoreBand(band,6,8,c,y,view)*6*c)
+      }
+      out.forEach((v,k)=>assert.equal(v,raw.at(Math.floor(k/c)%6,Math.floor(k/(6*c)))*10+k%c))
+    }
+  }
+  assert.throws(()=>asRGGB({w:4,h:3,order:[0,1,1,2]}))
+  assert.throws(()=>asRGGB({w:4,h:4,order:[1,1,0,2]}))
+  for(const code of [52546,50002])
+    assert.throws(()=>readCFA(sensorFixture(12,true,true,true,[[259,3,code]]),'DNG'),/JPEG XL/)
+}
+{
+  const {packSequence}=await import('../assets/rt/sequences.js')
+  function file(name,mask){
+    const buf=sensorFixture(12,true,true,true)
+    const d=new DataView(buf)
+    for(let i=362;i<362+12*d.getUint16(360,true);i+=12)
+      if(d.getUint16(i,true)===33422)new Uint8Array(buf,i+8,4).set(mask)
+    return {name:name+'.dng',size:buf.byteLength,arrayBuffer:async()=>buf}
+  }
+  for(const pattern of ['1021','1201','2110']){
+    const series=[1,2,3].map(n=>file(n,[...pattern].map(Number)))
+    const report=(await inspectDng(series.slice(0,1))).join('\n')
+    assert.match(report,/SID Sony s původními vahami · vstup vyhovuje/)
+    assert.match(report,/SID · export tenzoru · vyžaduje RGGB/)
+    assert.match((await inspectDng(series)).join('\n'),/BRVE LLRVD · vstup vyhovuje/)
+    const packed=await packSequence('brve',series,false,true)
+    assert.deepEqual(packed.sensors[0].order,[0,1,1,2])
+    series[1]=file(2,[0,1,1,2])
+    await assert.rejects(packSequence('brve',series,false,true),/stejný snímač/)
+  }
+  console.log('Four Bayer masks, band orientation, black levels, mixed series and JPEG XL diagnostics passed')
+}

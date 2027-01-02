@@ -1,3 +1,4 @@
+import {asRGGB} from './bayer.js'
 import {photoKind,bitmapFor} from '../lab/photo-format.js'
 // Explicit interfaces for user-exported, end-to-end ONNX wrappers.
 // The wrapper owns model-specific normalization, LUTs, padding and sampling.
@@ -39,7 +40,7 @@ export async function packSequence(family,files,simd,native=false,color=false){
     let frame,w,h,bitmap
     try{
       if(family==='brve'||(native&&family==='two-shots')){
-        const {readCFA}=await import('../lab/cfa.js?v=large150')
+        const {readCFA}=await import('../lab/cfa.js?v=bayer151')
         const {packSid}=await import('../lab/sid.js?v=raw107')
         const decode=extended?(await import('../lab/lossless.js?v=astro144')).decodeLossless:undefined
         const raw=readCFA(await file.arrayBuffer(),family==='brve'?'BRVE':'2-Shots',{decode,color:color&&sensors.length===1})
@@ -50,8 +51,8 @@ export async function packSequence(family,files,simd,native=false,color=false){
         w=raw.w;h=raw.h
         dimensions(family,files.length,w,h)
         if(native){
-          if(raw.order.join()!=='0,1,1,2')throw Error('Původní model vyžaduje DNG RGGB.')
-          sensors.push(raw)
+          if(!extended&&raw.order.join()!=='0,1,1,2')throw Error('Původní model vyžaduje DNG RGGB.')
+          sensors.push(extended?asRGGB(raw):raw)
         }else frame=packSid(raw,1,simd).data
       }else{
         bitmap=await bitmapFor(file,await photoKind(file))

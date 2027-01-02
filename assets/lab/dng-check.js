@@ -1,5 +1,5 @@
 // Opt-in only. Return metadata, never retain a readCFA pixel accessor across files.
-import {readCFA,astroGeometry} from './cfa.js?v=large150'
+import {readCFA,astroGeometry} from './cfa.js?v=bayer151'
 import {decodeLossless as decode} from './lossless.js?v=astro144'
 const MiB=1048576
 async function describe(file,role,signal){
@@ -41,8 +41,8 @@ export async function inspectDng(files,masters=[],signal=new AbortController().s
   try{astroGeometry(w,h,bin,color)}catch(e){geometry=e.message}
   const size=largest>72*MiB?'limit 72 MiB na DNG':''
   const pattern=bayer==='RGGB'?'':'vyžaduje RGGB'
-  const sid=files.length!==1?'vyber jeden snímek':pattern
-  const brve=mismatch||timeMismatch||pattern||
+  const sid=files.length!==1?'vyber jeden snímek':''
+  const brve=mismatch||timeMismatch||
     (new Set(files.map(f=>f.name)).size!==files.length?'opakovaný název souboru':'')
   const line=(name,reason)=>name+' · '+(reason||'vstup vyhovuje')
   return [
@@ -51,8 +51,8 @@ export async function inspectDng(files,masters=[],signal=new AbortController().s
     line('Astro Bayer',mismatch||calibration||timeMismatch||geometry||(files.length>64?'nejvýše 64 snímků':'')),
     ...(!geometry?['Astro · '+bin+' × '+bin+' → '+w/bin+' × '+h/bin+' px'+(color?' RGB':' jas')]:[]),
     line('SID Sony s původními vahami',sid),
-    line('SID · export tenzoru',sid||(w%32||h%32?'strany musí být dělitelné 32':'')),
-    line('SID pro vlastní ONNX',sid||restricted||size||(w%32||h%32?'strany musí být dělitelné 32':w*h>4194304||Math.max(w,h)>8192?'limit tenzorů 64 MiB nebo délka strany':'')),
+    line('SID · export tenzoru',sid||pattern||(w%32||h%32?'strany musí být dělitelné 32':'')),
+    line('SID pro vlastní ONNX',sid||pattern||restricted||size||(w%32||h%32?'strany musí být dělitelné 32':w*h>4194304||Math.max(w,h)>8192?'limit tenzorů 64 MiB nebo délka strany':'')),
     line('BRVE LLRVD',brve||(files.length!==3?'vyber tři snímky':'')),
     line('BRVE video',brve||(w%4||h%4?'strany musí být dělitelné čtyřmi':Math.max(w,h)>7680||Math.min(w,h)>4320?'vstup nejvýše 7680 × 4320 nebo na výšku':'')),
     'Ověřena struktura a metadata. Obsah pixelů, váhy, nastavení exportu a výkon se netestují.'

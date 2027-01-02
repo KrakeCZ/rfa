@@ -1,6 +1,7 @@
+import {asRGGB,restoreBand} from './bayer.js'
 import {openTemporal,previewRaw} from './temporal.js?v=p142'
-import {nativeShape} from './sequences.js?v=large150'
-import {readCFA} from '../lab/cfa.js?v=large150'
+import {nativeShape} from './sequences.js?v=bayer151'
+import {readCFA} from '../lab/cfa.js?v=bayer151'
 import {videoSize} from '../lab/video-size.js?v=sr103'
 import {temporaryVideo} from '../lab/video-store.js?v=seq104'
 
@@ -38,13 +39,13 @@ export async function* negatives(files,fps,disk=false){
     const {decodeLossless:decode}=await import('../lab/lossless.js?v=astro144')
     const raw=readCFA(await file.arrayBuffer(),file.name,{decode,color:i===0})
     nativeShape('brve',3,raw.w,raw.h)
-    if(raw.order.join()!=='0,1,1,2'||raw.w%4||raw.h%4)
-      throw Error('BRVE video vyžaduje RGGB a rozměry dělitelné čtyřmi.')
+    if(raw.w%4||raw.h%4)
+      throw Error('BRVE video vyžaduje rozměry dělitelné čtyřmi.')
     if(i&&(raw.identity!==identity||raw.exposure!==exposure))
       throw Error(file.name+' · Liší se snímač, rozměry, ISO, expozice nebo kalibrace.')
     identity=raw.identity
     exposure=raw.exposure
-    yield {raw,timestamp:i++/fps,duration:1/fps}
+    yield {raw:asRGGB(raw),timestamp:i++/fps,duration:1/fps}
   }
 }
 
@@ -104,14 +105,15 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
   const jpeg=raw&&isJpegSeries(inputs)
   const colors=raw&&!jpeg&&color&&await import('./dng-color.js?v=band100')
   if(disk&&!handle)throw Error('Chybí cílový soubor.')
-  let matrix,temp
+  let matrix,temp,orientation
   let input,track,audio,source,size,graph,output,origin=0,duration
   try{
     if(raw){
       count=3
       const iterator=negatives(inputs,fps,disk)
       const first=await iterator.next()
-      const {w,h}=first.value.raw
+      const {w,h,flipX,flipY}=first.value.raw
+      orientation={flipX,flipY}
       // Lock the first white balance for the whole clip to prevent flicker.
       if(colors)matrix=colors.displayMatrix(first.value.raw.colorProfile())
       duration=inputs.length/fps
@@ -167,13 +169,14 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
       if(y!==nextRow||!Number.isInteger(rows)||rows<1||rows>(vsr?256:128)||y+rows>h)
         throw Error('Neplatné pořadí nebo velikost pásů obrazu.')
       nextRow+=rows
+      const outY=raw?restoreBand(values,w,h,4,y,orientation):y
       const band=rgb?.subarray(0,values.length/4*3)
       const pixels=matrix?colors.colorPreview(values,matrix,band):raw?previewRaw(values,band):values
       for(let i=0,j=0;i<pixels.length;){
         image.data[j++]=255*pixels[i++];image.data[j++]=255*pixels[i++]
         image.data[j++]=255*pixels[i++];image.data[j++]=255
       }
-      ctx.putImageData(image,0,y,0,0,w,rows)
+      ctx.putImageData(image,0,outY,0,0,w,rows)
     }
     async function pictures(){
       for await(const group of windows(source,count)){

@@ -1,3 +1,4 @@
+import {asRGGB,restoreBand} from './bayer.js'
 // Treat the official checkpoint as bytes only. No TensorFlow or MetaGraph loader.
 import recipe from './sony-recipe.js'
 
@@ -43,7 +44,7 @@ export function* regions(w,h,core=512){
 
 export async function runSony(file,raw,ratio,simd,report,gpu=false){
   const {w,h}=raw
-  if(raw.order.join()!=='0,1,1,2')throw Error('SID Sony vyžaduje RGGB.')
+  raw=asRGGB(raw)
   const bytes=await sonyGraph(file)
   const {packSid}=await import('../lab/sid.js?v=raw107')
   const {exportGraph}=await import('./checked-graph.js?v=tiles122')
@@ -68,6 +69,7 @@ export async function runSony(file,raw,ratio,simd,report,gpu=false){
         band.set(rgb.subarray(start,start+cw*3),(row*w+x)*3)
       }
       if(x+cw===w){
+        const outY=restoreBand(band,w,h,3,y,raw)
         chunks.push(new Blob([band]))
         if(ctx)try{
           const pixels=ctx.createImageData(w,ch)
@@ -79,14 +81,14 @@ export async function runSony(file,raw,ratio,simd,report,gpu=false){
             }
             pixels.data[j+3]=255
           }
-          ctx.putImageData(pixels,0,y)
+          ctx.putImageData(pixels,0,outY)
         }catch{ctx=null}
         band=null
       }
       report(++done+' / '+total)
     }
   }finally{await graph.close()}
-  const output={quality:graph.quality,name:'sid-sony-rgb',shape:[1,h,w,3],blob:new Blob(chunks),clipped}
+  const output={quality:graph.quality,name:'sid-sony-rgb',shape:[1,h,w,3],blob:new Blob(raw.flipY?chunks.reverse():chunks),clipped}
   try{output.png=await ctx.canvas.convertToBlob({type:'image/png'})}
   catch{output.previewFailed=true}
   return output
