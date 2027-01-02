@@ -351,7 +351,7 @@
        <small>Po uložení do prohlížeče vyzkoušej novou kartu bez připojení. Web můžeš přidat na plochu. Po vydání nové verze balíček aktualizuj.</small>
      </details>
      <details id="sky"><summary>Astro Studio · FITS <svg><use href="#plus"/></svg></summary>
-       <p>Vyber 1 až 64 expozic stejné velikosti (2D do 8 Mpx, RGB FITS do 4 Mpx). Pro další modely se použije 8bitový náhled se zvýrazněnými stíny. Lineární výsledek lze uložit jako nový FITS bez původních metadat.</p>
+       <p>Vyber 1 až 64 expozic stejné velikosti. S náhledem lze složit 2D FITS do 8 Mpx a RGB FITS do 4 Mpx. Pro větší obraz použij plné rozlišení níže. Pro další modely se použije 8bitový náhled se zvýrazněnými stíny. Lineární výsledek lze uložit jako nový FITS bez původních metadat.</p>
        <small>RAW/DNG po vyvolání, lineární TIFF RGB16 z tohoto studia a Radiance HDR skládej každý zvlášť. Do 52 Mpx, větší obrazy se průměrují po blocích do 8 Mpx. Výchozí výstup je černobílý. Expoziční HDR vyžaduje původní FITS.</small>
        <label class="check"><input type="checkbox" id="cfaFits"> Kalibrovat Bayer DNG před vyvoláním · experiment</label>
        <small>Bayer 10/12/14/16 bitů do 52 Mpx a 128 MiB na soubor. Proužky a dlaždice bez komprese nebo s bezeztrátovým JPEG SOF3. Vyžaduje model snímače, ISO a čas expozice. Bias, Dark a Flat také v DNG. Bez vyvážení bílé.</small>
@@ -378,7 +378,7 @@
        <small>JPEG, HEIC/HEIF, PNG, WebP a AVIF lze kombinovat při stejných rozměrech a orientaci. Převod přes 8bitové sRGB není vhodný pro fotometrii. Pro barvy zapni „Zachovat barvy“.</small>
        <div class="labbuttons"><label class="pick"><span id="fitsPick">Vybrat FITS nebo fotografie</span><input type="file" multiple id="fits" accept=".fits,.fit,.fts,application/fits,.jpg,.jpeg,.heic,.heif,.webp,.avif,.png,.tif,.tiff,.hdr,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef"></label><button id="stack" disabled>Načíst a zprůměrovat</button></div><small id="fitsName"></small>
        <div class="labbuttons"><button id="fullFits" type="button" disabled>Připravit FITS v plném rozlišení</button></div>
-       <small>Jedna fotografie nebo průměr stejného záběru bez pohybu. Až 52 Mpx na snímek, celkem 768 MiB dekódovaných dat. Bez náhledu, zarovnání a kalibrace. Volba „Zachovat barvy“ platí i zde. Velký FITS nad 8 Mpx (RGB nad 4 Mpx) otevři v externím programu.</small>
+       <small>Fotografie nebo FITS až 52 Mpx bez náhledu. Pro sérii zapni „Zarovnat hvězdy“ a vyber jako první ostrý snímek. Bias, Dark a Flat jen pro 2D FITS. Volba „Zachovat barvy“ platí i zde. Limit 768 MiB pro dekódované fotografie a pro výstup. Větší FITS než 8 Mpx (RGB 4 Mpx) zobraz v externím programu.</small>
        <div id="astroDng" hidden>
         <div class="labbuttons"><button type="button" id="astroCheck">Ověřit kompatibilitu DNG</button></div>
         <div id="astroReport" role="status" aria-live="polite"></div>

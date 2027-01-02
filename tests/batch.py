@@ -213,6 +213,30 @@ def batch_test(browser,url,graph):
     p.check('#alignFits')
     p.click('#fullFits')
     expect(p.locator('#labStatus')).to_contain_text('zarovnání')
+    # Four stars, a detector offset and partial coverage at the edge.
+    def sky(name,shift=0,base=12,stars=True):
+        keys=dict(SIMPLE='T',BITPIX=16,NAXIS=2,NAXIS1=64,NAXIS2=64,EXPTIME=10)
+        head=''.join(f'{k:<8}= {v:>20}'.ljust(80) for k,v in keys.items())+'END'
+        pixels=[base]*4096
+        if stars:
+            for x,y,v in [(12,11,330),(38,16,230),(43,37,120),(16,49,80)]:
+                pixels[(y+shift)*64+x+shift]+=v
+        return file(name+'.fits',head.ljust(2880).encode()+struct.pack('>4096h',*pixels)+bytes(448))
+    for role,base in [('bias',1),('dark',2),('flat',11)]:
+        p.set_input_files('#'+role+'Fits',sky(role,base=base,stars=False))
+    p.set_input_files('#fits',[sky('first'),sky('second',2)])
+    p.click('#fullFits')
+    expect(p.locator('#labStatus')).to_contain_text('Plné rozlišení')
+    expect(p.locator('#astroLog')).to_contain_text('2.00 / 2.00')
+    with p.expect_download() as save:
+        p.click('#labDownload')
+    aligned=save.value.path().read_bytes()
+    assert b'ALIGNED' in aligned[:2880] and b'FLATCOR' in aligned[:2880]
+    assert struct.unpack_from('>d',aligned,2880+8*(11*64+12))[0]==340
+    assert struct.unpack_from('>d',aligned,2880+8*4095)[0]==10
+    for role in ['bias','dark','flat']:
+        p.set_input_files('#'+role+'Fits',[])
+    print('Full calibration, star registration and valid border samples passed',flush=True)
     p.uncheck('#alignFits')
     p.set_input_files('#fits',[bitmap('png',96,64),bitmap('jpeg',98,64)])
     p.click('#fullFits')

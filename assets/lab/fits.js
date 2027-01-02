@@ -1,7 +1,7 @@
 import {photoKind,isRaster} from './photo-format.js'
 import {clipRGB} from './rgb-clip.js'
 // FITS primary image only. Keep the arithmetic separate from the display stretch.
-export function readFits(buffer) {
+export function readFits(buffer,file) {
   const view=new DataView(buffer),fields=new Map(),ascii=new TextDecoder('ascii')
   let start=0
   for(let i=0;i+80<=Math.min(buffer.byteLength,288000);i+=80) {
@@ -16,11 +16,17 @@ export function readFits(buffer) {
   const color=n('NAXIS')===3&&n('NAXIS3')===3&&/^'RGB *'$/.test(fields.get('CTYPE3'))
   if(!start||fields.get('SIMPLE')!=='T'||(!color&&n('NAXIS')!==2)||!method||fields.get('GROUPS')==='T')
     throw Error('Potřebuji nekomprimovaný 2D FITS nebo RGB FITS s obrazem v primární části.')
-  if(![w,h].every(x=>Number.isInteger(x)&&x>0&&x<=8192)||w*h>(color?4000000:8000000)||start+step*w*h*(color?3:1)>buffer.byteLength)
-    throw Error('FITS je neúplný nebo větší než 8 Mpx (RGB 4 Mpx).')
+  const limit=file?52000000:color?4000000:8000000
+  if(![w,h].every(x=>Number.isInteger(x)&&x>0&&x<=(file?16384:8192))||w*h>limit||start+step*w*h*(color?3:1)>(file?.size??buffer.byteLength))
+    throw Error(file?'FITS je neúplný nebo přesahuje 52 Mpx či 16 384 px na straně.':'FITS je neúplný nebo větší než 8 Mpx (RGB 4 Mpx).')
   const scale=fields.has('BSCALE')?n('BSCALE'):1,zero=fields.has('BZERO')?n('BZERO'):0
   const blank=type>0?n('BLANK'):NaN
   if(!Number.isFinite(scale)||!Number.isFinite(zero))throw Error('Chybné měřítko FITS.')
+  if(file){
+    if(n('PCOUNT')>0||n('GCOUNT')>1)throw Error('Skupiny FITS nejsou podporovány.')
+    return {w,h,color,step,bitpix:type,method,scale,zero,blank,exposure:n('EXPTIME'),
+      sensor:fields.get('INSTRUME'),bayer:fields.get('BAYERPAT'),body:file.slice(start,start+step*w*h*(color?3:1))}
+  }
   function sample(i){
     const v=view[method](start+i*step)
     return v===blank?NaN:v*scale+zero
@@ -85,10 +91,14 @@ async function decode(file,opt,role){
   })
   return {...img,format:kind,exposure:NaN,at:i=>img.values[i]}
 }
-async function fullExport(files,opt,trim){
+export async function fullExport(files,opt,trim,notify=postMessage){
   if(!files.length||files.length>64)throw Error('Vyber 1 až 64 fotografií.')
-  if(opt.cfa||opt.hdr||opt.dark||opt.bias||opt.flat||opt.align||opt.reject||opt.sigma||trim)
-    throw Error('Pro plný export vypni kalibraci, HDR, zarovnání a vyřazování snímků či pixelů. S těmito volbami použij Načíst a zprůměrovat.')
+  if(opt.cfa||opt.hdr||opt.reject||opt.sigma||trim)
+    throw Error('Pro plný export vypni režim Bayer DNG, expoziční HDR a vyřazování snímků či pixelů.')
+  if(opt.align||opt.bias||opt.dark||opt.flat||await photoKind(files[0])==='fits'){
+    const {processFull}=await import('./registered-fits.js')
+    return processFull(files,opt,notify,readFits,decode)
+  }
   const {assemble}=await import('./full-fits.js')
   const frames=[],formats=new Set()
   let w,h,format
@@ -105,10 +115,10 @@ async function fullExport(files,opt,trim){
       throw Error(role+' · Kombinovat lze jen běžné fotografie JPEG, HEIF, PNG, WebP a AVIF.')
     frames.push(img.body)
     formats.add(img.format)
-    postMessage({stage:role+' / '+files.length,fraction:(i+1)/files.length*.65})
+    notify({stage:role+' / '+files.length,fraction:(i+1)/files.length*.65})
   }
   const blob=await assemble(frames,w,h,opt.rgb,formats.size>1?'mixed':format,
-    p=>postMessage({stage:'Počítám průměr',fraction:.65+.35*p}))
+    p=>notify({stage:'Počítám průměr',fraction:.65+.35*p}))
   return {blob,w,h,rgb:opt.rgb,used:frames.length}
 }
 export async function combine(files,progress,preview=false,trim=false,opt={}) {

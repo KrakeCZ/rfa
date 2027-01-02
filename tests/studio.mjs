@@ -1131,3 +1131,29 @@ import {inspectDng} from '../assets/lab/dng-check.js'
   }
   console.log('Full FITS odd dimensions, vertical order, RGB planes and exact mean passed')
 }
+
+{
+  const {fullExport}=await import('../assets/lab/fits.js')
+  const render=async(files,opt={})=>{
+    const result=await fullExport(files,{full:true,...opt},false,()=>{})
+    return readFits(await result.blob.arrayBuffer())
+  }
+  const masters={bias:fits([1,1]),dark:fits([2,2]),flat:fits([2,4])}
+  const out=await render([fits([12,32])],masters)
+  assert.equal(out.bitpix,-64)
+  assert.equal(out.at(0),20)
+  assert.equal(out.at(1),20)
+  assert.ok(Number.isNaN((await render([fits([12,32])],{flat:fits([0,2])})).at(0)))
+  await assert.rejects(render([fits([12,32])],{dark:fits([1,1],2)}),/EXPTIME/)
+  await assert.rejects(render([fits([1,2]),fits([1,2],2)]),/EXPTIME/)
+  await assert.rejects(render([fits([1,2])],{flat:fits([1])}),/rozměry/)
+  const shift=await render([fits(field,1,64),fits(moved,1,64)],{align:true})
+  assert.equal(shift.at(11*64+12),330)
+  assert.equal(shift.at(13*64+14),0)
+  const turn=new Float32Array(4096)
+  field.forEach((v,i)=>turn[(i%64)*64+63-(i>>6)]=v)
+  const spin=await render([fits(field,1,64),fits(turn,1,64)],{align:true})
+  assert.equal(spin.at(11*64+12),330)
+  await assert.rejects(render([fits(field,1,64),fits(new Float32Array(4096),1,64)],{align:true}),/hvězd/)
+  console.log('Native full FITS calibration, shift, rotation, invalid flat and mismatch guards passed')
+}

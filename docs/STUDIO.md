@@ -85,12 +85,18 @@ Expoziční HDR používej s původními FITS. Bias, Dark a Flat lze použít ta
 
 ### Přímý export v plném rozlišení
 
-V Astro Studiu vyber fotografii nebo sérii stejného nehybného záběru. Pro RGB zaškrtni **Zachovat barvy**. Stiskni **Připravit FITS v plném rozlišení** a poté **Uložit FITS**. Tato volba zachová každý pixel vyvolané fotografie včetně neúplných okrajů. Soubor nevytváří náhled ani nemění vstup modelu.
+V Astro Studiu vyber fotografie nebo FITS se stejnými rozměry a záběrem. Pro RGB zaškrtni **Zachovat barvy**. Stiskni **Připravit FITS v plném rozlišení** a poté **Uložit FITS**. Tato volba zachová každý pixel vyvolané fotografie včetně neúplných okrajů. Soubor nevytváří náhled ani nemění vstup modelu.
 
-- Jeden snímek zachová float32 vzorky převodníku. U více snímků se průměr počítá a ukládá ve float64. FITS má BINNING = 1. Snímek 3000 × 4000 px v RGB zabere přibližně 137 MiB, průměr série 275 MiB.
+- Jedna vyvolaná fotografie zachová float32 vzorky převodníku. Výstup z původních FITS používá float64. U více snímků se průměr počítá a ukládá ve float64. Fotografie se ukládají bez zmenšení. Snímek 3000 × 4000 px v RGB zabere přibližně 137 MiB, průměr série 275 MiB.
 - JPEG, HEIC/HEIF, PNG, WebP a AVIF využívají 8bitové sRGB jako u běžného skládání. RAW/DNG používá lineární RGB16 z LibRaw po vyvolání a vyvážení bílé. Rozměry se mohou lišit od surové mozaiky snímače. Lze použít i lineární TIFF RGB16 ze studia a Radiance HDR.
-- Do 52 Mpx a 16 384 px na stranu, nejvýše 64 souborů. Součet nekomprimovaných vstupních rovin je omezen na 768 MiB (4 bajty na pixel pro jas, 12 pro RGB). Pracovní pruhy omezují velikost polí pro zápis. Dekodér může stále potřebovat celý obraz v paměti a prohlížeč prostor pro vstupy i výstup. Při nedostatku paměti sniž počet expozic nebo zvol jas.
-- Pro původní FITS, kalibraci Bayer, zarovnání, vyřazování expozic či expoziční HDR použij **Načíst a zprůměrovat**. Limit opětovného otevření ve studiu zůstává 8 Mpx pro jas a 4 Mpx pro RGB. Větší výsledky otevři v externím prohlížeči FITS.
+- Do 52 Mpx a 16 384 px na stranu, nejvýše 64 souborů. Součet nekomprimovaných vstupních rovin vyvolaných fotografií je omezen na 768 MiB (4 bajty na pixel pro jas, 12 pro RGB). Pracovní pruhy omezují velikost polí pro zápis. Dekodér může stále potřebovat celý obraz v paměti a prohlížeč prostor pro vstupy i výstup. Při nedostatku paměti sniž počet expozic nebo zvol jas.
+- Pro kalibraci Bayer DNG, sigma-clipping, vyřazování expozic či expoziční HDR použij **Načíst a zprůměrovat**. Limit opětovného otevření ve studiu zůstává 8 Mpx pro jas a 4 Mpx pro RGB. Větší výsledky otevři v externím prohlížeči FITS.
+
+**Zarovnání v plném rozlišení.** Zapni „Zarovnat hvězdy“. První snímek určí výřez. Každý další musí mít alespoň tři odpovídající hvězdy. Při chybě se série zastaví a studio označí snímek. Posun a rotace se měří v souřadnicích FITS, stejná transformace platí pro všechny barvy. Bilineární interpolace nezmění rozměry. U okrajů se průměrují pouze dostupné vzorky. Bez zarovnání použij nehybnou sérii. Změnu měřítka ani geometrické zkreslení tato volba neopravuje.
+
+**Kalibrace před zarovnáním.** U nekomprimovaných 2D FITS bez Bayerovy masky vyber odpovídající kalibrační soubory ze stejného snímače. Dark musí obsahovat bias a mít stejný kladný EXPTIME jako snímek. Bez Dark se odečte samotný Bias. Flat po odečtu Bias se normalizuje průměrem kladných platných hodnot. Flat má být předem opravený o případný temný proud. Neplatné vzorky se vyřadí, bez platného měření je výsledkem NaN. Zkontroluj shodu ISO, teploty, filtru a optiky, studio tyto údaje neověřuje.
+
+Vstupní FITS se čte po pruzích z primární části. RGB vyžaduje tři roviny označené CTYPE3 = RGB a nepodporuje kalibrační soubory. Maximální výstup je 768 MiB, tedy při float64 do 33 554 432 pixelů pro RGB. Platí také limit 16 384 px na stranu a 52 Mpx na obraz. Výstup nepřenáší původní metadata ani WCS.
 
 ### Barevné skládání fotografií
 

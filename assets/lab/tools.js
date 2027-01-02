@@ -23,7 +23,7 @@ function clearDraft(){
 }
 function fits(files,signal,status,full) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=full148',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=align149',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -447,6 +447,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         signal.throwIfAborted()
         if(data.blob){
           const label='Plné rozlišení · '+data.w+' × '+data.h+' px · '+(data.rgb?'RGB':'jas')+' · '+data.used+' sn. · '+(data.blob.size/1048576).toFixed(1)+' MiB'
+          el('astroLog').textContent=(data.logs||[]).join('\n')
           deliver(data.blob,'fits',null,label)
           status(label+' · Připraveno k uložení bez náhledu.',1)
           return
