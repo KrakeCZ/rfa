@@ -40,7 +40,7 @@ export async function packSequence(family,files,simd,native=false,color=false){
     let frame,w,h,bitmap
     try{
       if(family==='brve'||(native&&family==='two-shots')){
-        const {readBayer}=await import('../lab/cfa.js?v=jxl152')
+        const {readBayer}=await import('../lab/cfa.js?v=color153')
         const {packSid}=await import('../lab/sid.js?v=raw107')
         const decode=extended?(await import('../lab/lossless.js?v=astro144')).decodeLossless:undefined
         const raw=await readBayer(await file.arrayBuffer(),family==='brve'?'BRVE':'2-Shots',{decode,color:color&&sensors.length===1})

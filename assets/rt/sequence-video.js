@@ -1,7 +1,7 @@
 import {asRGGB,restoreBand} from './bayer.js'
 import {openTemporal,previewRaw} from './temporal.js?v=p142'
-import {nativeShape} from './sequences.js?v=jxl152'
-import {readBayer} from '../lab/cfa.js?v=jxl152'
+import {nativeShape} from './sequences.js?v=color153'
+import {readBayer} from '../lab/cfa.js?v=color153'
 import {videoSize} from '../lab/video-size.js?v=sr103'
 import {temporaryVideo} from '../lab/video-store.js?v=seq104'
 
@@ -103,7 +103,7 @@ export async function sequenceVideo(family,file,inputs,{fps,count,limit,gpu,colo
   if(!globalThis.VideoEncoder||(!raw&&!globalThis.VideoDecoder))throw Error('Pro video potřebuješ WebCodecs.')
   const m=await import('../media/mediabunny.min.mjs')
   const jpeg=raw&&isJpegSeries(inputs)
-  const colors=raw&&!jpeg&&color&&await import('./dng-color.js?v=band100')
+  const colors=raw&&!jpeg&&color&&await import('./dng-color.js?v=color153')
   if(disk&&!handle)throw Error('Chybí cílový soubor.')
   let matrix,temp,orientation
   let input,track,audio,source,size,graph,output,origin=0,duration

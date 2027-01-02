@@ -36,7 +36,7 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load}
     const type=u16(k+2),n=u32(k+4),step=({1:1,2:1,3:2,4:4,5:8,10:8,13:4})[type]
     const delta=id===50715||id===50716
     check(step&&n&&n<=(id===50712?65536:delta?16384:8192))
-    check(delta?type===10:type!==10||[50721,50722,50723,50724].includes(id))
+    check(delta?type===10:type!==10||[50721,50722,50723,50724,50964,50965].includes(id))
     const start=n*step>4?u32(k+8):k+8
     range(start,n*step)
     return Array.from({length:n},(_,i)=>{
@@ -175,7 +175,10 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load}
       fail('Pro dvojitý profil vyber DNG s maticí D65.')
     const index=second?1:0
     const match=read(50931,root).join()===read(50932,root).join()
-    return {matrix:read(50721+index,root),neutral:read(50728,root),
+    const forwardTag=50964+index
+    if(root.has(forwardTag))check(u16(root.get(forwardTag)+2)===10,'Neplatný typ ForwardMatrix v DNG.')
+    return {index:index+1,matrix:read(50721+index,root),neutral:read(50728,root),
+      whiteXY:read(50729,root),forward:root.has(forwardTag)?read(forwardTag,root):undefined,
       balance:root.has(50727)?read(50727,root):[1,1,1],
       calibration:match&&root.has(50723+index)?read(50723+index,root):[1,0,0,0,1,0,0,0,1]}
   }
@@ -194,7 +197,7 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load}
       const samples=metadata?null:new Uint16Array(w*h)
       if(fn)visit(fn,samples)
       let profile,profileError
-      if(!metadata&&color)try{profile=colorProfile()}catch(e){profileError=e.message}
+      if(color)try{profile=colorProfile()}catch(e){profileError=e.message}
       return decodedSensor({bits,tiled,iso,left,top,sourceWidth:w,sourceHeight:h,identity,w:right-left,h:bottom-top,
         order,black,blackAt,maxBlack,white,exposure,compression},samples,table,profile,profileError)
     }

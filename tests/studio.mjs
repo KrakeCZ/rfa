@@ -182,10 +182,10 @@ function sensorFixture(bits,le,nested,tiled=false,extraTags=[]){
     for(const [id,type,...a] of items){
       p+=2
       const size=type===10?8:[0,1,1,2,4,8][type]
-      put(p,id,2);put(p+2,type,2);put(p+4,type===10?a.length/2:type===5?1:a.length,4)
+      put(p,id,2);put(p+2,type,2);put(p+4,(type===10||type===5)?a.length/2:a.length,4)
       let start=p+8
       if(a.length*size>4){
-        put(start,extra,4);start=extra;extra+=a.length*size/(type===10?2:1)
+        put(start,extra,4);start=extra;extra+=a.length*size/(type===10||type===5?2:1)
       }
       a.forEach((v,i)=>put(start+i*Math.min(size,4),v,Math.min(size,4)))
       p+=10
@@ -409,6 +409,22 @@ assert.ok(neutral.slice(0,3).every(v=>Math.abs(v-1)<1e-5))
 assert.ok(neutral.slice(3).every(v=>Math.abs(v-.735357)<1e-5))
 for(const bad of [{matrix:Array(9).fill(1)},{neutral:[0,1,1]},{balance:[NaN,1,1]}])
   assert.throws(()=>displayMatrix({...profile,...bad}),/DNG/)
+
+{
+  // Bradford-adapted sRGB primaries in D50 XYZ. Going back to sRGB should
+  // recover primaries and the scene white, even with camera corrections.
+  const forward=[.4360747,.3850649,.1430804,.2225045,.7168786,.0606169,.0139322,.0971045,.7141733]
+  const p={...profile,forward,neutral:[.5,1,.75]}
+  const m=displayMatrix(p)
+  for(const [i,v] of m.entries())assert.ok(Math.abs(v-[2,0,0,0,1,0,0,0,4/3][i])<.0005)
+  const corrected=displayMatrix({...p,balance:[1,2,1],calibration:[1,.1,0,0,1,0,0,0,1],neutral:[.55,1,.75]})
+  assert.ok(Math.abs(corrected[1]+.1)<.0005)
+  const xy=displayMatrix({...p,neutral:[],whiteXY:[.2,.4],matrix:eye})
+  xy.forEach((v,i)=>assert.ok(Math.abs(v-[2,0,0,0,1,0,0,0,1][i])<.0005))
+  for(const bad of [{forward:eye},{forward:Array(9).fill(0)},{whiteXY:[.2,.4]},
+                    {neutral:[],whiteXY:[.8,.7]},{neutral:[],whiteXY:[0,0]}])
+    assert.throws(()=>displayMatrix({...p,...bad}),/DNG/)
+}
 
 const {checkedGraph,compareTile}=await import('../assets/rt/checked-graph.js')
 assert.throws(()=>compareTile([.3],[NaN]))
@@ -1239,4 +1255,22 @@ import {inspectDng} from '../assets/lab/dng-check.js'
   assert.throws(()=>checkXL(header,4096,4096,12),/limit/)
   const lossy=sensorFixture(12,true,true,true,[[259,3,52546],[52553,5,1,2]])
   assert.throws(()=>readCFA(lossy,'test',{decode:true,metadata:true}),/Ztrátový/)
+}
+
+{
+  const cm=[1,0,0,0,1,0,0,0,1]
+  const fm=[43607,38507,14308,22250,71688,6062,1393,9710,71418]
+  const tag=(id,a,d)=>[id,10,...a.flatMap(v=>[v,d])]
+  const common=[tag(50721,cm,1),tag(50722,cm,1),[50778,3,17],[50779,3,21]]
+  const file=(name,tags,le=true)=>({name,size:1100,arrayBuffer:async()=>sensorFixture(12,le,false,false,[...common,...tags])})
+  const xy=file('10.dng',[[50729,5,1,5,2,5],tag(50965,fm,100000)],false)
+  const neutral=file('2.dng',[[50728,5,1,2,1,1,1,1]])
+  const invalid=file('1.dng',[[50728,5,1,2,1,1,1,1],tag(50965,cm,1)])
+  const report=(await inspectDng([neutral,xy,invalid])).join('\n')
+  assert.match(report,/Barvy BRVE PNG · 10.dng · ForwardMatrix2 · AsShotWhiteXY/)
+  assert.match(report,/Barvy BRVE video · 1.dng · nedostupné/)
+  assert.match(report,/BRVE LLRVD · vstup vyhovuje/)
+  assert.match((await inspectDng([neutral])).join('\n'),/ColorMatrix2 · AsShotNeutral/)
+  assert.equal(readCFA(await xy.arrayBuffer(),'test').colorProfile().index,2)
+  console.log('DNG profile selection, invalid profile isolation and white point passed')
 }

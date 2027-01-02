@@ -1,25 +1,39 @@
 // Opt-in only. Return metadata, never retain a readCFA pixel accessor across files.
-import {readCFA,astroGeometry} from './cfa.js?v=jxl152'
+import {readCFA,astroGeometry} from './cfa.js?v=color153'
 import {decodeLossless as decode} from './lossless.js?v=astro144'
+import {displayMatrix} from '../rt/dng-color.js?v=color153'
 const MiB=1048576
-async function describe(file,role,signal){
+async function describe(file,role,signal,color=false){
   signal.throwIfAborted()
   if(!/\.dng$/i.test(file.name))throw Error(role+' · Vyber pouze soubory DNG.')
   if(file.size>128*MiB)throw Error(role+' · Soubor přesahuje 128 MiB.')
   const bytes=await file.arrayBuffer()
   signal.throwIfAborted()
-  const {w,h,sourceWidth,sourceHeight,left,top,order,identity,exposure,iso,bits,tiled,black,white,compression}=readCFA(bytes,role,{decode,metadata:true})
-  return {w,h,sourceWidth,sourceHeight,left,top,bayer:order.map(n=>'RGB'[n]).join(''),
+  const raw=readCFA(bytes,role,{decode,metadata:true,color})
+  const {w,h,sourceWidth,sourceHeight,left,top,order,identity,exposure,iso,bits,tiled,black,white,compression}=raw
+  let profile
+  if(color)try{
+    const p=raw.colorProfile()
+    displayMatrix(p)
+    profile=(p.forward?'ForwardMatrix':'ColorMatrix')+p.index+' · '+(p.whiteXY.length?'AsShotWhiteXY':'AsShotNeutral')
+  }catch(e){profile='nedostupné · '+e.message}
+  return {profile,w,h,sourceWidth,sourceHeight,left,top,bayer:order.map(n=>'RGB'[n]).join(''),
     identity,exposure,iso,bits,tiled,black,white,compression}
 }
 export async function inspectDng(files,masters=[],signal=new AbortController().signal,progress=()=>{},{bin=2,color=false}={}){
   if(!files.length)throw Error('Vyber DNG.')
+  // Use exactly the frame chosen by each exporter, independent of picker order.
+  const still=files.length===3?[...files].sort((a,b)=>a.name<b.name?-1:1)[1]:null
+  const video=[...files].sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))[0]
+  let pngProfile,videoProfile
   let restricted=''
   let first,mismatch='',timeMismatch='',largest=0
   for(const [i,file] of files.entries()){
     const role='Snímek '+(i+1)
     progress(role+' / '+files.length)
-    const raw=await describe(file,role,signal)
+    const raw=await describe(file,role,signal,file===still||file===video)
+    if(file===still)pngProfile=raw.profile
+    if(file===video)videoProfile=raw.profile
     first??=raw
     if(raw.compression!==1)restricted='vlastní ONNX vyžaduje nekomprimovaný Bayer'
     else if(raw.sourceWidth*raw.sourceHeight>16000000)restricted||='limit čtečky vlastního ONNX 16 Mpx'
@@ -55,6 +69,8 @@ export async function inspectDng(files,masters=[],signal=new AbortController().s
     line('SID pro vlastní ONNX',sid||pattern||restricted||size||(w%32||h%32?'strany musí být dělitelné 32':w*h>4194304||Math.max(w,h)>8192?'limit tenzorů 64 MiB nebo délka strany':'')),
     line('BRVE LLRVD',brve||(files.length!==3?'vyber tři snímky':'')),
     line('BRVE video',brve||(w%4||h%4?'strany musí být dělitelné čtyřmi':Math.max(w,h)>7680||Math.min(w,h)>4320?'vstup nejvýše 7680 × 4320 nebo na výšku':'')),
+    ...(still?['Barvy BRVE PNG · '+still.name+' · '+pngProfile]:[]),
+    'Barvy BRVE '+(files.length===1?'DNG':'video')+' · '+video.name+' · '+videoProfile,
     'Ověřena struktura a metadata. Obsah pixelů, váhy, nastavení exportu a výkon se netestují.'
   ]
 }

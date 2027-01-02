@@ -96,13 +96,13 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
   if(video){
     if(!['brve','fastllve','realbasicvsr'].includes(family)||sid||!file||manifest)
       throw Error('Pro video vyber původní váhy FastLLVE, RealBasicVSR nebo BRVE a nech JSON prázdný.')
-    const {sequenceVideo}=await import('./sequence-video.js?v=jxl152')
+    const {sequenceVideo}=await import('./sequence-video.js?v=color153')
     return [await sequenceVideo(family,file,inputs,{...video,gpu,color,decoder},(progress,fraction)=>postMessage({progress,fraction}))]
   }
   let packed
   if(family){
     if(sid)throw Error('Vyber pouze jednu rodinu.')
-    const {packSequence}=await import('./sequences.js?v=jxl152')
+    const {packSequence}=await import('./sequences.js?v=color153')
     const native=!!file&&!manifest&&['brve','fastllve','two-shots','glow-fm'].includes(family)
     packed=jpeg?await (await import('./brve-jpeg.js?v=photo145')).packJpeg(inputs):await packSequence(family,inputs,simd,native,color)
     if(native){
@@ -110,7 +110,7 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
         const {brveStill}=await import('./brve-still.js?v=bayer151')
         let convert
         if(color){
-          const {displayMatrix,colorPreview}=await import('./dng-color.js')
+          const {displayMatrix,colorPreview}=await import('./dng-color.js?v=color153')
           const matrix=displayMatrix(packed.sensors[1].colorProfile())
           convert=values=>colorPreview(values,matrix)
         }
@@ -130,7 +130,7 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
     const cap=manifest?72:128
     if(inputs.length!==1||!inputs[0].name.toLowerCase().endsWith('.dng')||inputs[0].size>cap*1048576)
       throw Error('SID vyžaduje jeden Bayer DNG do '+cap+' MiB.')
-    const {readBayer}=await import('../lab/cfa.js?v=jxl152')
+    const {readBayer}=await import('../lab/cfa.js?v=color153')
     const {packSid,sidBands}=await import('../lab/sid.js?v=large150')
     const decode=manifest?undefined:(await import('../lab/lossless.js?v=astro144')).decodeLossless
     const raw=await readBayer(await inputs[0].arrayBuffer(),'SID',{decode})

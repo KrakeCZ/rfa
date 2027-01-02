@@ -200,7 +200,7 @@ Váhy se ověřují přes SHA-256. Studio kopíruje jen známé rozsahy bajtů d
 
 #### Barvy BRVE z DNG
 
-Volba **BRVE · barvy z profilu DNG pro PNG a video** zachová původní hodnoty .f32. Pro PNG bere informace z prostředního snímku, u videa drží profil a bílou z prvního snímku po celou dobu. Používá AsShotNeutral, AnalogBalance, odpovídající CameraCalibration a ColorMatrix, Bradfordovu adaptaci na D65 a přenosovou funkci sRGB. Pro dvojici matic vybírá D65 bez interpolace. Chybějící nebo neplatnou matici ohlásí. Jde o aproximaci bez úplného zpracování profilu DNG a bez fyzického ověření barevným terčem.
+Volba **BRVE · barvy z profilu DNG pro PNG a video** zachová původní hodnoty .f32. Pro PNG bere informace z prostředního snímku, u videa drží profil a bílou z prvního snímku po celou dobu. Bílá pochází z AsShotNeutral nebo z AsShotWhiteXY přes ColorMatrix, AnalogBalance a odpovídající CameraCalibration. Pokud vybraný profil obsahuje ForwardMatrix, převod nejprve odstraní individuální korekce snímače, vyváží kanály a převede je do XYZ D50. Součty řádků musí odpovídat bílé D50 s odchylkou menší než 0,01. Jinak se volitelný převod zastaví. Bez ForwardMatrix zůstává původní převod přes inverzi matice. Obě cesty používají Bradfordovu adaptaci na D65 a přenosovou funkci sRGB. Tlačítko Ověřit kompatibilitu DNG zobrazí zdrojový soubor, použitou matici a způsob určení bílé. Chybný profil neblokuje běžný RAW ani FITS. Pro dvojici matic vybírá D65 bez interpolace. Chybějící nebo neplatnou matici ohlásí. Jde o aproximaci bez úplného zpracování profilu DNG a bez fyzického ověření barevným terčem.
 
 #### Kontrola WebGPU u původních vah
 
