@@ -2,7 +2,7 @@ import {srModels} from '../rt/known.js?v=bulk117'
 import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr116'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=photo145'
+import {ports,showPorts} from './ports.js?v=large150'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -82,7 +82,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       const masters=name==='astro'?['bias','dark','flat'].map(k=>[k,el(k+'Fits').files[0]]):[]
       try{
         report.textContent='Načítám metadata…'
-        const {inspectDng}=await import('./dng-check.js?v=astro144')
+        const {inspectDng}=await import('./dng-check.js?v=large150')
         const opt=name==='astro'?{bin:Number(el('cfaBin').value),color:el('rgbFits').checked}:undefined
         const lines=await inspectDng(files,masters,task.signal,msg=>report.textContent=msg,opt)
         task.signal.throwIfAborted()

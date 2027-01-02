@@ -448,6 +448,26 @@ def batch_test(browser,url,graph):
     p.set_input_files('#portModel',[])
     p.click('#portLibrary summary')
     p.fill('#sidRatio','2')
+    p.set_input_files('#portFiles',file('compressed.dng',bytes(header)+jpeg))
+    p.click('#portsCheck')
+    expect(p.locator('#portsReport')).to_contain_text('SID Sony s původními vahami · vstup vyhovuje')
+    expect(p.locator('#portsReport')).to_contain_text('vlastní ONNX vyžaduje nekomprimovaný Bayer')
+    p.click('#runPorts')
+    expect(p.locator('#labStatus')).to_contain_text('vstup SID')
+    with p.expect_download() as save:
+        p.click('#portResults a')
+    compressed=save.value.path().read_bytes()
+    result=p.evaluate("""async()=>{
+      const f=document.querySelector('#portFiles').files[0]
+      const {packSequence}=await import('./assets/rt/sequences.js')
+      const {negatives}=await import('./assets/rt/sequence-video.js')
+      const {displayMatrix}=await import('./assets/rt/dng-color.js')
+      const series=[1,2,3].map(n=>new File([f],n+'.dng'))
+      const {sensors}=await packSequence('brve',series,true,true,true)
+      const first=(await negatives(series,25).next()).value.raw
+      return [sensors[1].at(127,95),first.at(1,1),displayMatrix(sensors[1].colorProfile()).length,displayMatrix(first.colorProfile()).length]
+    }""")
+    assert result==[1000,1000,9,9],result
     p.set_input_files('#portFiles',file('sid.dng',dng(10,1000)))
     p.click('#portsCheck')
     expect(p.locator('#portsReport')).to_contain_text('SID pro vlastní ONNX · vstup vyhovuje')
@@ -455,7 +475,8 @@ def batch_test(browser,url,graph):
     expect(p.locator('#labStatus')).to_contain_text('vstup SID')
     with p.expect_download() as save:
         p.click('#portResults a')
-    values=struct.unpack('<12288f',save.value.path().read_bytes())
+    assert compressed==save.value.path().read_bytes()
+    values=struct.unpack('<12288f',compressed)
     assert max(abs(v-2*(1000-64)/(4095-64)) for v in values)<1e-6
     # Opset 17 Gather(R,G1,B) + nearest 2x, no learned parameters.
     import hashlib,json

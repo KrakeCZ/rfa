@@ -1,7 +1,7 @@
 // Classic TIFF with a single main or SubIFD Bayer image,
 // uncompressed unsigned strips or padded tiles. Never reinterpret a developed RGB preview.
 export function readCFA(buffer,role,{decode,metadata=false,bin,color=false}={}){
-  // Extended dimensions are confined to the Astro worker and its metadata check.
+  // Only callers with the lossless decoder opt in to extended Bayer input.
   const d=new DataView(buffer)
   const fail=reason=>{throw Error(role+' · '+reason)}
   const check=(ok,why='Vyžaduji nekomprimovaný DNG Bayer 2 × 2 v proužcích nebo dlaždicích.')=>{if(!ok)fail(why)}
@@ -177,9 +177,11 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false}={}){
         decode(new Uint8Array(buffer,start,sizes[i]),columns,height,bits,samples,w,i%across*columns,Math.floor(i/across)*rows)
       }catch(e){fail('Blok '+(i+1)+' · '+e.message)}
     }
-    // Keep only the decoded mosaic, not the original compressed file or its TIFF closures.
+    // Snapshot the optional display profile without retaining TIFF buffers.
+    let profile,profileError
+    if(!metadata&&color)try{profile=colorProfile()}catch(e){profileError=e.message}
     return decodedSensor({bits,tiled,iso,left,top,sourceWidth:w,sourceHeight:h,identity,w:right-left,h:bottom-top,
-      order,black,blackAt,maxBlack,white,exposure,compression},samples,table)
+      order,black,blackAt,maxBlack,white,exposure,compression},samples,table,profile,profileError)
   }
   return {compression,bits,tiled,iso,left,top,sourceWidth:w,sourceHeight:h,identity,w:right-left,h:bottom-top,order,black,blackAt,maxBlack,white,exposure,colorProfile,at(x,y){
     x+=left
@@ -194,7 +196,11 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false}={}){
     return linear((end<=16?v>>>(16-end):(v*256+d.getUint8(offset+2))>>>(24-end))&((1<<bits)-1))
   }}
 }
-function decodedSensor(info,samples,table){
+function decodedSensor(info,samples,table,profile,profileError){
+  if(profile||profileError)info.colorProfile=()=>{
+    if(profileError)throw Error(profileError)
+    return profile
+  }
   if(samples)info.at=(x,y)=>{
     const code=samples[(y+info.top)*info.sourceWidth+x+info.left]
     return table?table[Math.min(code,table.length-1)]:code

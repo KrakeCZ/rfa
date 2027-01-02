@@ -1,5 +1,5 @@
 // Opt-in only. Return metadata, never retain a readCFA pixel accessor across files.
-import {readCFA,astroGeometry} from './cfa.js?v=astro144'
+import {readCFA,astroGeometry} from './cfa.js?v=large150'
 import {decodeLossless as decode} from './lossless.js?v=astro144'
 const MiB=1048576
 async function describe(file,role,signal){
@@ -15,18 +15,17 @@ async function describe(file,role,signal){
 export async function inspectDng(files,masters=[],signal=new AbortController().signal,progress=()=>{},{bin=2,color=false}={}){
   if(!files.length)throw Error('Vyber DNG.')
   let restricted=''
-  let first,mismatch='',timeMismatch='',largest=0,total=0
+  let first,mismatch='',timeMismatch='',largest=0
   for(const [i,file] of files.entries()){
     const role='Snímek '+(i+1)
     progress(role+' / '+files.length)
     const raw=await describe(file,role,signal)
     first??=raw
-    if(raw.compression===7)restricted='komprimovaný Bayer podporuje jen Astro'
-    else if(raw.sourceWidth*raw.sourceHeight>16000000)restricted||='limit adaptéru 16 Mpx'
+    if(raw.compression===7)restricted='vlastní ONNX vyžaduje nekomprimovaný Bayer'
+    else if(raw.sourceWidth*raw.sourceHeight>16000000)restricted||='limit čtečky vlastního ONNX 16 Mpx'
     if(first.identity!==raw.identity)mismatch||=role+' má jiný snímač, ISO, výřez nebo kalibraci'
     if(first.exposure!==raw.exposure)timeMismatch||=role+' má jinou expozici'
     largest=Math.max(largest,file.size)
-    total+=file.size
   }
   let calibration=''
   for(const [key,file] of masters){
@@ -42,8 +41,8 @@ export async function inspectDng(files,masters=[],signal=new AbortController().s
   try{astroGeometry(w,h,bin,color)}catch(e){geometry=e.message}
   const size=largest>72*MiB?'limit 72 MiB na DNG':''
   const pattern=bayer==='RGGB'?'':'vyžaduje RGGB'
-  const sid=files.length!==1?'vyber jeden snímek':restricted||size||pattern
-  const brve=restricted||mismatch||timeMismatch||pattern||
+  const sid=files.length!==1?'vyber jeden snímek':pattern
+  const brve=mismatch||timeMismatch||pattern||
     (new Set(files.map(f=>f.name)).size!==files.length?'opakovaný název souboru':'')
   const line=(name,reason)=>name+' · '+(reason||'vstup vyhovuje')
   return [
@@ -52,9 +51,10 @@ export async function inspectDng(files,masters=[],signal=new AbortController().s
     line('Astro Bayer',mismatch||calibration||timeMismatch||geometry||(files.length>64?'nejvýše 64 snímků':'')),
     ...(!geometry?['Astro · '+bin+' × '+bin+' → '+w/bin+' × '+h/bin+' px'+(color?' RGB':' jas')]:[]),
     line('SID Sony s původními vahami',sid),
-    line('SID pro vlastní ONNX',sid||(w%32||h%32?'strany musí být dělitelné 32':'')),
-    line('BRVE LLRVD',brve||(files.length!==3?'vyber tři snímky':total>128*MiB?'celkem nejvýše 128 MiB':'')),
-    line('BRVE video',brve||(largest>42*MiB?'limit 42 MiB na DNG':w%4||h%4?'strany musí být dělitelné čtyřmi':'')),
+    line('SID · export tenzoru',sid||(w%32||h%32?'strany musí být dělitelné 32':'')),
+    line('SID pro vlastní ONNX',sid||restricted||size||(w%32||h%32?'strany musí být dělitelné 32':w*h>4194304||Math.max(w,h)>8192?'limit tenzorů 64 MiB nebo délka strany':'')),
+    line('BRVE LLRVD',brve||(files.length!==3?'vyber tři snímky':'')),
+    line('BRVE video',brve||(w%4||h%4?'strany musí být dělitelné čtyřmi':Math.max(w,h)>7680||Math.min(w,h)>4320?'vstup nejvýše 7680 × 4320 nebo na výšku':'')),
     'Ověřena struktura a metadata. Obsah pixelů, váhy, nastavení exportu a výkon se netestují.'
   ]
 }

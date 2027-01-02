@@ -20,25 +20,29 @@ export function nativeShape(family,count,w,h){
     if(count!==1)throw Error(family==='two-shots'?'Pro původní 2-Shots vyber jeden DNG.':'GLOW-FM-S používá jeden PNG nebo JPEG.')
   }else if(raw?count!==3:family!=='fastllve'||![3,5,7].includes(count))
     throw Error(raw?'BRVE LLRVD používá přesně tři DNG.':'FastLLVE používá 3, 5 nebo 7 obrázků.')
+  const limit=family==='brve'?52000000:16000000
   if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>16384||h>16384||
-     (raw?(w%2||h%2||w*h>16000000):w*h>2073600))
-    throw Error(raw?'Vyber sudé rozměry do 16 Mpx.':'Vyber RGB do 2 073 600 pixelů na snímek.')
+     (raw?(w%2||h%2||w*h>limit):w*h>2073600))
+    throw Error(raw?'Vyber sudé rozměry do '+limit/1000000+' Mpx.':'Vyber RGB do 2 073 600 pixelů na snímek.')
   return {input:raw?[1,count,h/2,w/2,4]:[1,count,h,w,3]}
 }
-export async function packSequence(family,files,simd,native=false){
+export async function packSequence(family,files,simd,native=false,color=false){
+  const extended=native&&family==='brve'
   const dimensions=native?nativeShape:sequenceShape
   const sensors=[]
   if(!files.length||files.length>15||new Set(files.map(f=>f.name)).size!==files.length||
-      files.reduce((s,f)=>s+f.size,0)>128*1048576)throw Error('Vyber různé snímky do 128 MiB celkem.')
+      (extended?files.length!==3||files.some(f=>f.size>128*1048576):files.reduce((s,f)=>s+f.size,0)>128*1048576))
+    throw Error(extended?'Vyber tři různě pojmenované DNG do 128 MiB každý.':'Vyber různé snímky do 128 MiB celkem.')
   const ordered=[...files].sort((a,b)=>a.name<b.name?-1:1)
   let shapes,data,identity,exposure,offset=0
   for(const file of ordered){
     let frame,w,h,bitmap
     try{
       if(family==='brve'||(native&&family==='two-shots')){
-        const {readCFA}=await import('../lab/cfa.js?v=raw107')
+        const {readCFA}=await import('../lab/cfa.js?v=large150')
         const {packSid}=await import('../lab/sid.js?v=raw107')
-        const raw=readCFA(await file.arrayBuffer(),family==='brve'?'BRVE':'2-Shots')
+        const decode=extended?(await import('../lab/lossless.js?v=astro144')).decodeLossless:undefined
+        const raw=readCFA(await file.arrayBuffer(),family==='brve'?'BRVE':'2-Shots',{decode,color:color&&sensors.length===1})
         if(identity&&(raw.identity!==identity||raw.exposure!==exposure))
           throw Error('BRVE vyžaduje stejný snímač, ISO, expozici a kalibraci.')
         identity=raw.identity

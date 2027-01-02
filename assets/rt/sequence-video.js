@@ -1,6 +1,6 @@
 import {openTemporal,previewRaw} from './temporal.js?v=p142'
-import {nativeShape} from './sequences.js?v=photo145'
-import {readCFA} from '../lab/cfa.js?v=raw107'
+import {nativeShape} from './sequences.js?v=large150'
+import {readCFA} from '../lab/cfa.js?v=large150'
 import {videoSize} from '../lab/video-size.js?v=sr103'
 import {temporaryVideo} from '../lab/video-store.js?v=seq104'
 
@@ -26,8 +26,8 @@ export async function* negatives(files,fps,disk=false){
     throw Error('BRVE · vyber alespoň dvě fotky JPG/JPEG nebo HEIF. Nemíchej je s DNG.')
   if(!(fps>=1&&fps<=60)||!files.length||(!disk&&files.length>900*fps)||
     new Set(files.map(f=>f.name)).size!==files.length||
-    files.some(f=>(!jpeg&&!f.name.toLowerCase().endsWith('.dng'))||f.size>42*1048576))
-    throw Error('Vyber různě pojmenované DNG nebo JPEG do 42 MiB každý, 1–60 FPS a nad 15 minut zapni zápis na disk.')
+    files.some(f=>(!jpeg&&!f.name.toLowerCase().endsWith('.dng'))||f.size>(jpeg?42:128)*1048576))
+    throw Error('Vyber různě pojmenované DNG do 128 MiB nebo JPEG/HEIF do 42 MiB každý, 1–60 FPS a nad 15 minut zapni zápis na disk.')
   let identity,exposure,i=0
   if(jpeg){
     const {jpegFrames}=await import('./brve-jpeg.js?v=photo145')
@@ -35,7 +35,8 @@ export async function* negatives(files,fps,disk=false){
     return
   }
   for(const file of [...files].sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))){
-    const raw=readCFA(await file.arrayBuffer(),file.name)
+    const {decodeLossless:decode}=await import('../lab/lossless.js?v=astro144')
+    const raw=readCFA(await file.arrayBuffer(),file.name,{decode,color:i===0})
     nativeShape('brve',3,raw.w,raw.h)
     if(raw.order.join()!=='0,1,1,2'||raw.w%4||raw.h%4)
       throw Error('BRVE video vyžaduje RGGB a rozměry dělitelné čtyřmi.')

@@ -86,7 +86,7 @@ async function attempt(signal,status,job){
 function execute(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=photo145',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=large150',{type:'module'})
     const stop=()=>finish(signal.reason)
     const fail=message=>finish(Error(message))
     const vsr=job.family==='realbasicvsr'&&!job.diagnostic

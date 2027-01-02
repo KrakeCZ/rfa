@@ -73,7 +73,7 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
     throw Error('BRVE JPEG · vyber původní váhy PTH bez JSON.')
   if(diagnostic==='clip'){
     if(family!=='brve'||!video||!file||manifest||gpu)throw Error('Neplatný test úseku BRVE.')
-    const {probeClip}=await import('./brve-clip.js?v=photo145')
+    const {probeClip}=await import('./brve-clip.js?v=large150')
     return [await probeClip(file,inputs,clipCount,progress=>postMessage({progress}))]
   }
   if(diagnostic){
@@ -96,40 +96,60 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
   if(video){
     if(!['brve','fastllve','realbasicvsr'].includes(family)||sid||!file||manifest)
       throw Error('Pro video vyber původní váhy FastLLVE, RealBasicVSR nebo BRVE a nech JSON prázdný.')
-    const {sequenceVideo}=await import('./sequence-video.js?v=photo145')
+    const {sequenceVideo}=await import('./sequence-video.js?v=large150')
     return [await sequenceVideo(family,file,inputs,{...video,gpu,color,decoder},(progress,fraction)=>postMessage({progress,fraction}))]
   }
   let packed
   if(family){
     if(sid)throw Error('Vyber pouze jednu rodinu.')
-    const {packSequence}=await import('./sequences.js?v=photo145')
+    const {packSequence}=await import('./sequences.js?v=large150')
     const native=!!file&&!manifest&&['brve','fastllve','two-shots','glow-fm'].includes(family)
-    packed=jpeg?await (await import('./brve-jpeg.js?v=photo145')).packJpeg(inputs):await packSequence(family,inputs,simd,native)
+    packed=jpeg?await (await import('./brve-jpeg.js?v=photo145')).packJpeg(inputs):await packSequence(family,inputs,simd,native,color)
     if(native){
+      if(family==='brve'&&!jpeg){
+        const {brveStill}=await import('./brve-still.js')
+        let convert
+        if(color){
+          const {displayMatrix,colorPreview}=await import('./dng-color.js')
+          const matrix=displayMatrix(packed.sensors[1].colorProfile())
+          convert=values=>colorPreview(values,matrix)
+        }
+        const output=await brveStill(file,packed,progress=>postMessage({progress,family}),gpu,decoder,convert)
+        return [{...output,calibrated:!!color}]
+      }
       const {runTemporal,previewRaw}=await import('./temporal.js?v=brve124')
-      const calibrated=!jpeg&&color&&family==='brve'
-      const colors=calibrated&&await import('./dng-color.js')
-      const matrix=calibrated&&colors.displayMatrix(packed.sensors[1].colorProfile())
       const {name,shape,values,raw,quality}=await runTemporal(family,file,packed,progress=>postMessage({progress,family}),ratio,gpu,decoder)
-      const output={name:jpeg?'brve-jpeg-experiment-'+inputs.length:name,shape,quality,blob:new Blob([values]),raw,calibrated}
-      try{Object.assign(output,await rgbPreview(matrix?colors.colorPreview(values,matrix):raw?previewRaw(values):values,shape))}
+      const output={name:jpeg?'brve-jpeg-experiment-'+inputs.length:name,shape,quality,blob:new Blob([values]),raw,calibrated:false}
+      try{Object.assign(output,await rgbPreview(raw?previewRaw(values):values,shape))}
       catch{output.previewFailed=true}
       return [output]
     }
     if(!file&&!manifest)return [{name:family,shape:packed.shape,blob:new Blob([packed.data]),backend:family}]
   }
   if(sid){
-    if(inputs.length!==1||!inputs[0].name.toLowerCase().endsWith('.dng')||inputs[0].size>72*1048576)
-      throw Error('SID vyžaduje jeden Bayer DNG do 72 MiB.')
-    const {readCFA}=await import('../lab/cfa.js?v=raw107')
-    const {packSid}=await import('../lab/sid.js?v=raw107')
-    const raw=readCFA(await inputs[0].arrayBuffer(),'SID')
+    const cap=manifest?72:128
+    if(inputs.length!==1||!inputs[0].name.toLowerCase().endsWith('.dng')||inputs[0].size>cap*1048576)
+      throw Error('SID vyžaduje jeden Bayer DNG do '+cap+' MiB.')
+    const {readCFA}=await import('../lab/cfa.js?v=large150')
+    const {packSid,sidBands}=await import('../lab/sid.js?v=large150')
+    const decode=manifest?undefined:(await import('../lab/lossless.js?v=astro144')).decodeLossless
+    const raw=readCFA(await inputs[0].arrayBuffer(),'SID',{decode})
     if(file&&!manifest){
       const {runSony}=await import('./sony.js?v=run115')
       return [await runSony(file,raw,ratio,simd,progress=>postMessage({progress}),gpu)]
     }
+    if(!file&&!manifest){
+      const parts=[]
+      let backend
+      for(const band of sidBands(raw,ratio,simd)){
+        parts.push(new Blob([band.data]))
+        backend=band.backend
+      }
+      const blob=new Blob(parts)
+      if(blob.size!==raw.w*raw.h*4)throw Error('Neúplný tenzor SID.')
+      return [{name:'sid',shape:[1,raw.h/2,raw.w/2,4],blob,backend}]
+    }
     packed=packSid(raw,ratio,simd)
-    if(!file&&!manifest)return [{name:'sid',shape:packed.shape,blob:new Blob([packed.data]),backend:packed.backend}]
   }
   if(!file?.size||file.size>128*1048576||!manifest?.size||manifest.size>16384)throw Error('Vyber ONNX do 128 MiB a profil JSON do 16 KiB.')
   const profile=resolveProfile(JSON.parse(await manifest.text()),packed,family)

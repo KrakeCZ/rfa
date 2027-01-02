@@ -1157,3 +1157,21 @@ import {inspectDng} from '../assets/lab/dng-check.js'
   await assert.rejects(render([fits(field,1,64),fits(new Float32Array(4096),1,64)],{align:true}),/hvězd/)
   console.log('Native full FITS calibration, shift, rotation, invalid flat and mismatch guards passed')
 }
+
+{
+  assert.deepEqual(nativeShape('brve',3,8000,6500).input,[1,3,3250,4000,4])
+  assert.throws(()=>nativeShape('brve',3,8000,6502))
+  assert.throws(()=>nativeShape('two-shots',1,8000,6500))
+  const {sidBands}=await import('../assets/lab/sid.js')
+  const sensor={w:1024,h:1056,order:[0,1,1,2],black:[64,60,62,61],white:4095,
+    at:(x,y)=>(x*9+y*17)%4096}
+  for(const simd of [true,false]){
+    const chunks=[...sidBands(sensor,2,simd)]
+    assert.ok(chunks.length>1)
+    const actual=new Float32Array(await new Blob(chunks.map(x=>x.data)).arrayBuffer())
+    assert.deepEqual(actual,packSid(sensor,2,simd).data)
+    sensor.blackAt=(x,y)=>60+(x+y)%11
+    sensor.maxBlack=70
+  }
+  console.log('SID strip tensor order and BRVE native dimension limits passed')
+}
