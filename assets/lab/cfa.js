@@ -6,7 +6,7 @@ import {checkXL,loadXL} from './jxl.js'
 export async function readBayer(buffer,role,options){
   return readCFA(buffer,role,{...options,load:loadXL})
 }
-export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load,source,auto=false}={}){
+export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load,source,auto=false,stack=false}={}){
   // Only callers with the lossless decoder opt in to extended Bayer input.
   const d=new DataView(buffer)
   const fail=reason=>{throw Error(role+' · '+reason)}
@@ -76,7 +76,7 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load,
   if(tiled)check(![273,278,279].some(id=>main.has(id)),'DNG kombinuje proužky a dlaždice.')
   const w=num(256),h=num(257)
   const compression=num(259,1)
-  if(auto&&w*h<=52000000&&source.size<=(compression===1?60:128)*1048576)return null
+  if(auto&&w*h<=(stack?4194304:52000000)&&source.size<=(stack?8:compression===1?60:128)*1048576)return null
   const xl=compression===52546||compression===50002
   if(xl){
     check(decode&&(metadata||load||source),'JPEG XL vyžaduje Astro Bayer, SID bez vlastního ONNX nebo původní BRVE.')

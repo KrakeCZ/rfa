@@ -1,6 +1,6 @@
 // Opt-in only. Return metadata, never retain a readCFA pixel accessor across files.
-import {astroGeometry} from './cfa.js?v=tiles155'
-import {openBayer} from './bayer-file.js?v=tiles155'
+import {astroGeometry} from './cfa.js?v=stream156'
+import {openBayer} from './bayer-file.js?v=stream156'
 import {displayMatrix} from '../rt/dng-color.js?v=color153'
 const MiB=1048576
 async function describe(file,role,signal,color=false){
@@ -63,7 +63,7 @@ export async function inspectDng(files,masters=[],signal=new AbortController().s
     'Aktivní oblast '+w+' × '+h+' px od ['+left+', '+top+'] · ISO '+iso+' · '+exposure+' s · černá '+black+' · bílá '+white,
     line('Astro Bayer',mismatch||calibration||timeMismatch||geometry||(files.length>64?'nejvýše 64 snímků':'')),
     ...(!geometry?['Astro · '+bin+' × '+bin+' → '+w/bin+' × '+h/bin+' px'+(color?' RGB':' jas')]:[]),
-    line('FITS · plná Bayerova mozaika',calibration||(files.length!==1?'vyber jeden snímek':Math.ceil(w*h*4/MiB)+' MiB dat · bez RGB a zarovnání')),
+    line('FITS · plná Bayerova mozaika',mismatch||calibration||timeMismatch||(files.length>8?'nejvýše 8 snímků':Math.ceil(w*h*4/MiB)+' MiB dat · bez RGB a zarovnání'+(files.length>1?' · potvrď shodu polohy':'' ))),
     line('SID Sony s původními vahami',sid),
     ...(w*h>52000000?['Velký výstup · SID Sony bez PNG '+Math.ceil(w*h*12/MiB)+' MiB · sid.f32 nebo BRVE RAW '+Math.ceil(w*h*4/MiB)+' MiB · ověř volné místo a paměť.']:[]),
     line('SID · export tenzoru',sid||pattern||(w%32||h%32?'strany musí být dělitelné 32':'')),

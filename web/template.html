@@ -238,6 +238,7 @@
        </div>
       <a href="https://github.com/KrakeCZ/rfa/blob/main/docs/STUDIO.md">Formát profilu a příklad ↗</a>
       <button id="probePorts" hidden>Otestovat WebGPU proti CPU</button>
+      <label class="check" hidden><input type="checkbox" autocomplete="off" id="floatDisk"> Zapisovat .f32 po pruzích do dočasného úložiště prohlížeče · doporučeno pro velké DNG. Po dokončení soubor stáhni.</label>
       <button id="runPorts">Spustit adaptér</button><div id="portResults"></div>
      </details>
      <details id="performanceBox">
@@ -357,8 +358,9 @@
        <small>JPEG XL vyžaduje samostatné bloky do 4 194 304 pixelů, bez ztrátové komprese. Bayer 10/12/14/16 bitů. Do 210 Mpx a 512 MiB i s podporovanou kompresí. Nad 52 Mpx nebo 128 MiB nejvýše 4 194 304 pixelů a 16 MiB na komprimovaný blok. Nejdelší strana 16 384 px. Proužky a dlaždice bez komprese nebo s bezeztrátovým JPEG SOF3 či JPEG XL. Vyžaduje model snímače, ISO a čas expozice. Bias, Dark a Flat také v DNG. Bez vyvážení bílé.</small>
        <label hidden id="cfaBlock">Velikost bloku Bayer
         <select id="cfaBin"><option value="2">2 × 2 · více detailů</option><option value="4">4 × 4 · průměr čtyř buněk</option><option value="8">8 × 8 · až 210 Mpx na vstupu</option></select>
-        <small>Výstup do 8 Mpx pro jas nebo 4 Mpx pro RGB. Strany aktivní oblasti musí být dělitelné velikostí bloku. Pro 200 Mpx zvol 8 × 8. Pro plnou mozaiku vyber jeden DNG, vypni RGB, zarovnání, HDR a vyřazování. Velikost bloku se pak nepoužije. Výstup má asi 4 bajty na pixel, pro 200 Mpx přibližně 763 MiB.</small>
+        <small>Výstup do 8 Mpx pro jas nebo 4 Mpx pro RGB. Strany aktivní oblasti musí být dělitelné velikostí bloku. Pro 200 Mpx zvol 8 × 8. Pro plnou mozaiku vyber 1 až 8 DNG se stejnou expozicí a kalibrací, vypni RGB, zarovnání, HDR a vyřazování. Velikost bloku se pak nepoužije. Výstup má asi 4 bajty na pixel, pro 200 Mpx přibližně 763 MiB.</small>
        </label>
+       <label hidden class="check"><input type="checkbox" id="fixedBayer" autocomplete="off"> Plná mozaika · potvrzuji, že scéna leží na stejných pixelech ve všech snímcích. Průměr bez zarovnání může rozmazat pohyb i hvězdy.</label>
        <label class="check"><input type="checkbox" id="rgbFits"> Zachovat barvy · RGB FITS</label>
        <small>Tři lineární roviny R, G, B. Při skládání s náhledem do 4 Mpx. Zarovnání je společné podle jasu. Vypni ořezaný průměr. Sigma-clipping vyřazuje celou trojici RGB při odchylce v kterémkoli kanálu. Studio znovu otevře FITS označený CTYPE3 = RGB.</small>
        <label class="check"><input type="checkbox" id="alignFits"> Zarovnat hvězdy · posun a rotace</label>

@@ -1341,7 +1341,7 @@ import {inspectDng} from '../assets/lab/dng-check.js'
     const retried=await run({handle})
     assert.equal(aborted,true)
     assert.deepEqual(await retried.blob.arrayBuffer(),await (await run({})).blob.arrayBuffer())
-    await assert.rejects(run({rgb:true}),/jeden DNG/)
+    await assert.rejects(run({rgb:true}),/vypni RGB/)
   }finally{
     if(saved)Object.defineProperty(globalThis,'navigator',saved)
     else delete globalThis.navigator
@@ -1376,4 +1376,42 @@ import {inspectDng} from '../assets/lab/dng-check.js'
   }
   const short={...file,slice:(start,end)=>start?new Blob([bytes.subarray(2)]):file.slice(start,end)}
   await assert.rejects((await openBayer(short,'test')).load(0,4),/Neúplný blok/)
+}
+
+{
+  const {meanSensor,calibrateFile}=await import('../assets/lab/bayer-file.js')
+  const sensor=at=>({w:4,h:2,identity:'same',exposure:2,white:1000,black:10,at})
+  const a=sensor(x=>[30,1000,10,NaN][x])
+  const b=sensor(x=>[31,90,1000,1000][x])
+  const full=meanSensor([a,b])
+  let samples
+  await calibrateFile(full,{dark:sensor(()=>20)},false,1,buf=>{
+    samples=Array.from({length:8},(_,i)=>new DataView(buf).getFloat32(i*4))
+  })
+  assert.deepEqual(samples,[10.5,70,-10,NaN,10.5,70,-10,NaN])
+  assert.throws(()=>meanSensor([a,{...b,identity:'other'}]),/shodný/)
+  assert.throws(()=>meanSensor([a,{...b,exposure:1}]),/EXPTIME/)
+}
+{
+  const {floatOutput}=await import('../assets/rt/float-output.js')
+  const result=new Uint8Array(12)
+  let aborted=0,closed=0
+  const handle={
+    async createWritable(){return {
+      async write({position,data}){await Promise.resolve();result.set(new Uint8Array(data.buffer,data.byteOffset,data.byteLength),position)},
+      async abort(){aborted++},async close(){closed++}
+    }},
+    async getFile(){return new Blob([result])}
+  }
+  for(const reverse of [true,false]){
+    const values=Float32Array.of(1,2,3)
+    const out=await floatOutput(handle,12,reverse,async write=>{
+      for(const row of reverse?[1,0]:[0,1])await write(values.subarray(row,row?3:1),row*4)
+      return {}
+    })
+    assert.deepEqual(new Float32Array(await out.blob.arrayBuffer()),values)
+  }
+  await assert.rejects(floatOutput(handle,12,false,write=>write(Float32Array.of(1),4)),/Nesouvislé/)
+  await assert.rejects(floatOutput(handle,12,false,write=>write(Float32Array.of(1),0)),/Neúplný/)
+  assert.deepEqual([closed,aborted],[2,2])
 }

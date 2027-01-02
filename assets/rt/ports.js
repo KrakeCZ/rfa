@@ -67,7 +67,7 @@ async function rgbPreview(data,[,h,w]){
   ctx.putImageData(rgba,0,0)
   return {png:await canvas.convertToBlob({type:'image/png'}),clipped}
 }
-async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,decoder,diagnostic,clipCount}){
+async function run({file,manifest,inputs,floatHandle,sid,ratio,simd,family,video,gpu,color,decoder,diagnostic,clipCount}){
   const jpeg=family==='brve'&&inputs.some(f=>/\.(?:jpe?g|heic|heif)$/i.test(f.name))
   if(jpeg&&(!diagnostic||diagnostic==='clip')&&(!file||manifest))
     throw Error('BRVE JPEG · vyber původní váhy PTH bez JSON.')
@@ -79,7 +79,7 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
   if(diagnostic){
     if(!file||manifest||!gpu)throw Error('Pro test vyber původní váhy bez profilu JSON.')
     if(sid){
-      const {sonyGraph}=await import('./sony.js?v=tiles155')
+      const {sonyGraph}=await import('./sony.js?v=stream156')
       const {checkedGraph}=await import('./checked-graph.js?v=run115')
       const graph=await checkedGraph(await sonyGraph(file),true)
       try{
@@ -102,19 +102,22 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
   let packed
   if(family){
     if(sid)throw Error('Vyber pouze jednu rodinu.')
-    const {packSequence}=await import('./sequences.js?v=tiles155')
+    const {packSequence}=await import('./sequences.js?v=stream156')
     const native=!!file&&!manifest&&['brve','fastllve','two-shots','glow-fm'].includes(family)
     packed=jpeg?await (await import('./brve-jpeg.js?v=photo145')).packJpeg(inputs):await packSequence(family,inputs,simd,native,color)
     if(native){
       if(family==='brve'&&!jpeg){
-        const {brveStill}=await import('./brve-still.js?v=tiles155')
+        const {brveStill}=await import('./brve-still.js?v=stream156')
         let convert
         if(color){
           const {displayMatrix,colorPreview}=await import('./dng-color.js?v=color153')
           const matrix=displayMatrix(packed.sensors[1].colorProfile())
           convert=values=>colorPreview(values,matrix)
         }
-        const output=await brveStill(file,packed,progress=>postMessage({progress,family}),gpu,decoder,convert)
+        const {floatOutput}=await import('./float-output.js')
+        const raw=packed.sensors[0]
+        const output=await floatOutput(floatHandle,raw.w*raw.h*4,raw.flipY,
+          save=>brveStill(file,packed,progress=>postMessage({progress,family}),gpu,decoder,convert,save))
         return [{...output,calibrated:!!color}]
       }
       const {runTemporal,previewRaw}=await import('./temporal.js?v=brve124')
@@ -131,23 +134,32 @@ async function run({file,manifest,inputs,sid,ratio,simd,family,video,gpu,color,d
     if(inputs.length!==1||!inputs[0].name.toLowerCase().endsWith('.dng')||inputs[0].size>cap*1048576)
       throw Error('SID vyžaduje jeden Bayer DNG do '+cap+' MiB.')
     const {readBayer}=await import('../lab/cfa.js?v=color153')
-    const {packSid,sidFileBands}=await import('../lab/sid.js?v=tiles155')
+    const {packSid,sidFileBands}=await import('../lab/sid.js?v=stream156')
     const raw=manifest?await readBayer(await inputs[0].arrayBuffer(),'SID')
-      :await (await import('../lab/bayer-file.js?v=tiles155')).openBayer(inputs[0],'SID')
+      :await (await import('../lab/bayer-file.js?v=stream156')).openBayer(inputs[0],'SID')
     if(file&&!manifest){
-      const {runSony}=await import('./sony.js?v=tiles155')
-      return [await runSony(file,raw,ratio,simd,progress=>postMessage({progress}),gpu)]
+      const {runSony}=await import('./sony.js?v=stream156')
+      const {floatOutput}=await import('./float-output.js')
+      const {asRGGB}=await import('./bayer.js')
+      return [await floatOutput(floatHandle,raw.w*raw.h*12,asRGGB(raw).flipY,
+        save=>runSony(file,raw,ratio,simd,progress=>postMessage({progress}),gpu,save))]
     }
     if(!file&&!manifest){
-      const parts=[]
-      let backend
-      for await(const band of sidFileBands(raw,ratio,simd)){
-        parts.push(new Blob([band.data]))
-        backend=band.backend
-      }
-      const blob=new Blob(parts)
-      if(blob.size!==raw.w*raw.h*4)throw Error('Neúplný tenzor SID.')
-      return [{name:'sid',shape:[1,raw.h/2,raw.w/2,4],blob,backend}]
+      const {floatOutput}=await import('./float-output.js')
+      return [await floatOutput(floatHandle,raw.w*raw.h*4,false,async save=>{
+        const parts=[]
+        let backend,offset=0
+        for await(const band of sidFileBands(raw,ratio,simd)){
+          if(save)await save(band.data,offset)
+          else parts.push(new Blob([band.data]))
+          offset+=band.data.byteLength
+          backend=band.backend
+          if(raw.load||save)postMessage({progress:'SID · '+Math.round(offset*100/(raw.w*raw.h*4))+' %',fraction:offset/(raw.w*raw.h*4)})
+        }
+        const blob=save?undefined:new Blob(parts)
+        if(!save&&blob.size!==raw.w*raw.h*4)throw Error('Neúplný tenzor SID.')
+        return {name:'sid',shape:[1,raw.h/2,raw.w/2,4],blob,backend}
+      })]
     }
     packed=packSid(raw,ratio,simd)
   }

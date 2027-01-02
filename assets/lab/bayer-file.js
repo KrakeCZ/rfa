@@ -1,5 +1,5 @@
 import {checkXL,loadXL} from './jxl.js'
-import {readCFA,readBayer,calibrationBands} from './cfa.js?v=tiles155'
+import {readCFA,readBayer,calibrationBands} from './cfa.js?v=stream156'
 import {decodeLossless as decode} from './lossless.js?v=astro144'
 
 const MiB=1048576
@@ -136,16 +136,42 @@ export async function calibrateFile(light,masters,color,bin,write,progress){
   }
 }
 
+// Shared exposure, black corrections, dark and flat make calibration affine.
+// Average valid linearized codes in double precision before the shared correction.
+export function meanSensor(lights){
+  const first=lights[0]
+  if(lights.length===1)return first
+  for(const light of lights.slice(1)){
+    if(light.identity!==first.identity)throw Error('Mozaiky vyžadují shodný snímač, ISO, výřez, Bayer a kalibraci.')
+    if(light.exposure!==first.exposure)throw Error('Plné mozaiky vyžadují stejný EXPTIME.')
+  }
+  return {...first,async load(y,n){
+    for(const light of lights)if(light.load)await light.load(y,n)
+  },at(x,y){
+    let sum=0,count=0
+    for(const light of lights){
+      const value=light.at(x,y)
+      if(Number.isFinite(value)&&value<first.white){sum+=value;count++}
+    }
+    return count?sum/count:NaN
+  }}
+}
+
 export async function mosaic(files,opt,trim,notify){
-  if(files.length!==1||opt.rgb||opt.align||opt.hdr||opt.reject||opt.sigma||trim)
-    throw Error('Pro plnou Bayerovu mozaiku vyber jeden DNG a vypni RGB, zarovnání, HDR a vyřazování.')
-  const raw=await openBayer(files[0],'Snímek')
+  if(files.length<1||files.length>8)throw Error('Pro plnou mozaiku vyber 1 až 8 DNG.')
+  if(files.length>1&&!opt.fixed)throw Error('Potvrď, že jsou snímky zarovnané na stejných pixelech snímače.')
+  if(opt.rgb||opt.align||opt.hdr||opt.reject||opt.sigma||trim)
+    throw Error('Pro plnou Bayerovu mozaiku vypni RGB, zarovnání, HDR a vyřazování.')
+  const lights=[],options={stack:files.length>1}
+  for(const file of files)lights.push(await openBayer(file,file.name,options))
+  const raw=meanSensor(lights)
   const {w,h,order,exposure,iso}=raw
   const masters={}
-  for(const key of ['bias','dark','flat'])if(opt[key])masters[key]=await openBayer(opt[key],key)
+  for(const key of ['bias','dark','flat'])if(opt[key])masters[key]=await openBayer(opt[key],key,options)
   const pattern=[2,3,0,1].map(k=>'RGB'[order[k]]).join('')
   const cards={SIMPLE:'T',BITPIX:-32,NAXIS:2,NAXIS1:w,NAXIS2:h,BAYERPAT:"'"+pattern+"'",
     ROWORDER:"'BOTTOM-UP'",BINNING:1,SRCFMT:"'DNG'",BUNIT:"'ADU'",EXPTIME:exposure,ISOSPEED:iso,
+    NCOMBINE:files.length,...(options.stack?{COMBINE:"'MEAN'",EXPTOTAL:files.length*exposure}:{}),
     BIASCOR:masters.bias&&(!masters.dark||masters.flat)?'T':'F',DARKCOR:masters.dark?'T':'F',FLATCOR:masters.flat?'T':'F'}
   const header=Object.entries(cards).map(([k,v])=>{
     const value=String(v)
@@ -165,11 +191,11 @@ export async function mosaic(files,opt,trim,notify){
   try{
     if(handle)stream=await handle.createWritable()
     await write(new TextEncoder().encode(header.padEnd(2880)))
-    await calibrateFile(raw,masters,false,1,write,f=>notify({stage:'Kalibruji Bayerovu mozaiku',fraction:f}))
+    await calibrateFile(raw,masters,false,1,write,f=>notify({stage:options.stack?'Průměruji '+files.length+' mozaik':'Kalibruji Bayerovu mozaiku',fraction:f}))
     if(size>2880+w*h*4)await write(new Uint8Array(size-2880-w*h*4))
     if(stream){await stream.close();stream=null}
     const blob=handle?(await handle.getFile()).slice(0,undefined,'application/fits'):new Blob(parts,{type:'application/fits'})
     if(blob.size!==size)throw Error('Neúplná mozaika FITS.')
-    return {blob,w,h,used:1,bayer:pattern,logs:['Kalibrovaná mozaika · '+pattern+' od prvního uloženého řádku · 32bitový FITS']}
+    return {blob,w,h,used:files.length,bayer:pattern,logs:['Kalibrovaná mozaika · '+pattern+' od prvního uloženého řádku · 32bitový FITS']}
   }finally{if(stream)await stream.abort().catch(()=>{})}
 }

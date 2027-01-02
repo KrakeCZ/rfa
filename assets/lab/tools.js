@@ -2,7 +2,7 @@ import {srModels} from '../rt/known.js?v=bulk117'
 import {supported,removeUnused,diskBudget,reserveVideo} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr116'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=tiles155'
+import {ports,showPorts} from './ports.js?v=stream156'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -23,7 +23,7 @@ function clearDraft(){
 }
 function fits(files,signal,status,full,handle) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=tiles155',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=stream156',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -51,7 +51,7 @@ function fits(files,signal,status,full,handle) {
       else end(data)
     }
     worker.postMessage({files,preview:el('quickFits').checked,trim:el('trimFits').checked,opt:{
-      full,handle,cfa:el('cfaFits').checked,bin:Number(el('cfaBin').value),rgb:el('rgbFits').checked,align:el('alignFits').checked,simd:el('simdFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
+      full,handle,fixed:el('fixedBayer').checked,cfa:el('cfaFits').checked,bin:Number(el('cfaBin').value),rgb:el('rgbFits').checked,align:el('alignFits').checked,simd:el('simdFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
       hdr:el('hdrFits').checked,white:el('whiteFits').valueAsNumber,
       dark:el('darkFits').files[0],bias:el('biasFits').files[0],flat:el('flatFits').files[0]}})
   })
@@ -82,7 +82,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       const masters=name==='astro'?['bias','dark','flat'].map(k=>[k,el(k+'Fits').files[0]]):[]
       try{
         report.textContent='Načítám metadata…'
-        const {inspectDng}=await import('./dng-check.js?v=tiles155')
+        const {inspectDng}=await import('./dng-check.js?v=stream156')
         const opt=name==='astro'?{bin:Number(el('cfaBin').value),color:el('rgbFits').checked}:undefined
         const lines=await inspectDng(files,masters,task.signal,msg=>report.textContent=msg,opt)
         task.signal.throwIfAborted()
@@ -406,7 +406,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         showPorts()
         const outputs=await ports(signal,status)
         if(signal.aborted)await outputs[0]?.dispose?.()
-        else disposeVideo=outputs[0]?.dispose
+        else if(!outputs[0]?.disk)disposeVideo=outputs[0]?.dispose
         signal.throwIfAborted()
         if(outputs[0]?.ext){
           const {blob,ext,info}=outputs[0]
@@ -446,7 +446,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         let data,lease
         const full=task==='fullFits'
         try{
-          if(full&&el('cfaFits').checked&&files.length===1&&supported())
+          if(full&&el('cfaFits').checked&&files.length<=8&&supported())
             lease=await reserveVideo().catch(()=>null)
           signal.throwIfAborted()
           data=await fits(files,signal,status,full,lease?.handle)
@@ -746,6 +746,8 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el('decoderRow').hidden=kind!=='brve'||!el('portGPU').checked
     el('verifyRow').hidden=el('decoderRow').hidden||['deep','full','local','sparse','independent','fusion'].includes(el('portDecoder').value)
     const jpeg=kind==='brve'&&[...el('portFiles').files].some(f=>/\.(?:jpe?g|heic|heif)$/i.test(f.name))
+    el('floatDisk').parentElement.hidden=!supported()||el('sequenceOutput').value==='video'||
+      !(kind==='sid'||kind==='brve'&&!jpeg&&model.files.length)
     el('colorRow').hidden=kind!=='brve'||jpeg
     el('jpegHelp').hidden=kind!=='brve'||el('sequenceOutput').value==='video'
     el('brveHelp').hidden=kind!=='brve'||jpeg||el('sequenceOutput').value==='video'
@@ -868,7 +870,11 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
     el(id).onchange=()=>{
       const files=el(id).files
       el(label).textContent=files.length>1?files.length+' souborů':files[0]?.name||''
-      if(id==='fits')el('fullFits').disabled=!files.length
+      if(id==='fits'){
+        el('fullFits').disabled=!files.length
+        el('fixedBayer').checked=false
+        el('fixedBayer').parentElement.hidden=!el('cfaFits').checked||files.length<2
+      }
       if(id==='clip')inspectClip(files[0])
       el(button).disabled=!files.length
       clear()
@@ -893,7 +899,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   }
   window.addEventListener('pagehide',event=>{
     cancel()
-    if(!event.persisted)disposeVideo?.()
+    if(!event.persisted){disposeVideo?.();showPorts()}
   })
   return {describe,settings,validateWeight,glowFile,openWeight,weightFile:kind=>portKind()===kind?model.files[0]:undefined,get busy(){return !!controller},reset(img,demo){
     cancel()

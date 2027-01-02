@@ -73,9 +73,11 @@ export async function ports(signal,status,diagnostic=false){
   return outputs
 }
 async function attempt(signal,status,job){
-  const lease=job.video?.disk?await reserveVideo():null
+  const disk=!job.video&&!job.manifest&&!el('floatDisk').parentElement.hidden&&el('floatDisk').checked
+  const lease=job.video?.disk||disk?await reserveVideo():null
   try{
-    const outputs=await execute(signal,status,lease?{...job,video:{...job.video,handle:lease.handle}}:job)
+    const outputs=await execute(signal,status,disk?{...job,floatHandle:lease.handle}:lease?{...job,video:{...job.video,handle:lease.handle}}:job)
+    if(disk&&!outputs[0].disk)throw Error('Adaptér nepodporuje zápis .f32 na disk.')
     if(lease)outputs[0].dispose=lease.dispose
     return outputs
   }catch(error){
@@ -86,7 +88,7 @@ async function attempt(signal,status,job){
 function execute(signal,status,job){
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted()
-    const worker=new Worker('./assets/rt/ports.js?v=tiles155',{type:'module'})
+    const worker=new Worker('./assets/rt/ports.js?v=stream156',{type:'module'})
     const stop=()=>finish(signal.reason)
     const fail=message=>finish(Error(message))
     const vsr=job.family==='realbasicvsr'&&!job.diagnostic
@@ -114,10 +116,13 @@ function execute(signal,status,job){
       if(data.retryCPU)return fail(data.error)
       finish(data.error&&Error(data.error),data.outputs)
     }
-    try{worker.postMessage(job)}catch(error){finish(null,error)}
+    try{worker.postMessage(job)}catch(error){finish(error)}
   })
 }
+let releaseFloat
 export function showPorts(outputs=[]){
+  releaseFloat?.()
+  releaseFloat=outputs[0]?.disk?outputs[0].dispose:null
   const list=el('portResults')
   for(const a of list.querySelectorAll('a'))URL.revokeObjectURL(a.href)
   list.replaceChildren()
@@ -127,6 +132,7 @@ export function showPorts(outputs=[]){
     a.download=backend?name+'.f32':(i+1)+'-'+name.replace(/[^a-zA-Z0-9_-]/g,'_')+'.f32'
     a.textContent=(backend?backend+' · ':'')+'Uložit '+name+' · '+(shape.join(' × ')||'skalár')
     list.append(a)
+    if(outputs[i].disk)list.append('Dočasný soubor · '+(blob.size/1048576).toFixed(1)+' MiB · ulož před změnou vstupů.')
     if(png){
       const save=document.createElement('a'),img=document.createElement('img')
       save.href=URL.createObjectURL(png)

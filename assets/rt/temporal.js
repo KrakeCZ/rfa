@@ -115,7 +115,7 @@ export async function blendFrames({data,shape,sensors,images},predict,report,{ed
     if(!writeRows)continue
     // Nothing below the next origin can contribute to these rows.
     const pixels=((ys[index+1]??h)-y)*scale*W
-    writeRows(normalize(pixels),y*scale)
+    await writeRows(normalize(pixels),y*scale)
     for(const [array,n] of [[sums,pixels*c],[weights,pixels]]){
       array.copyWithin(0,n)
       array.fill(0,array.length-n)

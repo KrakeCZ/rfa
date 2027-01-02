@@ -42,7 +42,7 @@ export function* regions(w,h,core=512){
   }
 }
 
-export async function runSony(file,raw,ratio,simd,report,gpu=false){
+export async function runSony(file,raw,ratio,simd,report,gpu=false,save){
   const {w,h}=raw
   raw=asRGGB(raw)
   const bytes=await sonyGraph(file)
@@ -71,7 +71,8 @@ export async function runSony(file,raw,ratio,simd,report,gpu=false){
       }
       if(x+cw===w){
         const outY=restoreBand(band,w,h,3,y,raw)
-        chunks.push(new Blob([band]))
+        if(save)await save(band,outY*w*12)
+        else chunks.push(new Blob([band]))
         if(ctx)try{
           const pixels=ctx.createImageData(w,ch)
           for(let i=0,j=0;i<band.length;j+=4){
@@ -89,7 +90,7 @@ export async function runSony(file,raw,ratio,simd,report,gpu=false){
       report(++done+' / '+total)
     }
   }finally{await graph.close()}
-  const output={quality:graph.quality,name:'sid-sony-rgb',shape:[1,h,w,3],blob:new Blob(raw.flipY?chunks.reverse():chunks),clipped}
+  const output={quality:graph.quality,name:'sid-sony-rgb',shape:[1,h,w,3],blob:save?undefined:new Blob(raw.flipY?chunks.reverse():chunks),clipped}
   try{output.png=await ctx.canvas.convertToBlob({type:'image/png'})}
   catch{output.previewFailed=true}
   return output

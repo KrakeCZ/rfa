@@ -94,7 +94,7 @@ async function decode(file,opt,role){
 export async function fullExport(files,opt,trim,notify=postMessage){
   if(!files.length||files.length>64)throw Error('Vyber 1 až 64 fotografií.')
   if(opt.cfa){
-    const {mosaic}=await import('./bayer-file.js?v=tiles155')
+    const {mosaic}=await import('./bayer-file.js?v=stream156')
     try{return await mosaic(files,opt,trim,notify)}
     catch(error){
       // Browsers can report a larger quota than a private session allows.
@@ -139,7 +139,7 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   let rgb,loadSensor
   if(opt.cfa){
     if(opt.hdr)throw Error('Pro kalibraci DNG vypni expoziční HDR.')
-    const {openBayer,calibrateFile}=await import('./bayer-file.js?v=tiles155')
+    const {openBayer,calibrateFile}=await import('./bayer-file.js?v=stream156')
     const bin=opt.bin??2
     const read=(file,role)=>openBayer(file,role,{bin,color:opt.rgb})
     const masters={}

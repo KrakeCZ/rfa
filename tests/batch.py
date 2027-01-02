@@ -366,6 +366,19 @@ def batch_test(browser,url,graph):
     mosaic=save.value.path().read_bytes()
     assert b"BAYERPAT= 'GBRG'" in mosaic[:2880]
     assert set(struct.unpack_from('>12288f',mosaic,2880))=={900.0}
+    p.set_input_files('#fits',[file('a.dng',bytes(header)+jpeg),file('b.dng',dng(10,1400))])
+    p.click('#fullFits')
+    expect(p.locator('#labStatus')).to_contain_text('Potvrď')
+    p.check('#fixedBayer')
+    p.click('#fullFits')
+    expect(p.locator('#labStatus')).to_contain_text('2 sn.')
+    with p.expect_download() as save:
+        p.click('#labDownload')
+    stack=save.value.path().read_bytes()
+    assert b'NCOMBINE=                    2' in stack[:2880]
+    assert set(struct.unpack_from('>12288f',stack,2880))=={1100.0}
+    p.set_input_files('#fits',file('sample.dng',bytes(header)+jpeg))
+    assert not p.is_checked('#fixedBayer')
     p.check('#rgbFits')
     p.select_option('#cfaBin','2')
     p.set_input_files('#darkFits',file('dark.dng',dng(20,100)))
@@ -523,6 +536,14 @@ def batch_test(browser,url,graph):
     with p.expect_download() as save:
         p.click('#portResults a')
     assert compressed==save.value.path().read_bytes()
+    if p.locator('#floatDisk').is_visible():
+        p.check('#floatDisk')
+        p.click('#runPorts')
+        expect(p.locator('#portResults')).to_contain_text('Dočasný soubor')
+        with p.expect_download() as save:
+            p.click('#portResults a')
+        assert compressed==save.value.path().read_bytes()
+        p.uncheck('#floatDisk')
     values=struct.unpack('<12288f',compressed)
     assert max(abs(v-2*(1000-64)/(4095-64)) for v in values)<1e-6
     # Opset 17 Gather(R,G1,B) + nearest 2x, no learned parameters.
