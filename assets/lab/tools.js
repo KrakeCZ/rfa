@@ -2,7 +2,7 @@ import {srModels} from '../rt/known.js?v=bulk117'
 import {supported,removeUnused,diskBudget,reserveVideo} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr116'
 import {queueStore} from './queue-store.js?v=1'
-import {ports,showPorts} from './ports.js?v=stream156'
+import {ports,showPorts} from './ports.js?v=report157'
 import {nnStatus} from '../live/nn-support.js?v=auto1'
 import {cancelHardware} from './hardware.js?v=start97'
 import {checkpoint,discard,exclusive} from './checkpoint.js?v=140'
@@ -23,7 +23,7 @@ function clearDraft(){
 }
 function fits(files,signal,status,full,handle) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=stream156',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=report157',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -57,10 +57,22 @@ function fits(files,signal,status,full,handle) {
   })
 }
 
+import {exportReport,reportLabel} from './export-report.js'
 import {recordRun} from './manager.js?v=1'
 export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend}) {
   let original,sample,input,result,url,controller,step=0
-  let inspection
+  let inspection,lastExport
+  function showExport(format,files,output,started){
+    lastExport=exportReport(format,files,output,performance.now()-started)
+    el('exportMetrics').textContent=reportLabel(lastExport)
+    el('exportSummary').hidden=false
+  }
+  el('saveExportReport').onclick=()=>{
+    if(!lastExport)return
+    const href=URL.createObjectURL(new Blob([JSON.stringify(lastExport,null,2)],{type:'application/json'}))
+    Object.assign(document.createElement('a'),{href,download:'Vision-Studio-export.json'}).click()
+    setTimeout(()=>URL.revokeObjectURL(href),60000)
+  }
   function dngPanel(name,id,controls){
     const button=el(name+'Check'),report=el(name+'Report')
     function reset(){
@@ -82,7 +94,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       const masters=name==='astro'?['bias','dark','flat'].map(k=>[k,el(k+'Fits').files[0]]):[]
       try{
         report.textContent='Načítám metadata…'
-        const {inspectDng}=await import('./dng-check.js?v=stream156')
+        const {inspectDng}=await import('./dng-check.js?v=report157')
         const opt=name==='astro'?{bin:Number(el('cfaBin').value),color:el('rgbFits').checked}:undefined
         const lines=await inspectDng(files,masters,task.signal,msg=>report.textContent=msg,opt)
         task.signal.throwIfAborted()
@@ -314,6 +326,8 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   let disposeVideo
   const partUrls=[]
   function clear(){
+    lastExport=null
+    el('exportSummary').hidden=true
     disposeVideo?.()
     disposeVideo=null
     for(const link of partUrls.splice(0))URL.revokeObjectURL(link)
@@ -404,6 +418,9 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
           return
         }
         showPorts()
+        const started=performance.now()
+        const inputs=Array.from(el('portFiles').files)
+        const kind=portKind()
         const outputs=await ports(signal,status)
         if(signal.aborted)await outputs[0]?.dispose?.()
         else if(!outputs[0]?.disk)disposeVideo=outputs[0]?.dispose
@@ -415,6 +432,10 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
           return
         }
         showPorts(outputs)
+        if(kind==='sid'||(kind==='brve'&&outputs[0].raw)){
+          const format=kind==='brve'?'BRVE RAW':outputs[0].backend?'sid.f32':'SID RGB'
+          showExport(format,inputs,outputs[0],started)
+        }
         status(outputs[0]?.backend?'Hotovo · vstup '+outputs[0].name.toUpperCase()+' · '+outputs[0].backend:'Hotovo · '+outputs[0].compute+' · výstupy '+outputs.length,1)
         return
       }
@@ -440,6 +461,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         return
       }
       if(task==='fits'||task==='fullFits'){
+        const started=performance.now()
         const files=[...el('fits').files]
         el('astroLog').textContent=''
         el('coverage').hidden=true
@@ -458,6 +480,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
           const label='Plné rozlišení · '+data.w+' × '+data.h+' px · '+(data.bayer?'Bayer '+data.bayer:data.rgb?'RGB':'jas')+' · '+data.used+' sn. · '+(data.blob.size/1048576).toFixed(1)+' MiB'
           el('astroLog').textContent=(data.logs||[]).join('\n')
           deliver(data.blob,'fits',null,label)
+          showExport(data.bayer?'Bayer FITS':'FITS',files,data,started)
           status(label+' · Připraveno k uložení bez náhledu.',1)
           return
         }
@@ -481,7 +504,9 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         el('fitsView').replaceChildren(img)
         el('fitsCaption').textContent='Výsledek · '+data.w+' × '+data.h+' px · '+data.used+' / '+files.length+' · automatický kontrast'
         el('fitsResult').hidden=el('coverageInfo').hidden=map.hidden=false
-        deliver(new Blob([data.fits],{type:'application/fits'}),'fits',null,'FITS · '+data.used+' expozic')
+        const blob=new Blob([data.fits],{type:'application/fits'})
+        deliver(blob,'fits',null,'FITS · '+data.used+' expozic')
+        showExport('FITS',files,{w:data.w,h:data.h,used:data.used,rgb:data.rgb,blob},started)
         status('Hotovo · '+(data.trim?'ořezaný průměr · ':'')+'počet expozic '+data.used+' / '+files.length+'. Obraz je připravený pro další model. FITS ukládá data bez úpravy kontrastu.')
         return
       }

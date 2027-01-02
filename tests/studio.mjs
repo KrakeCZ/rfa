@@ -1415,3 +1415,21 @@ import {inspectDng} from '../assets/lab/dng-check.js'
   await assert.rejects(floatOutput(handle,12,false,write=>write(Float32Array.of(1),0)),/Neúplný/)
   assert.deepEqual([closed,aborted],[2,2])
 }
+
+{
+  const {exportReport,storageLines,reportLabel}=await import('../assets/lab/export-report.js')
+  const quota=32*1048576+5760
+  const lines=await storageLines(8,8,['FITS','SID RGB'],{estimate:async()=>({quota,usage:0})})
+  assert.match(lines[1],/stačí/)
+  assert.doesNotMatch(lines[1],/nestačí/)
+  const short=await storageLines(8,8,['FITS'],{estimate:async()=>({quota,usage:1})})
+  assert.match(short[1],/nestačí/)
+  const denied=await storageLines(8,8,['FITS'],{estimate:async()=>{throw Error('denied')}})
+  assert.match(denied[0],/není dostupná/)
+  const r=exportReport('BRVE RAW',[{size:100,name:'secret.dng'}],{
+    shape:[1,8,16,4],disk:true,blob:{size:2048},png:{size:70},logs:['secret'],name:'private'
+  },3456.7)
+  assert.deepEqual(r,{format:'BRVE RAW',inputs:1,inputBytes:100,used:1,width:16,height:8,channels:4,
+    outputBytes:2048,pngBytes:70,storage:'OPFS',elapsedMs:3457})
+  assert.match(reportLabel(r),/OPFS/)
+}

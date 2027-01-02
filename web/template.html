@@ -400,6 +400,11 @@
     <div id="labJob" hidden><progress id="labMeter" max="1" aria-label="Zpracování souboru"></progress><button id="pauseBatch" hidden>Pozastavit</button><button id="halt">Zastavit</button></div>
     <small id="wakeState"></small>
     <p id="labStatus" role="status"></p>
+    <details id="exportSummary" hidden>
+     <summary>Poslední export · <span id="exportMetrics"></span></summary>
+     <small>Čas přípravy výstupu bez následného stahování. JSON obsahuje souhrnné údaje bez fotografií, názvů souborů a EXIF.</small>
+     <div class="labbuttons"><button type="button" id="saveExportReport">Uložit přehled JSON</button></div>
+    </details>
     <small id="fileInfo" hidden></small>
     <div class="labbuttons" id="delivery" hidden><a id="labDownload">Uložit</a><span id="extraZips" class="labbuttons"></span><button id="continue" hidden>Použít výsledek jako vstup</button><button id="discard">Zavřít výsledek</button></div>
     <img id="processed" alt="Výsledek zpracování celé fotografie" hidden>

@@ -1,6 +1,7 @@
 // Opt-in only. Return metadata, never retain a readCFA pixel accessor across files.
-import {astroGeometry} from './cfa.js?v=stream156'
-import {openBayer} from './bayer-file.js?v=stream156'
+import {storageLines} from './export-report.js'
+import {astroGeometry} from './cfa.js?v=report157'
+import {openBayer} from './bayer-file.js?v=report157'
 import {displayMatrix} from '../rt/dng-color.js?v=color153'
 const MiB=1048576
 async function describe(file,role,signal,color=false){
@@ -57,6 +58,15 @@ export async function inspectDng(files,masters=[],signal=new AbortController().s
   const sid=files.length!==1?'vyber jeden snímek':''
   const brve=mismatch||timeMismatch||
     (new Set(files.map(f=>f.name)).size!==files.length?'opakovaný název souboru':'')
+  const formats=[]
+  if(!mismatch&&!calibration&&!timeMismatch&&files.length<=8)formats.push('FITS')
+  if(!sid){
+    formats.push('SID RGB')
+    if(!pattern&&!(w%32||h%32))formats.push('sid.f32')
+  }
+  if(!brve&&files.length===3)formats.push('BRVE RAW')
+  const space=formats.length?await storageLines(w,h,formats):[]
+  signal.throwIfAborted()
   const line=(name,reason)=>name+' · '+(reason||'vstup vyhovuje')
   return [
     files.length+'× DNG · první snímek · '+sourceWidth+' × '+sourceHeight+' px · '+bits+' bitů · '+bayer+(first.compression===7?' · JPEG SOF3 · ':first.compression!==1?' · JPEG XL · ':' · bez komprese · ')+(tiled?'dlaždice':'proužky'),
@@ -72,6 +82,7 @@ export async function inspectDng(files,masters=[],signal=new AbortController().s
     line('BRVE video',brve||videoLimit||(w%4||h%4?'strany musí být dělitelné čtyřmi':Math.max(w,h)>7680||Math.min(w,h)>4320?'vstup nejvýše 7680 × 4320 nebo na výšku':'')),
     ...(still?['Barvy BRVE PNG · '+still.name+' · '+pngProfile]:[]),
     'Barvy BRVE '+(files.length===1?'DNG':'video')+' · '+video.name+' · '+videoProfile,
+    ...space,
     'Ověřena struktura a metadata. Obsah pixelů, váhy, nastavení exportu a výkon se netestují.'
   ]
 }

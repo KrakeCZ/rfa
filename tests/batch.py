@@ -377,6 +377,15 @@ def batch_test(browser,url,graph):
     stack=save.value.path().read_bytes()
     assert b'NCOMBINE=                    2' in stack[:2880]
     assert set(struct.unpack_from('>12288f',stack,2880))=={1100.0}
+    expect(p.locator('#exportMetrics')).to_contain_text('Bayer FITS')
+    p.click('#exportSummary summary')
+    with p.expect_download() as save:
+        p.click('#saveExportReport')
+    import json
+    summary=json.loads(save.value.path().read_bytes())
+    assert summary['used']==2 and summary['outputBytes']==len(stack) and summary['channels']==1
+    assert summary['elapsedMs']>=0 and '.dng' not in str(summary)
+    p.click('#exportSummary summary')
     p.set_input_files('#fits',file('sample.dng',bytes(header)+jpeg))
     assert not p.is_checked('#fixedBayer')
     p.check('#rgbFits')
@@ -536,10 +545,12 @@ def batch_test(browser,url,graph):
     with p.expect_download() as save:
         p.click('#portResults a')
     assert compressed==save.value.path().read_bytes()
+    expect(p.locator('#exportMetrics')).to_contain_text('Blob')
     if p.locator('#floatDisk').is_visible():
         p.check('#floatDisk')
         p.click('#runPorts')
         expect(p.locator('#portResults')).to_contain_text('Dočasný soubor')
+        expect(p.locator('#exportMetrics')).to_contain_text('OPFS')
         with p.expect_download() as save:
             p.click('#portResults a')
         assert compressed==save.value.path().read_bytes()

@@ -196,6 +196,6 @@ export async function mosaic(files,opt,trim,notify){
     if(stream){await stream.close();stream=null}
     const blob=handle?(await handle.getFile()).slice(0,undefined,'application/fits'):new Blob(parts,{type:'application/fits'})
     if(blob.size!==size)throw Error('Neúplná mozaika FITS.')
-    return {blob,w,h,used:files.length,bayer:pattern,logs:['Kalibrovaná mozaika · '+pattern+' od prvního uloženého řádku · 32bitový FITS']}
+    return {blob,disk:!!handle,w,h,used:files.length,bayer:pattern,logs:['Kalibrovaná mozaika · '+pattern+' od prvního uloženého řádku · 32bitový FITS']}
   }finally{if(stream)await stream.abort().catch(()=>{})}
 }
