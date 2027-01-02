@@ -93,8 +93,18 @@ async function decode(file,opt,role){
 }
 export async function fullExport(files,opt,trim,notify=postMessage){
   if(!files.length||files.length>64)throw Error('Vyber 1 až 64 fotografií.')
-  if(opt.cfa||opt.hdr||opt.reject||opt.sigma||trim)
-    throw Error('Pro plný export vypni režim Bayer DNG, expoziční HDR a vyřazování snímků či pixelů.')
+  if(opt.cfa){
+    const {mosaic}=await import('./bayer-file.js')
+    try{return await mosaic(files,opt,trim,notify)}
+    catch(error){
+      // Browsers can report a larger quota than a private session allows.
+      if(!opt.handle||error.name!=='QuotaExceededError')throw error
+      notify({stage:'Dočasné úložiště je plné, sestavuji FITS z bloků',fraction:0})
+      return mosaic(files,{...opt,handle:null},trim,notify)
+    }
+  }
+  if(opt.hdr||opt.reject||opt.sigma||trim)
+    throw Error('Pro plný export vypni expoziční HDR a vyřazování snímků či pixelů.')
   if(opt.align||opt.bias||opt.dark||opt.flat||await photoKind(files[0])==='fits'){
     const {processFull}=await import('./registered-fits.js')
     return processFull(files,opt,notify,readFits,decode)
@@ -129,17 +139,12 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   let rgb,loadSensor
   if(opt.cfa){
     if(opt.hdr)throw Error('Pro kalibraci DNG vypni expoziční HDR.')
-    const {readBayer,calibrateCFA}=await import('./cfa.js?v=jxl152')
-    const {decodeLossless:decode}=await import('./lossless.js?v=astro144')
+    const {openBayer,calibrateFile}=await import('./bayer-file.js')
     const bin=opt.bin??2
-    async function read(file,role){
-      if(!file?.name?.toLowerCase().endsWith('.dng')||file.size>128*1048576)
-        throw Error(role+' · Vyber DNG do 128 MiB.')
-      return readBayer(await file.arrayBuffer(),role,{decode,bin,color:opt.rgb})
-    }
+    const read=(file,role)=>openBayer(file,role,{bin,color:opt.rgb})
     const masters={}
     for(const key of ['bias','dark','flat'])if(opt[key])masters[key]=await read(opt[key],key)
-    loadSensor=async(file,role)=>calibrateCFA(await read(file,role),masters,opt.rgb,bin)
+    loadSensor=async(file,role)=>calibrateFile(await read(file,role),masters,opt.rgb,bin)
     logs.push('Bayer DNG · blok '+bin+' × '+bin+' · původní hodnoty snímače bez vyvážení bílé · '+(Object.keys(masters).join(', ')||'černá úroveň'))
   }
   let ref,reference,flat,dark,bias,flatMean=1,used=0

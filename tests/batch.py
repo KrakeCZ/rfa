@@ -350,6 +350,23 @@ def batch_test(browser,url,graph):
     exported=save.value.path().read_bytes()
     assert b'BINNING =                    4' in exported[:2880]
     assert set(struct.unpack_from('>2304d',exported,2880))=={900.0}
+    p.select_option('#cfaBin','8')
+    p.click('#stack')
+    expect(p.locator('#labStatus')).to_contain_text('počet expozic 1 / 1')
+    with p.expect_download() as save:
+        p.click('#labDownload')
+    small=save.value.path().read_bytes()
+    assert b'BINNING =                    8' in small[:2880]
+    assert set(struct.unpack_from('>576d',small,2880))=={900.0}
+    p.uncheck('#rgbFits')
+    p.click('#fullFits')
+    expect(p.locator('#labStatus')).to_contain_text('Bayer GBRG')
+    with p.expect_download() as save:
+        p.click('#labDownload')
+    mosaic=save.value.path().read_bytes()
+    assert b"BAYERPAT= 'GBRG'" in mosaic[:2880]
+    assert set(struct.unpack_from('>12288f',mosaic,2880))=={900.0}
+    p.check('#rgbFits')
     p.select_option('#cfaBin','2')
     p.set_input_files('#darkFits',file('dark.dng',dng(20,100)))
     expect(p.locator('#astroReport')).to_be_empty()

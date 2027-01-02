@@ -1274,3 +1274,75 @@ import {inspectDng} from '../assets/lab/dng-check.js'
   assert.equal(readCFA(await xy.arrayBuffer(),'test').colorProfile().index,2)
   console.log('DNG profile selection, invalid profile isolation and white point passed')
 }
+
+{
+  const {fullExport,readFits}=await import('../assets/lab/fits.js')
+  const crop=[[50829,3,2,2,18,18]]
+  for(const bits of [10,12,14,16])for(const le of [true,false]){
+    const bytes=sensorFixture(bits,le,true,true,crop)
+    const raw=readCFA(bytes,'light')
+    const {windowed,calibrateFile}=await import('../assets/lab/bayer-file.js')
+    const source=new Blob([bytes])
+    const lazy=windowed(readCFA(bytes,'light',{source}))
+    const img=await calibrateFile(lazy,{},true,8)
+    assert.deepEqual(img.channels,calibrateCFA(raw,{},true,8).channels)
+    const strips=sensorFixture(bits,le,false)
+    const stripe=windowed(readCFA(strips,'test',{source:new Blob([strips])}))
+    assert.deepEqual((await calibrateFile(stripe,{},true,2)).channels,
+      calibrateCFA(readCFA(strips,'test'),{},true,2).channels)
+    assert.equal(img.w,2)
+    const file=Object.assign(new Blob([bytes]),{name:'sample.dng'})
+    const result=await fullExport([file],{cfa:true},false,()=>{})
+    const fit=readFits(await result.blob.arrayBuffer())
+    assert.equal(fit.bayer,"'GBRG'")
+    assert.equal(result.blob.size,5760)
+    for(let y=0;y<16;y++)for(let x=0;x<16;x++)
+      assert.equal(fit.at((15-y)*16+x),raw.at(x,y)-raw.black[2*(y%2)+x%2])
+    const ref=calibrateCFA(raw,{},true,2)
+    for(let c=0;c<3;c++)for(let i=0;i<4;i++){
+      let total=0
+      for(let j=0;j<16;j++)total+=ref.channels[c][(i>>1)*32+(i%2)*4+(j>>2)*8+j%4]
+      assert.equal(img.channels[c][i],total/16)
+    }
+  }
+}
+
+{
+  const {calibrateFile}=await import('../assets/lab/bayer-file.js')
+  const frame=at=>({w:4096,h:264,white:65535,black:0,order:[0,1,1,2],exposure:2,identity:'camera',at})
+  const light=frame(()=>900)
+  const masters={bias:frame(()=>10),dark:frame(()=>100),flat:frame((x,y)=>y<256?110:210)}
+  const mean=(256*100+8*200)/264
+  const values=(await calibrateFile(light,masters,false,8)).values
+  assert.equal(values[0],Math.fround(800*mean/200))
+  assert.equal(values.at(-1),Math.fround(800*mean/100))
+  const bands=[]
+  await calibrateFile(light,masters,false,1,bytes=>bands.push(new DataView(bytes)))
+  assert.equal(bands.length,2)
+  assert.equal(bands[0].getFloat32(0),values[0])
+  assert.equal(bands[1].getFloat32(bands[1].byteLength-4),values.at(-1))
+  masters.dark.exposure=1
+  await assert.rejects(calibrateFile(light,masters,false,1,()=>{}),/EXPTIME/)
+}
+
+{
+  const {fullExport}=await import('../assets/lab/fits.js')
+  const file=Object.assign(new Blob([sensorFixture(16,true,false)]),{name:'sample.dng'})
+  const saved=Object.getOwnPropertyDescriptor(globalThis,'navigator')
+  let aborted=false
+  try{
+    Object.defineProperty(globalThis,'navigator',{configurable:true,value:{storage:{estimate:async()=>({quota:2**30,usage:0})}}})
+    const handle={createWritable:async()=>({
+      async write(){throw Object.assign(Error('quota'),{name:'QuotaExceededError'})},
+      async abort(){aborted=true}
+    })}
+    const run=options=>fullExport([file],{cfa:true,...options},false,()=>{})
+    const retried=await run({handle})
+    assert.equal(aborted,true)
+    assert.deepEqual(await retried.blob.arrayBuffer(),await (await run({})).blob.arrayBuffer())
+    await assert.rejects(run({rgb:true}),/jeden DNG/)
+  }finally{
+    if(saved)Object.defineProperty(globalThis,'navigator',saved)
+    else delete globalThis.navigator
+  }
+}

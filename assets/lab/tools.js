@@ -1,5 +1,5 @@
 import {srModels} from '../rt/known.js?v=bulk117'
-import {supported,removeUnused,diskBudget} from './video-store.js?v=seq104'
+import {supported,removeUnused,diskBudget,reserveVideo} from './video-store.js?v=seq104'
 import {videoSize,videoScale} from './video-size.js?v=sr116'
 import {queueStore} from './queue-store.js?v=1'
 import {ports,showPorts} from './ports.js?v=color153'
@@ -21,9 +21,9 @@ function clearDraft(){
   el('fitsProgress').hidden=true
   el('fitsDraft').width=1
 }
-function fits(files,signal,status,full) {
+function fits(files,signal,status,full,handle) {
   return new Promise((resolve,reject)=>{
-    const worker=new Worker('./assets/lab/fits.js?v=jxl152',{type:'module'})
+    const worker=new Worker('./assets/lab/fits.js?v=band154',{type:'module'})
     function end(data,error) {
       if(error)clearDraft()
       worker.terminate()
@@ -51,7 +51,7 @@ function fits(files,signal,status,full) {
       else end(data)
     }
     worker.postMessage({files,preview:el('quickFits').checked,trim:el('trimFits').checked,opt:{
-      full,cfa:el('cfaFits').checked,bin:Number(el('cfaBin').value),rgb:el('rgbFits').checked,align:el('alignFits').checked,simd:el('simdFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
+      full,handle,cfa:el('cfaFits').checked,bin:Number(el('cfaBin').value),rgb:el('rgbFits').checked,align:el('alignFits').checked,simd:el('simdFits').checked,sigma:el('sigmaFits').checked,reject:el('rejectFits').checked,
       hdr:el('hdrFits').checked,white:el('whiteFits').valueAsNumber,
       dark:el('darkFits').files[0],bias:el('biasFits').files[0],flat:el('flatFits').files[0]}})
   })
@@ -82,7 +82,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
       const masters=name==='astro'?['bias','dark','flat'].map(k=>[k,el(k+'Fits').files[0]]):[]
       try{
         report.textContent='Načítám metadata…'
-        const {inspectDng}=await import('./dng-check.js?v=color153')
+        const {inspectDng}=await import('./dng-check.js?v=band154')
         const opt=name==='astro'?{bin:Number(el('cfaBin').value),color:el('rgbFits').checked}:undefined
         const lines=await inspectDng(files,masters,task.signal,msg=>report.textContent=msg,opt)
         task.signal.throwIfAborted()
@@ -443,10 +443,19 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
         const files=[...el('fits').files]
         el('astroLog').textContent=''
         el('coverage').hidden=true
-        const data=await fits(files,signal,status,task==='fullFits')
+        let data,lease
+        const full=task==='fullFits'
+        try{
+          if(full&&el('cfaFits').checked&&files[0]?.size>60*1048576&&supported())
+            lease=await reserveVideo().catch(()=>null)
+          signal.throwIfAborted()
+          data=await fits(files,signal,status,full,lease?.handle)
+          signal.throwIfAborted()
+          if(lease){disposeVideo=lease.dispose;lease=null}
+        }finally{if(lease)await lease.dispose()}
         signal.throwIfAborted()
         if(data.blob){
-          const label='Plné rozlišení · '+data.w+' × '+data.h+' px · '+(data.rgb?'RGB':'jas')+' · '+data.used+' sn. · '+(data.blob.size/1048576).toFixed(1)+' MiB'
+          const label='Plné rozlišení · '+data.w+' × '+data.h+' px · '+(data.bayer?'Bayer '+data.bayer:data.rgb?'RGB':'jas')+' · '+data.used+' sn. · '+(data.blob.size/1048576).toFixed(1)+' MiB'
           el('astroLog').textContent=(data.logs||[]).join('\n')
           deliver(data.blob,'fits',null,label)
           status(label+' · Připraveno k uložení bez náhledu.',1)
@@ -686,6 +695,7 @@ export function tools({select,use,onPhoto,onDiscard,onZero,preview,saveBackend})
   el('cfaFits').onchange=()=>{
     const sensor=el('cfaFits').checked
     el('cfaBlock').hidden=!sensor
+    el('fullFits').textContent=sensor?'Uložit plnou Bayerovu mozaiku FITS':'Připravit FITS v plném rozlišení'
     for(const id of ['biasFits','darkFits','flatFits']){
       el(id).accept=sensor?'.dng':'.fits,.fit,.fts'
       el(id).value=''

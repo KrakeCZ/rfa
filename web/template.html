@@ -354,10 +354,10 @@
        <p>Vyber 1 až 64 expozic stejné velikosti. S náhledem lze složit 2D FITS do 8 Mpx a RGB FITS do 4 Mpx. Pro větší obraz použij plné rozlišení níže. Pro další modely se použije 8bitový náhled se zvýrazněnými stíny. Lineární výsledek lze uložit jako nový FITS bez původních metadat.</p>
        <small>RAW/DNG po vyvolání, lineární TIFF RGB16 z tohoto studia a Radiance HDR skládej každý zvlášť. Do 52 Mpx, větší obrazy se průměrují po blocích do 8 Mpx. Výchozí výstup je černobílý. Expoziční HDR vyžaduje původní FITS.</small>
        <label class="check"><input type="checkbox" id="cfaFits"> Kalibrovat Bayer DNG před vyvoláním · experiment</label>
-       <small>JPEG XL vyžaduje samostatné bloky do 4 194 304 pixelů, bez ztrátové komprese. Bayer 10/12/14/16 bitů do 52 Mpx a 128 MiB na soubor. Proužky a dlaždice bez komprese nebo s bezeztrátovým JPEG SOF3 či JPEG XL. Vyžaduje model snímače, ISO a čas expozice. Bias, Dark a Flat také v DNG. Bez vyvážení bílé.</small>
+       <small>JPEG XL vyžaduje samostatné bloky do 4 194 304 pixelů, bez ztrátové komprese. Bayer 10/12/14/16 bitů. Bez komprese do 210 Mpx a 512 MiB, s kompresí do 52 Mpx a 128 MiB. Nejdelší strana 16 384 px. Proužky a dlaždice bez komprese nebo s bezeztrátovým JPEG SOF3 či JPEG XL. Vyžaduje model snímače, ISO a čas expozice. Bias, Dark a Flat také v DNG. Bez vyvážení bílé.</small>
        <label hidden id="cfaBlock">Velikost bloku Bayer
-        <select id="cfaBin"><option value="2">2 × 2 · více detailů</option><option value="4">4 × 4 · průměr čtyř buněk</option></select>
-        <small>Výstup do 8 Mpx pro jas nebo 4 Mpx pro RGB. Blok 4 × 4 vyžaduje strany dělitelné čtyřmi. Velká série s kalibračními soubory může vyčerpat paměť telefonu.</small>
+        <select id="cfaBin"><option value="2">2 × 2 · více detailů</option><option value="4">4 × 4 · průměr čtyř buněk</option><option value="8">8 × 8 · až 210 Mpx na vstupu</option></select>
+        <small>Výstup do 8 Mpx pro jas nebo 4 Mpx pro RGB. Strany aktivní oblasti musí být dělitelné velikostí bloku. Pro 200 Mpx zvol 8 × 8. Pro plnou mozaiku vyber jeden DNG, vypni RGB, zarovnání, HDR a vyřazování. Velikost bloku se pak nepoužije. Výstup má asi 4 bajty na pixel, pro 200 Mpx přibližně 763 MiB.</small>
        </label>
        <label class="check"><input type="checkbox" id="rgbFits"> Zachovat barvy · RGB FITS</label>
        <small>Tři lineární roviny R, G, B. Při skládání s náhledem do 4 Mpx. Zarovnání je společné podle jasu. Vypni ořezaný průměr. Sigma-clipping vyřazuje celou trojici RGB při odchylce v kterémkoli kanálu. Studio znovu otevře FITS označený CTYPE3 = RGB.</small>
@@ -378,7 +378,7 @@
        <small>JPEG, HEIC/HEIF, PNG, WebP a AVIF lze kombinovat při stejných rozměrech a orientaci. Převod přes 8bitové sRGB není vhodný pro fotometrii. Pro barvy zapni „Zachovat barvy“.</small>
        <div class="labbuttons"><label class="pick"><span id="fitsPick">Vybrat FITS nebo fotografie</span><input type="file" multiple id="fits" accept=".fits,.fit,.fts,application/fits,.jpg,.jpeg,.heic,.heif,.webp,.avif,.png,.tif,.tiff,.hdr,.raw,.dng,.cr2,.cr3,.nef,.arw,.raf,.rw2,.orf,.pef"></label><button id="stack" disabled>Načíst a zprůměrovat</button></div><small id="fitsName"></small>
        <div class="labbuttons"><button id="fullFits" type="button" disabled>Připravit FITS v plném rozlišení</button></div>
-       <small>Fotografie nebo FITS až 52 Mpx bez náhledu. Pro sérii zapni „Zarovnat hvězdy“ a vyber jako první ostrý snímek. Bias, Dark a Flat jen pro 2D FITS. Volba „Zachovat barvy“ platí i zde. Limit 768 MiB pro dekódované fotografie a pro výstup. Větší FITS než 8 Mpx (RGB 4 Mpx) zobraz v externím programu.</small>
+       <small>Mimo režim Bayer lze exportovat fotografie nebo FITS až 52 Mpx bez náhledu. Pro sérii zapni „Zarovnat hvězdy“ a vyber jako první ostrý snímek. Mimo režim Bayer přijímá kalibrace Bias, Dark a Flat pouze 2D FITS. Volba „Zachovat barvy“ platí i zde. Limit 768 MiB pro dekódované fotografie a pro výstup. Větší FITS než 8 Mpx (RGB 4 Mpx) zobraz v externím programu.</small>
        <div id="astroDng" hidden>
         <div class="labbuttons"><button type="button" id="astroCheck">Ověřit kompatibilitu DNG</button></div>
         <div id="astroReport" role="status" aria-live="polite"></div>

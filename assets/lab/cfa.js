@@ -6,12 +6,12 @@ import {checkXL,loadXL} from './jxl.js'
 export async function readBayer(buffer,role,options){
   return readCFA(buffer,role,{...options,load:loadXL})
 }
-export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load}={}){
+export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load,source}={}){
   // Only callers with the lossless decoder opt in to extended Bayer input.
   const d=new DataView(buffer)
   const fail=reason=>{throw Error(role+' · '+reason)}
   const check=(ok,why='Vyžaduji nekomprimovaný DNG Bayer 2 × 2 v proužcích nebo dlaždicích.')=>{if(!ok)fail(why)}
-  const range=(pos,n)=>check(pos>=0&&pos+n<=buffer.byteLength,'Neúplná data DNG.')
+  const range=(pos,n)=>check(pos>=0&&pos+n<=buffer.byteLength,source?'Potřebná metadata DNG nejsou v prvních 8 MiB.':'Neúplná data DNG.')
   range(0,8)
   const le=d.getUint16(0)===0x4949
   const u16=i=>d.getUint16(i,le),u32=i=>d.getUint32(i,le)
@@ -35,7 +35,8 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load}
     if(k==null)return []
     const type=u16(k+2),n=u32(k+4),step=({1:1,2:1,3:2,4:4,5:8,10:8,13:4})[type]
     const delta=id===50715||id===50716
-    check(step&&n&&n<=(id===50712?65536:delta?16384:8192))
+    const offsets=source&&[273,279,324,325].includes(id)
+    check(step&&n&&n<=(id===50712||offsets?65536:delta?16384:8192))
     check(delta?type===10:type!==10||[50721,50722,50723,50724,50964,50965].includes(id))
     const start=n*step>4?u32(k+8):k+8
     range(start,n*step)
@@ -79,7 +80,11 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load}
   check(xl||compression===1||(decode&&compression===7),'Komprese DNG '+compression+' není podporována pro Bayer. Vyber nekomprimovaný DNG.')
   check(num(262)===32803&&
     num(277,1)===1&&num(339,1)===1&&num(274,1)===1&&num(266,1)===1&&num(50711,1)===1)
-  const limit=decode?52000000:16000000
+  if(source&&compression!==1){
+    if(source.size<=128*1048576)return null
+    fail('Nad 128 MiB je nutný nekomprimovaný Bayer DNG.')
+  }
+  const limit=source?210000000:decode?52000000:16000000
   check(w>0&&h>0&&w%2===0&&h%2===0&&w<=16384&&h<=16384&&w*h<=limit,
     'Pro kalibraci použij sudé rozměry do '+limit/1000000+' Mpx a 16 384 px na straně.')
   if(compression===7){
@@ -130,7 +135,7 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load}
     // TIFF tiles include padding even at the bottom and right edges.
     const expected=stride*(tiled?rows:Math.min(rows,h-i*rows))
     check(Number.isSafeInteger(start)&&start>=8&&Number.isSafeInteger(sizes[i])&&(compression!==1?sizes[i]>0:sizes[i]===expected),'Neplatná délka nebo pozice bloku DNG.')
-    range(start,sizes[i])
+    check(start+sizes[i]<=(source?.size??buffer.byteLength),'Neúplná data DNG.')
   })
   const blocks=starts.map((start,i)=>[start,start+sizes[i]]).sort((a,b)=>a[0]-b[0])
   check(blocks.every(([start],i)=>!i||start>=blocks[i-1][1]),'Datové bloky DNG se překrývají.')
@@ -205,7 +210,9 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load}
     visit(checkXL)
     return metadata?finish():load().then(finish)
   }
-  return {compression,bits,tiled,iso,left,top,sourceWidth:w,sourceHeight:h,identity,w:right-left,h:bottom-top,order,black,blackAt,maxBlack,white,exposure,colorProfile,at(x,y){
+  const info={compression,bits,tiled,iso,left,top,sourceWidth:w,sourceHeight:h,identity,w:right-left,h:bottom-top,order,black,blackAt,maxBlack,white,exposure,colorProfile}
+  if(source)return {...info,layout:{starts,rows,columns,across,stride,le,table,source}}
+  return {...info,at(x,y){
     x+=left
     y+=top
     const tileX=tiled?Math.floor(x/columns):0
@@ -230,12 +237,24 @@ function decodedSensor(info,samples,table,profile,profileError){
   return info
 }
 export function astroGeometry(w,h,bin,color){
-  if(![2,4].includes(bin)||w%bin||h%bin)throw Error('Pro blok 4 × 4 musí být obě strany aktivní oblasti dělitelné čtyřmi.')
-  if(w*h/(bin*bin)>(color?4000000:8000000))throw Error('Pro tento snímek vyber v Astro blok 4 × 4 nebo menší výřez. Limit výstupu je 8 Mpx pro jas a 4 Mpx pro RGB.')
+  if(![2,4,8].includes(bin)||w%bin||h%bin)throw Error(bin===4?'Pro blok 4 × 4 musí být obě strany aktivní oblasti dělitelné čtyřmi.':'Obě strany aktivní oblasti musí být dělitelné velikostí bloku.')
+  if(w*h/(bin*bin)>(color?4000000:8000000))throw Error('Pro tento snímek vyber v Astro větší blok (4 × 4 či 8 × 8) nebo menší výřez. Limit výstupu je 8 Mpx pro jas a 4 Mpx pro RGB.')
 }
-export function calibrateCFA(light,{bias,dark,flat},color,bin=2){
+export function calibrateCFA(light,masters,color,bin=2){
+  if(bin===1)throw Error("Pro mozaiku použij plný export.")
+  const job=calibrationBands(light,masters,color,bin)
+  let step=job.next()
+  while(!step.done)step=job.next()
+  return step.value
+}
+
+// A synchronous sensor already has all rows. The file adapter loads only
+// the requested window before resuming the same arithmetic.
+export function* calibrationBands(light,{bias,dark,flat},color,bin){
   const {w,h,order,exposure,black,white,identity}=light
-  astroGeometry(w,h,bin,color)
+  const full=bin===1
+  if(!full)astroGeometry(w,h,bin,color)
+  const rows=Math.max(8,8*Math.floor(1048576/(8*w)))
   for(const [role,img] of Object.entries({bias,dark,flat})){
     if(img&&img.identity!==identity)throw Error(role+' · Nesouhlasí model snímače, ISO, rozměry, Bayer nebo úrovně.')
   }
@@ -243,30 +262,51 @@ export function calibrateCFA(light,{bias,dark,flat},color,bin=2){
   const base=(x,y)=>bias?bias.at(x,y):light.blackAt?light.blackAt(x,y):Array.isArray(black)?black[(y%2)*2+x%2]:black
   const averages=[0,0,0,0],counts=[0,0,0,0]
   if(flat){
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-      const k=(y%2)*2+x%2,v=flat.at(x,y),gain=v-base(x,y)
-      if(v<white&&gain>0){averages[k]+=gain;counts[k]++}
+    for(let y=0;y<h;y++){
+      if(y%rows===0)yield {sources:[flat,bias],y,n:Math.min(rows,h-y),flat:true}
+      for(let x=0;x<w;x++){
+        const k=(y%2)*2+x%2,v=flat.at(x,y),gain=v-base(x,y)
+        if(v<white&&gain>0){averages[k]+=gain;counts[k]++}
+      }
     }
     if(counts.some(n=>!n))throw Error('Flat nemá platné hodnoty ve všech pozicích Bayerovy masky.')
     averages.forEach((v,k)=>averages[k]=v/counts[k])
   }
+  function sample(u,v){
+    const k=2*(v&1)+(u&1),raw=light.at(u,v),zero=dark?dark.at(u,v):base(u,v)
+    const flatValue=flat?flat.at(u,v):0
+    const gain=flat?(flatValue-base(u,v))/averages[k]:1
+    return raw<white&&zero<white&&gain>0&&(!flat||flatValue<white)?(raw-zero)/gain:NaN
+  }
+  const sources=[light,dark,flat,(!dark||flat)?bias:null]
+  if(full){
+    // FITS row zero corresponds to the bottom of the active area.
+    for(let end=h;end>0;end-=rows){
+      const y=Math.max(0,end-rows)
+      yield {sources,y,n:end-y}
+      const data=new DataView(new ArrayBuffer((end-y)*w*4))
+      let offset=0
+      for(let v=end-1;v>=y;v--)for(let u=0;u<w;u++,offset+=4)
+        data.setFloat32(offset,sample(u,v))
+      yield {data:data.buffer}
+    }
+    return
+  }
   const values=new Float32Array(w*h/(bin*bin))
   const channels=color?Array.from({length:3},()=>new Float32Array(values.length)):null
-  const cell=new Float64Array(3)
-  for(let y=0;y<h;y+=bin)for(let x=0;x<w;x+=bin){
-    cell.fill(0)
-    for(let dy=0;dy<bin;dy++)for(let dx=0;dx<bin;dx++){
-      const k=(dy&1)*2+(dx&1),u=x+dx,v=y+dy,raw=light.at(u,v),zero=dark?dark.at(u,v):base(u,v)
-      const flatValue=flat?flat.at(u,v):0
-      const gain=flat?(flatValue-base(u,v))/averages[k]:1
-      const valid=raw<white&&zero<white&&gain>0&&(!flat||flatValue<white)
-      cell[order[k]]+=valid?(raw-zero)/gain:NaN
+  const cell=new Float64Array(3),cells=bin*bin/4
+  for(let y=0;y<h;y+=bin){
+    if(y%rows===0)yield {sources,y,n:Math.min(rows,h-y)}
+    for(let x=0;x<w;x+=bin){
+      cell.fill(0)
+      for(let dy=0;dy<bin;dy++)for(let dx=0;dx<bin;dx++)
+        cell[order[2*(dy&1)+(dx&1)]]+=sample(x+dx,y+dy)
+      cell[1]/=2
+      for(let c=0;c<3;c++)cell[c]/=cells
+      const i=(h/bin-1-y/bin)*w/bin+x/bin
+      values[i]=(cell[0]+2*cell[1]+cell[2])/4
+      if(color)for(let c=0;c<3;c++)channels[c][i]=cell[c]
     }
-    cell[1]/=2
-    if(bin===4){cell[0]/=4;cell[1]/=4;cell[2]/=4}
-    const i=(h/bin-1-y/bin)*w/bin+x/bin
-    values[i]=(cell[0]+2*cell[1]+cell[2])/4
-    if(color)for(let c=0;c<3;c++)channels[c][i]=cell[c]
   }
   return {values,channels,format:'cfa',sensor:identity,width:w,height:h,w:w/bin,h:h/bin,bin,exposure,at:i=>values[i]}
 }
