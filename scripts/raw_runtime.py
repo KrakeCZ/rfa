@@ -25,3 +25,12 @@ def install(dest):
         for path, name in [('libheif-wasm/libheif-bundle.mjs', 'libheif.mjs'),
                            ('libheif-wasm/LICENSE', 'libheif.LICENSE'), ('LICENSE', 'libheif-js.LICENSE')]:
             (dest / name).write_bytes(archive.extractfile('package/' + path).read())
+
+    # Only the decoder. Never fetch codec code at runtime from a third party.
+    data = fetch('https://registry.npmjs.org/@cornerstonejs/codec-libjxl/-/codec-libjxl-1.2.1.tgz')
+    if hashlib.sha256(data).hexdigest() != 'a7d61ec666da7ccfa26f1ec4b13f47e86bc021c62e2623b7acb7b14e514a6bc6':
+        raise ValueError('Unexpected JPEG XL package')
+    with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
+        for ext in ('js', 'wasm'):
+            name = 'jpegxlwasm_decode.' + ext
+            (dest / name).write_bytes(archive.extractfile('package/dist/' + name).read())

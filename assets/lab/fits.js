@@ -129,13 +129,13 @@ export async function combine(files,progress,preview=false,trim=false,opt={}) {
   let rgb,loadSensor
   if(opt.cfa){
     if(opt.hdr)throw Error('Pro kalibraci DNG vypni expoziční HDR.')
-    const {readCFA,calibrateCFA}=await import('./cfa.js?v=astro144')
+    const {readBayer,calibrateCFA}=await import('./cfa.js?v=jxl152')
     const {decodeLossless:decode}=await import('./lossless.js?v=astro144')
     const bin=opt.bin??2
     async function read(file,role){
       if(!file?.name?.toLowerCase().endsWith('.dng')||file.size>128*1048576)
         throw Error(role+' · Vyber DNG do 128 MiB.')
-      return readCFA(await file.arrayBuffer(),role,{decode,bin,color:opt.rgb})
+      return readBayer(await file.arrayBuffer(),role,{decode,bin,color:opt.rgb})
     }
     const masters={}
     for(const key of ['bias','dark','flat'])if(opt[key])masters[key]=await read(opt[key],key)

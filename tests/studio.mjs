@@ -1228,3 +1228,15 @@ import {inspectDng} from '../assets/lab/dng-check.js'
   }
   console.log('Four Bayer masks, band orientation, black levels, mixed series and JPEG XL diagnostics passed')
 }
+
+{
+  const {checkXL}=await import('../assets/lab/jxl.js')
+  const header=Uint8Array.from([255,10,215,96,80,220,8,8])
+  checkXL(header,128,96,12)
+  assert.throws(()=>checkXL(header,128,96,10),/JPEG XL/)
+  assert.throws(()=>checkXL(header,126,96,12),/JPEG XL/)
+  assert.throws(()=>checkXL(header.subarray(0,3),128,96,12),/JPEG XL/)
+  assert.throws(()=>checkXL(header,4096,4096,12),/limit/)
+  const lossy=sensorFixture(12,true,true,true,[[259,3,52546],[52553,5,1,2]])
+  assert.throws(()=>readCFA(lossy,'test',{decode:true,metadata:true}),/Ztrátový/)
+}

@@ -1,5 +1,5 @@
 // Opt-in only. Return metadata, never retain a readCFA pixel accessor across files.
-import {readCFA,astroGeometry} from './cfa.js?v=bayer151'
+import {readCFA,astroGeometry} from './cfa.js?v=jxl152'
 import {decodeLossless as decode} from './lossless.js?v=astro144'
 const MiB=1048576
 async function describe(file,role,signal){
@@ -21,7 +21,7 @@ export async function inspectDng(files,masters=[],signal=new AbortController().s
     progress(role+' / '+files.length)
     const raw=await describe(file,role,signal)
     first??=raw
-    if(raw.compression===7)restricted='vlastní ONNX vyžaduje nekomprimovaný Bayer'
+    if(raw.compression!==1)restricted='vlastní ONNX vyžaduje nekomprimovaný Bayer'
     else if(raw.sourceWidth*raw.sourceHeight>16000000)restricted||='limit čtečky vlastního ONNX 16 Mpx'
     if(first.identity!==raw.identity)mismatch||=role+' má jiný snímač, ISO, výřez nebo kalibraci'
     if(first.exposure!==raw.exposure)timeMismatch||=role+' má jinou expozici'
@@ -46,7 +46,7 @@ export async function inspectDng(files,masters=[],signal=new AbortController().s
     (new Set(files.map(f=>f.name)).size!==files.length?'opakovaný název souboru':'')
   const line=(name,reason)=>name+' · '+(reason||'vstup vyhovuje')
   return [
-    files.length+'× DNG · první snímek · '+sourceWidth+' × '+sourceHeight+' px · '+bits+' bitů · '+bayer+(first.compression===7?' · JPEG SOF3 · ':' · bez komprese · ')+(tiled?'dlaždice':'proužky'),
+    files.length+'× DNG · první snímek · '+sourceWidth+' × '+sourceHeight+' px · '+bits+' bitů · '+bayer+(first.compression===7?' · JPEG SOF3 · ':first.compression!==1?' · JPEG XL · ':' · bez komprese · ')+(tiled?'dlaždice':'proužky'),
     'Aktivní oblast '+w+' × '+h+' px od ['+left+', '+top+'] · ISO '+iso+' · '+exposure+' s · černá '+black+' · bílá '+white,
     line('Astro Bayer',mismatch||calibration||timeMismatch||geometry||(files.length>64?'nejvýše 64 snímků':'')),
     ...(!geometry?['Astro · '+bin+' × '+bin+' → '+w/bin+' × '+h/bin+' px'+(color?' RGB':' jas')]:[]),

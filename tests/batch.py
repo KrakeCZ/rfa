@@ -67,6 +67,35 @@ def adapter_picker(browser,url):
     print('Automatic adapter, variant, damaged weights and retained selection passed',flush=True)
 
 
+def jpegxl_bayer(p):
+    # imagecodecs.jpegxl_encode, lossless 12-bit 128 x 96 ramp in one
+    # padded tile. The physical image excludes two columns and two rows.
+    tile = bytes.fromhex("ff0ad76050dc08080001009c014b3841f5423f7c7095187c9f84849280881125e2c6a0dd80c0922f008000004d471a1200000000000000000000000000000000000000000000000000000000000000d863638df1d2c2ddeff2081225ebb3fd4b987f4b676af96e051ff2005e0f1303300f86060d")
+    buf = bytearray(dng(25)[:1024])
+    fields = {256:(256,126), 257:(257,94), 258:(258,12), 259:(259,52546),
+              273:(324,1024), 278:(323,96), 279:(325,len(tile)), 50778:(322,128)}
+    for offset in range(10,10+12*struct.unpack_from('<H',buf,8)[0],12):
+        tag = struct.unpack_from('<H',buf,offset)[0]
+        if tag in fields:
+            key,value = fields[tag]
+            struct.pack_into('<H',buf,offset,key)
+            struct.pack_into('<I',buf,offset+8,value)
+    result = p.evaluate("""async bytes=>{
+      const {readBayer,calibrateCFA}=await import('./assets/lab/cfa.js')
+      const {decodeLossless:decode}=await import('./assets/lab/lossless.js')
+      const {inspectDng}=await import('./assets/lab/dng-check.js')
+      const data=Uint8Array.from(bytes)
+      const report=await inspectDng([new File([data],'tile.dng')])
+      const raw=await readBayer(data.buffer,'tile',{decode})
+      for(let y=0;y<94;y++)for(let x=0;x<126;x++)
+        if(raw.at(x,y)!==100+24*x)throw Error('JPEG XL sample mismatch')
+      const calibrated=calibrateCFA(raw,{},false)
+      return [report[0].includes('JPEG XL'),calibrated.at(0),calibrated.at(62)]
+    }""",list(buf+tile))
+    assert result==[True,48,3024],result
+    print('JPEG XL Bayer padded tile, exact samples and calibration passed')
+
+
 def batch_test(browser,url,graph):
     adapter_picker(browser,url)
     p=browser.new_page(viewport={'width':360,'height':800})
@@ -74,6 +103,7 @@ def batch_test(browser,url,graph):
     p.wait_for_selector('#before[data-ready]')
     def file(name,buf):
         return dict(name=name,mimeType='application/octet-stream',buffer=buf)
+    jpegxl_bayer(p)
     p.click('#modely summary')
     sample=[file('one.tflite',graph),file('copy.tflite',graph),file('bad.onnx',b'bad')]
     p.set_input_files('#modelFiles',[file('model.ckpt (1).data-00000-of-00001',b'bad')])

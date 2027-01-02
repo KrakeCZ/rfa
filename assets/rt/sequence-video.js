@@ -1,7 +1,7 @@
 import {asRGGB,restoreBand} from './bayer.js'
 import {openTemporal,previewRaw} from './temporal.js?v=p142'
-import {nativeShape} from './sequences.js?v=bayer151'
-import {readCFA} from '../lab/cfa.js?v=bayer151'
+import {nativeShape} from './sequences.js?v=jxl152'
+import {readBayer} from '../lab/cfa.js?v=jxl152'
 import {videoSize} from '../lab/video-size.js?v=sr103'
 import {temporaryVideo} from '../lab/video-store.js?v=seq104'
 
@@ -37,7 +37,7 @@ export async function* negatives(files,fps,disk=false){
   }
   for(const file of [...files].sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}))){
     const {decodeLossless:decode}=await import('../lab/lossless.js?v=astro144')
-    const raw=readCFA(await file.arrayBuffer(),file.name,{decode,color:i===0})
+    const raw=await readBayer(await file.arrayBuffer(),file.name,{decode,color:i===0})
     nativeShape('brve',3,raw.w,raw.h)
     if(raw.w%4||raw.h%4)
       throw Error('BRVE video vyžaduje rozměry dělitelné čtyřmi.')

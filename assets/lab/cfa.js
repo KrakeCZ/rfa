@@ -1,6 +1,12 @@
 // Classic TIFF with a single main or SubIFD Bayer image,
 // uncompressed unsigned strips or padded tiles. Never reinterpret a developed RGB preview.
-export function readCFA(buffer,role,{decode,metadata=false,bin,color=false}={}){
+import {checkXL,loadXL} from './jxl.js'
+
+// Existing synchronous callers keep their original codec contract.
+export async function readBayer(buffer,role,options){
+  return readCFA(buffer,role,{...options,load:loadXL})
+}
+export function readCFA(buffer,role,{decode,metadata=false,bin,color=false,load}={}){
   // Only callers with the lossless decoder opt in to extended Bayer input.
   const d=new DataView(buffer)
   const fail=reason=>{throw Error(role+' · '+reason)}
@@ -64,9 +70,13 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false}={}){
   if(tiled)check(![273,278,279].some(id=>main.has(id)),'DNG kombinuje proužky a dlaždice.')
   const w=num(256),h=num(257)
   const compression=num(259,1)
-  if(compression===52546||compression===50002)
-    fail('JPEG XL v Bayer DNG zatím nedekódujeme. Z původního RAW vytvoř nekomprimovaný Bayer DNG se zachovanou mozaikou.')
-  check(compression===1||(decode&&compression===7),'Komprese DNG '+compression+' není podporována pro Bayer. Vyber nekomprimovaný DNG.')
+  const xl=compression===52546||compression===50002
+  if(xl){
+    check(decode&&(metadata||load),'JPEG XL vyžaduje Astro Bayer, SID bez vlastního ONNX nebo původní BRVE.')
+    check(num(52553,0)===0&&num(52553,0,root)===0,'Ztrátový JPEG XL není určen ke kalibraci Bayer.')
+    check(num(317,1)===1,'JPEG XL s dodatečným prediktorem není podporován.')
+  }
+  check(xl||compression===1||(decode&&compression===7),'Komprese DNG '+compression+' není podporována pro Bayer. Vyber nekomprimovaný DNG.')
   check(num(262)===32803&&
     num(277,1)===1&&num(339,1)===1&&num(274,1)===1&&num(266,1)===1&&num(50711,1)===1)
   const limit=decode?52000000:16000000
@@ -119,7 +129,7 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false}={}){
   starts.forEach((start,i)=>{
     // TIFF tiles include padding even at the bottom and right edges.
     const expected=stride*(tiled?rows:Math.min(rows,h-i*rows))
-    check(Number.isSafeInteger(start)&&start>=8&&Number.isSafeInteger(sizes[i])&&(compression===7?sizes[i]>0:sizes[i]===expected),'Neplatná délka nebo pozice bloku DNG.')
+    check(Number.isSafeInteger(start)&&start>=8&&Number.isSafeInteger(sizes[i])&&(compression!==1?sizes[i]>0:sizes[i]===expected),'Neplatná délka nebo pozice bloku DNG.')
     range(start,sizes[i])
   })
   const blocks=starts.map((start,i)=>[start,start+sizes[i]]).sort((a,b)=>a[0]-b[0])
@@ -169,21 +179,28 @@ export function readCFA(buffer,role,{decode,metadata=false,bin,color=false}={}){
       balance:root.has(50727)?read(50727,root):[1,1,1],
       calibration:match&&root.has(50723+index)?read(50723+index,root):[1,0,0,0,1,0,0,0,1]}
   }
-  if(compression===7){
+  if(compression!==1){
     const padded=columns*across*(tiled?rows*Math.ceil(h/rows):h)
-    check(padded<=Math.max(1048576,w*h*2)&&padded<=64000000,'Nadměrná výplň JPEG dlaždic.')
-    const samples=metadata?null:new Uint16Array(w*h)
-    for(const [i,start] of starts.entries()){
-      const height=tiled?rows:Math.min(rows,h-i*rows)
-      try{
-        decode(new Uint8Array(buffer,start,sizes[i]),columns,height,bits,samples,w,i%across*columns,Math.floor(i/across)*rows)
-      }catch(e){fail('Blok '+(i+1)+' · '+e.message)}
+    check(padded<=Math.max(1048576,w*h*2)&&padded<=64000000,'Nadměrná výplň dlaždic DNG.')
+    function visit(fn,samples){
+      for(const [i,start] of starts.entries()){
+        const height=tiled?rows:Math.min(rows,h-i*rows)
+        try{
+          fn(new Uint8Array(buffer,start,sizes[i]),columns,height,bits,samples,w,i%across*columns,Math.floor(i/across)*rows)
+        }catch(e){fail('Blok '+(i+1)+' · '+e.message)}
+      }
     }
-    // Snapshot the optional display profile without retaining TIFF buffers.
-    let profile,profileError
-    if(!metadata&&color)try{profile=colorProfile()}catch(e){profileError=e.message}
-    return decodedSensor({bits,tiled,iso,left,top,sourceWidth:w,sourceHeight:h,identity,w:right-left,h:bottom-top,
-      order,black,blackAt,maxBlack,white,exposure,compression},samples,table,profile,profileError)
+    function finish(fn){
+      const samples=metadata?null:new Uint16Array(w*h)
+      if(fn)visit(fn,samples)
+      let profile,profileError
+      if(!metadata&&color)try{profile=colorProfile()}catch(e){profileError=e.message}
+      return decodedSensor({bits,tiled,iso,left,top,sourceWidth:w,sourceHeight:h,identity,w:right-left,h:bottom-top,
+        order,black,blackAt,maxBlack,white,exposure,compression},samples,table,profile,profileError)
+    }
+    if(!xl)return finish(decode)
+    visit(checkXL)
+    return metadata?finish():load().then(finish)
   }
   return {compression,bits,tiled,iso,left,top,sourceWidth:w,sourceHeight:h,identity,w:right-left,h:bottom-top,order,black,blackAt,maxBlack,white,exposure,colorProfile,at(x,y){
     x+=left

@@ -40,10 +40,10 @@ export async function packSequence(family,files,simd,native=false,color=false){
     let frame,w,h,bitmap
     try{
       if(family==='brve'||(native&&family==='two-shots')){
-        const {readCFA}=await import('../lab/cfa.js?v=bayer151')
+        const {readBayer}=await import('../lab/cfa.js?v=jxl152')
         const {packSid}=await import('../lab/sid.js?v=raw107')
         const decode=extended?(await import('../lab/lossless.js?v=astro144')).decodeLossless:undefined
-        const raw=readCFA(await file.arrayBuffer(),family==='brve'?'BRVE':'2-Shots',{decode,color:color&&sensors.length===1})
+        const raw=await readBayer(await file.arrayBuffer(),family==='brve'?'BRVE':'2-Shots',{decode,color:color&&sensors.length===1})
         if(identity&&(raw.identity!==identity||raw.exposure!==exposure))
           throw Error('BRVE vyžaduje stejný snímač, ISO, expozici a kalibraci.')
         identity=raw.identity
